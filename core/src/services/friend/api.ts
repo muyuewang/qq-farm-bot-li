@@ -239,10 +239,14 @@ export async function helpFarming(friendGid: number, landIds: number[], stopWhen
 }
 
 export async function stealHarvest(friendGid: number, landIds: number[]): Promise<any> {
+    // is_all 必须为 false：好友农场里只要有一块未成熟/无果的地，is_all=true 的整包请求
+    // 就会被服务端整包判失败（code=1001040 果实被人摘走），批量失败后的逐块降级重试
+    // 因为仍然带 is_all=true 也一样整包失败 ⇒ 每次访问 0 收获。
+    // 自家收获路径（farm/api.ts 的 harvest）保持 is_all=true，不要一起改。
     const body: Uint8Array = types.HarvestRequest.encode(types.HarvestRequest.create({
         land_ids: landIds,
         host_gid: toLong(friendGid),
-        is_all: true,
+        is_all: false,
     })).finish();
     const { body: replyBody } = await sendMsgAsync('gamepb.plantpb.PlantService', 'Harvest', body);
     const reply: any = types.HarvestReply.decode(replyBody);
