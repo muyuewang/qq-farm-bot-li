@@ -5,6 +5,7 @@ const push_channels_1 = require("../../config/push-channels");
 const qq_bot_push_1 = require("../../config/qq-bot-push");
 const { DEFAULT_CLIENT_VERSION, DEFAULT_WX_CLIENT_VERSION, DEFAULT_TIME_ZONE, DEFAULT_AUTO_CODE_REFRESH, normalizeAutoCodeRefresh, normalizeTimeZone, resolveClientVersionUpdatedAt } = require('../../config/config');
 const sharedState = require('./shared-state');
+const DEFAULT_SMTP = { ...sharedState.globalConfig.smtp };
 const { DEFAULT_OFFLINE_REMINDER, DEFAULT_LOGIN_SETTINGS, globalConfig, normalizeAccountConfig, cloneAccountConfig, DEFAULT_ACCOUNT_CONFIG, } = sharedState;
 function normalizeOfflineReminder(input) {
     const src = (input && typeof input === 'object') ? input : {};
@@ -61,6 +62,27 @@ function setQqBotPush(cfg) {
     const next = (0, qq_bot_push_1.normalizeQqBotPushConfig)({ ...getQqBotPush(), ...(cfg || {}) });
     saveGlobalConfig({ qqBotPush: next });
     return getQqBotPush();
+}
+function normalizeSmtp(input) {
+    const src = (input && typeof input === 'object') ? input : {};
+    const fallback = DEFAULT_SMTP;
+    const port = Number.parseInt(src.port, 10);
+    return {
+        host: String(src.host !== undefined ? src.host : fallback.host).trim() || fallback.host,
+        port: Number.isFinite(port) && port > 0 && port < 65536 ? port : fallback.port,
+        secure: src.secure !== false,
+        user: String(src.user !== undefined ? src.user : fallback.user).trim(),
+        pass: String(src.pass !== undefined ? src.pass : fallback.pass),
+        fromName: String(src.fromName !== undefined ? src.fromName : fallback.fromName).trim() || fallback.fromName,
+    };
+}
+function getSmtp() {
+    return normalizeSmtp(globalConfig.smtp);
+}
+function setSmtp(cfg) {
+    const next = normalizeSmtp({ ...getSmtp(), ...(cfg || {}) });
+    saveGlobalConfig({ smtp: next });
+    return getSmtp();
 }
 function normalizeLoginSettings(input) {
     const src = (input && typeof input === 'object') ? input : {};
@@ -213,6 +235,8 @@ module.exports = {
     setOfflineReminder,
     getQqBotPush,
     setQqBotPush,
+    getSmtp,
+    setSmtp,
     getSystemConfig,
     setSystemConfig,
 };

@@ -19,6 +19,7 @@ const { mountActivityCenterRoutes } = require('./activity-center-routes');
 const { mountCommerceRoutes } = require('./commerce-routes');
 const { mountDebugRoutes } = require('./debug-routes');
 const { mountSystemUpdateRoutes } = require('./system-update-routes');
+const { mountSmtpRoutes } = require('./smtp-routes');
 const { readWebBuildInfo } = require('./web-version');
 const { mountWxLoginRoutes } = require('./wx-login-routes');
 const { mountQqLoginRoutes } = require('./qq-login-routes');
@@ -130,6 +131,7 @@ function startAdminServer(dataProvider) {
     mountCommerceRoutes(app, ctx);
     mountDebugRoutes(app, ctx);
     mountSystemUpdateRoutes(app, ctx);
+    mountSmtpRoutes(app, ctx);
     // SPA fallback
     app.get('*', (req, res) => {
         if (req.path.startsWith('/api') || req.path.startsWith('/game-config')) {

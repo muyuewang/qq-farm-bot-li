@@ -7,6 +7,7 @@ const push_channels_1 = require("../config/push-channels");
 const crypto = require('node:crypto');
 const axios = require('axios').default;
 const pushoo = require('pushoo').default;
+const { sendEmailMessage, normalizeRecipients } = require('./email-push');
 const DINGTALK_WEBHOOK_PREFIX = 'https://oapi.dingtalk.com/robot/send?access_token=';
 const MEOW_DEFAULT_BASE_URL = 'https://api.chuckfang.com';
 function assertRequiredText(name, value) {
@@ -115,7 +116,30 @@ async function sendMeowMessage(payload) {
  * @param payload.content 必填 推送内容
  * @returns 推送结果
  */
+/**
+ * 邮箱渠道：接收地址存 endpoint（也兼容历史 token），发件方用全局 SMTP 配置。
+ * pushoo 没有邮箱能力，所以这条分支必须抢在 assertRequiredText('token') 之前。
+ */
+async function sendEmailChannel(payload) {
+    const recipients = normalizeRecipients(payload.endpoint || payload.token || '');
+    if (!recipients.length)
+        throw new Error('邮箱渠道需要填写接收邮箱');
+    const info = await sendEmailMessage({
+        to: recipients.join(','),
+        subject: String(payload.title || ''),
+        text: String(payload.content || ''),
+    });
+    return {
+        ok: true,
+        code: 'ok',
+        msg: `邮件已发送至 ${recipients.join(', ')}`,
+        raw: info,
+    };
+}
 async function sendPushooMessage(payload = {}) {
+    if (String(payload.channel || '').trim().toLowerCase() === 'email') {
+        return sendEmailChannel(payload);
+    }
     const channel = assertRequiredText('channel', payload.channel);
     const endpoint = String(payload.endpoint || '').trim();
     const rawToken = String(payload.token || '').trim();
@@ -164,6 +188,8 @@ function pushChannelError(entry, required) {
             return 'Webhook 渠道需要填写接口地址';
         if (entry.channel === 'dingtalk')
             return '钉钉渠道需要填写 Webhook 地址';
+        if (entry.channel === 'email')
+            return '邮箱渠道需要填写接收邮箱';
         return '当前推送渠道需要填写 Token';
     }
     if (entry.channel === 'dingtalk' && entry.endpoint) {
