@@ -140,15 +140,30 @@ function getIllustratedSnapshot() {
     return request;
 }
 let claimTail = Promise.resolve();
-function claimIllustratedRewards(type) {
+function claimIllustratedRewards(type, options = {}) {
     const request = claimTail.then(async () => {
         if (type !== 1 && type !== 2)
             throw new Error('图鉴类型无效');
+        if (options.canContinue && !options.canContinue())
+            return null;
         const levels = await getIllustratedLevels(type);
-        if (!(levels.level_list || []).some((v) => v.can_claim && !v.claimed))
+        const claimable = (levels.level_list || []).filter((v) => v.can_claim && !v.claimed);
+        if (!claimable.length) {
+            if (options.skipUnavailable)
+                return null;
             throw new Error('暂无可领取奖励');
+        }
+        if (options.canContinue && !options.canContinue())
+            return null;
         const body = types.ClaimAllRewardsV2Request.encode({ type }).finish();
-        const reply = await sendMsgAsync(SERVICE, 'ClaimAllRewardsV2', body);
+        const reply = await sendMsgAsync(SERVICE, 'ClaimAllRewardsV2', body, {
+            beforeSend: () => {
+                if (options.canContinue && !options.canContinue())
+                    return new Error('图鉴自动领奖已关闭');
+                options.beforeSend?.(claimable.map((level) => toNum(level.level)));
+                return null;
+            },
+        });
         const decoded = types.ClaimAllRewardsV2Reply.decode(reply.body);
         if (!decoded.claimed_level_ids?.length)
             throw new Error('领取结果未确认，请刷新图鉴后查看');
@@ -178,6 +193,7 @@ async function clearIllustratedNew(fruitIds) {
 }
 module.exports = {
     getIllustratedSnapshot,
+    getIllustratedLevels,
     claimIllustratedRewards,
     clearIllustratedNew,
 };
