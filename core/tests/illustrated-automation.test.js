@@ -186,7 +186,7 @@ test('the online worker schedules due claims once and invalidates a disconnected
         start() { loginReady = true; startDailyRoutineTimer(false); },
         disconnect() { loginReady = false; runtimeGeneration++; },
     })`, {
-        exports: {}, process: { env: { FARM_ACCOUNT_ID: 'worker-test' }, send: noop, on: noop },
+        exports: {}, process: { env: { FARM_ACCOUNT_ID: 'worker-test' }, send: noop, on: noop, once: noop },
         require: name => modules[name] || {},
     }, { filename });
     const flush = () => new Promise(resolve => setImmediate(resolve));
