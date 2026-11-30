@@ -602,6 +602,15 @@ const globalConfig: GlobalConfig = {
     loginSettings: { ...DEFAULT_LOGIN_SETTINGS },
     offlineReminder: { ...DEFAULT_OFFLINE_REMINDER },
     qqBotPush: { ...DEFAULT_QQ_BOT_PUSH, eventKeys: [...DEFAULT_QQ_BOT_PUSH.eventKeys] },
+    // 全局发件箱：默认空凭据，等管理员在面板里配；也可用 BOT_SMTP_* 环境变量预置。
+    smtp: {
+        host: process.env.BOT_SMTP_HOST || '',
+        port: Number.parseInt(process.env.BOT_SMTP_PORT || '465', 10),
+        secure: String(process.env.BOT_SMTP_SECURE || 'true') !== 'false',
+        user: process.env.BOT_SMTP_USER || '',
+        pass: process.env.BOT_SMTP_PASS || '',
+        fromName: process.env.BOT_SMTP_FROM_NAME || 'QQ农场 Bot',
+    },
     systemConfig: null,
 };
 
@@ -639,6 +648,14 @@ function loadGlobalConfig(): void {
             }
             if (data.qqBotPush && typeof data.qqBotPush === 'object') {
                 globalConfig.qqBotPush = data.qqBotPush;
+            }
+            if (data.smtp && typeof data.smtp === 'object') {
+                globalConfig.smtp = {
+                    ...globalConfig.smtp,
+                    ...data.smtp,
+                    port: Number.parseInt(data.smtp.port, 10) || globalConfig.smtp.port,
+                    secure: data.smtp.secure !== false,
+                };
             }
 
             if (data.loginSettings && typeof data.loginSettings === 'object') {

@@ -1,6 +1,8 @@
 import type { OfflineReminder, OfflineReminderChannel } from '../types/config';
 
 export const PUSHOO_CHANNELS = new Set([
+    // 邮箱：endpoint 存接收邮箱，发件方走全局 SMTP 配置（见 config/email.ts）。
+    'email',
     'webhook', 'qmsg', 'serverchan', 'pushplus', 'pushplushxtrip',
     'dingtalk', 'wecom', 'bark', 'gocqhttp', 'onebot', 'atri',
     'pushdeer', 'igot', 'telegram', 'feishu', 'ifttt', 'wecombot',
@@ -20,6 +22,8 @@ export function normalizePushChannel(input: Partial<OfflineReminderChannel>): Of
 }
 
 export function isPushChannelConfigured(entry: OfflineReminderChannel): boolean {
+    // 邮箱渠道没有 token，接收地址存在 endpoint 里。
+    if (entry.channel === 'email') return Boolean(entry.endpoint);
     return Boolean(entry.channel === 'webhook' || entry.channel === 'dingtalk' ? entry.endpoint : entry.token);
 }
 

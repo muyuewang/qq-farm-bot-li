@@ -220,6 +220,16 @@ export interface SystemConfig {
   autoStartAccounts?: boolean;
 }
 
+/** 全局发件箱配置：所有「邮箱」推送渠道共用这一份。 */
+export interface SmtpConfig {
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string;
+  pass: string;
+  fromName: string;
+}
+
 export interface GlobalConfig {
   accountConfigs: Record<string, AccountConfig>;
   defaultAccountConfig: AccountConfig;
@@ -227,5 +237,6 @@ export interface GlobalConfig {
   loginSettings: LoginSettings;
   offlineReminder: OfflineReminder;
   qqBotPush: QqBotPushConfig;
+  smtp: SmtpConfig;
   systemConfig: SystemConfig | null;
 }
