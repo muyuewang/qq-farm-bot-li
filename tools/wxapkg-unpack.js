@@ -138,6 +138,37 @@ function safeJoin(root, relative) {
     return target;
 }
 
+/**
+ * 部分条目在包体里前置 1 个标记字节（实测：settings.*.json 是 0xBC、
+ * resources config.*.json 是 0x4A、tsdk.wasm 是 0x0E），而长度字段**不含**它。
+ * 直接按 offset/size 截取会「头多 1 字节、尾少 1 字节」——JSON 尾部缺 `}`，
+ * wasm 尾部缺 1 字节。这里按扩展名的魔数判断是否需要右移 1 字节。
+ */
+const CONTENT_MAGIC = {
+    '.json': [[0x7b], [0x5b], [0xef, 0xbb, 0xbf]],
+    '.wasm': [[0x00, 0x61, 0x73, 0x6d]],
+    '.png': [[0x89, 0x50, 0x4e, 0x47]],
+    '.jpg': [[0xff, 0xd8]],
+    '.jpeg': [[0xff, 0xd8]],
+    '.gif': [[0x47, 0x49, 0x46]],
+    '.zip': [[0x50, 0x4b]],
+};
+
+function looksLikeContent(slice, ext) {
+    const magics = CONTENT_MAGIC[ext];
+    if (!magics) return true; // 未知类型不做判断，按原样输出
+    return magics.some(magic => magic.every((byte, index) => slice[index] === byte));
+}
+
+function readEntryData(buf, entry, relative) {
+    const ext = path.extname(relative).toLowerCase();
+    const direct = buf.subarray(entry.offset, entry.offset + entry.size);
+    if (looksLikeContent(direct, ext)) return direct;
+    const shifted = buf.subarray(entry.offset + 1, entry.offset + 1 + entry.size);
+    if (entry.offset + 1 + entry.size <= buf.length && looksLikeContent(shifted, ext)) return shifted;
+    return direct; // 都不匹配时保持原样，交给人眼判断
+}
+
 /** 解包明文 wxapkg 到目录，返回写出的文件列表。 */
 function unpackTo(buf, outDir) {
     const { entries } = readIndex(buf);
@@ -148,7 +179,7 @@ function unpackTo(buf, outDir) {
         if (!relative) continue;
         const target = safeJoin(outDir, relative);
         fs.mkdirSync(path.dirname(target), { recursive: true });
-        fs.writeFileSync(target, buf.subarray(entry.offset, entry.offset + entry.size));
+        fs.writeFileSync(target, readEntryData(buf, entry, relative));
         written.push(relative);
     }
     return written;
