@@ -162,6 +162,8 @@ function createDataProvider(options) {
         queryYishuHuanfuShop: (accountRef, friendGid) => (callWorkerApi(resolveAccountRefId(accountRef), 'queryYishuHuanfuShop', friendGid)),
         scanYishuHuanfuFriendShops: (accountRef, options) => (callWorkerApi(resolveAccountRefId(accountRef), 'scanYishuHuanfuFriendShops', options)),
         exchangeYishuHuanfuGoods: (accountRef, index, count) => (callWorkerApi(resolveAccountRefId(accountRef), 'exchangeYishuHuanfuGoods', index, count)),
+        // 口令 / 礼包码兑换（单账号）。多账号批量在 admin 路由层串行调度。
+        redeemGiftCode: (accountRef, code) => (callWorkerApi(resolveAccountRefId(accountRef), 'redeemGiftCode', code)),
         sellYishuHuanfuSweetPotato: (accountRef, friendGid, count) => (callWorkerApi(resolveAccountRefId(accountRef), 'sellYishuHuanfuSweetPotato', friendGid, count)),
         refreshYishuHuanfuQuote: (accountRef) => callWorkerApi(resolveAccountRefId(accountRef), 'refreshYishuHuanfuQuote'),
         shareYishuHuanfuShop: (accountRef) => callWorkerApi(resolveAccountRefId(accountRef), 'shareYishuHuanfuShop'),

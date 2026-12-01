@@ -20,6 +20,7 @@ import QQBotPushSettings from '@/components/settings/QQBotPushSettings.vue'
 import PushChannelsManager from '@/components/settings/PushChannelsManager.vue'
 import ReleaseRollbackPanel from '@/components/settings/ReleaseRollbackPanel.vue'
 import SmtpSettings from '@/components/settings/SmtpSettings.vue'
+import GiftCodeRedeemCard from '@/components/settings/GiftCodeRedeemCard.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
@@ -2792,6 +2793,8 @@ onBeforeUnmount(() => {
                 </div>
               </section>
             </div>
+
+            <GiftCodeRedeemCard class="xl:col-span-2" />
 
             <SmtpSettings class="xl:col-span-2" />
 
