@@ -1,4 +1,6 @@
 <script setup lang="ts">
+// embedded=true 时不自带卡片外框与标题，由父级 SettingsSection 提供。
+withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false })
 import { computed, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import api, { getApiErrorMessage } from '@/api'
@@ -43,6 +45,35 @@ function runtimeText(accountId: string) {
     return '离线'
   const status = getAccountRuntimeStatus(acc, Date.now())
   return status.text || '在线'
+}
+
+/** 回包能解出物品时展示「金币×100、种子×2」，解不出就退回服务端文案。 */
+function formatRewardItems(items: any): string {
+  if (!Array.isArray(items) || items.length === 0)
+    return ''
+  return items
+    .map(item => `${item?.name || `物品#${item?.id ?? '?'}`}×${item?.count ?? 0}`)
+    .join('、')
+}
+
+function resultText(item: any): string {
+  if (item?.ok) {
+    const reward = formatRewardItems(item.items)
+    return reward ? `兑换成功：${reward}` : (item.message || '兑换成功')
+  }
+  return item.message || '兑换失败'
+}
+
+/**
+ * 三种结果分开上色：成功灰、业务失败红、结果未知琥珀。
+ * 「未知」不能显示成红色失败——用户会立刻重兑，可能撞上服务端的重复兑换限制。
+ */
+function resultTone(item: any): { icon: string, text: string } {
+  if (item?.ok)
+    return { icon: 'text-green-600 dark:text-green-400', text: 'text-gray-500 dark:text-gray-400' }
+  if (item?.outcomeUnknown)
+    return { icon: 'text-amber-600 dark:text-amber-400', text: 'text-amber-600 dark:text-amber-400' }
+  return { icon: 'text-red-500 dark:text-red-400', text: 'text-red-500 dark:text-red-400' }
 }
 
 function toggle(id: string) {
@@ -122,8 +153,8 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="farm-card rounded-lg p-4">
-    <div class="mb-4 flex items-start gap-3">
+  <section :class="embedded ? '' : 'farm-card rounded-lg p-4'">
+    <div v-if="!embedded" class="mb-4 flex items-start gap-3">
       <div class="h-9 w-9 flex shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-600 dark:bg-rose-900/25 dark:text-rose-400">
         <span class="i-carbon-gift text-xl" />
       </div>
@@ -222,14 +253,14 @@ onMounted(() => {
 
     <div v-if="results.length" class="mt-2 divide-y rounded-md border border-gray-100 dark:divide-gray-700 dark:border-gray-700">
       <div v-for="item in results" :key="String(item.accountId)" class="flex items-start gap-2 px-3 py-1.5 text-xs">
-        <span :class="item.ok ? 'text-green-600 dark:text-green-400' : 'text-red-500 dark:text-red-400'" class="mt-0.5 shrink-0">
-          {{ item.ok ? '✔' : '✘' }}
+        <span :class="resultTone(item).icon" class="mt-0.5 shrink-0">
+          {{ item.ok ? '✔' : (item.outcomeUnknown ? '?' : '✘') }}
         </span>
         <span class="shrink-0 font-medium text-gray-700 dark:text-gray-200">
           {{ platformOf(String(item.accountId)) }} {{ nameOf(String(item.accountId)) }}
         </span>
-        <span class="min-w-0 flex-1 break-words" :class="item.ok ? 'text-gray-500 dark:text-gray-400' : 'text-red-500 dark:text-red-400'">
-          {{ item.ok ? '兑换成功' : (item.message || '兑换失败') }}
+        <span class="min-w-0 flex-1 break-words" :class="resultTone(item).text">
+          {{ resultText(item) }}
         </span>
       </div>
     </div>

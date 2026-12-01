@@ -426,6 +426,8 @@ async function loadProto(): Promise<void> {
     types.GetFollowGiftStatusReply = root.lookupType('gamepb.miscpb.GetFollowGiftStatusReply');
 
     // 口令 / 礼包码兑换（设置 → 口令码兑换）
+    // CoreItem 是 corepb.Item 的短名：口令回包按 items 解，其它模块也可能复用。
+    types.CoreItem = root.lookupType('corepb.Item');
     types.GiftCodeRedeemRequest = root.lookupType('gamepb.giftcode.RedeemGiftCodeRequest');
     types.GiftCodeRedeemReply = root.lookupType('gamepb.giftcode.RedeemGiftCodeReply');
 
