@@ -9,6 +9,8 @@ const { TextDecoder } = require('node:util');
 const DEFAULT_SOURCE = 'D:\\wxsource\\wx5306c5978fdb76e4-code';
 const DEFAULT_OUTPUT = path.join(__dirname, 'json');
 const BUNDLE_NAME = 'mainscene';
+// 不同 bundle 的配置目录前缀不一样：mainscene 是 config/，牧场资源包 mcRes 是 mcconfig/
+const BUNDLE_PREFIX = { mainscene: 'config', mcRes: 'mcconfig' };
 const ALL_CONFIG_DIR = 'allconfig';
 const SELECTED_RESOURCES = [
     { name: 'ItemInfo', path: 'config/ItemInfo', assetName: 'ItemInfo' },
@@ -34,33 +36,45 @@ function printUsage() {
     console.log(`用法：
   node tools/download-game-config.js
   node tools/download-game-config.js --source <反编译源码目录> --output <输出目录>
+  node tools/download-game-config.js --bundle mcRes --output <输出目录>
 
 默认参数：
   --source  ${DEFAULT_SOURCE}
   --output  ${DEFAULT_OUTPUT}
+  --bundle  ${BUNDLE_NAME}（可选 mcRes 等，前缀自动取 config/ 或 mcconfig/）
+  --prefix  手动指定配置目录前缀，覆盖 bundle 的默认值
 
 输出规则：
   已指定配置  <output>/<配置名>.json
-  其他配置    <output>/${ALL_CONFIG_DIR}/<资源名>.json`);
+  其他配置    <output>/${ALL_CONFIG_DIR}/<资源名>.json
+
+说明：
+  只有 mainscene bundle 会做 ItemInfo/Plant 的交叉校验并把 8 张常用表放根目录；
+  其它 bundle（例如牧场 mcRes）全部落到 ${ALL_CONFIG_DIR}/。`);
 }
 
 function parseArgs(argv) {
-    const options = { source: DEFAULT_SOURCE, output: DEFAULT_OUTPUT };
+    const options = { source: DEFAULT_SOURCE, output: DEFAULT_OUTPUT, bundle: BUNDLE_NAME, prefix: null };
+    const PATH_ARGS = ['source', 'output'];
+    const VALUE_ARGS = ['bundle', 'prefix'];
     for (let i = 0; i < argv.length; i += 1) {
         const arg = argv[i];
         if (arg === '--help' || arg === '-h') {
             printUsage();
             process.exit(0);
         }
-        if (arg !== '--source' && arg !== '--output') throw new Error(`未知参数: ${arg}`);
+        const name = arg.replace(/^--/, '');
+        if (!PATH_ARGS.includes(name) && !VALUE_ARGS.includes(name)) throw new Error(`未知参数: ${arg}`);
         const value = argv[++i];
-        if (!value || value.startsWith('--')) throw new Error(`${arg} 缺少路径参数`);
-        options[arg.slice(2)] = path.resolve(value);
+        if (!value || value.startsWith('--')) throw new Error(`${arg} 缺少参数值`);
+        options[name] = PATH_ARGS.includes(name) ? path.resolve(value) : value;
     }
+    if (!options.prefix) options.prefix = BUNDLE_PREFIX[options.bundle];
+    if (!options.prefix) throw new Error(`bundle ${options.bundle} 没有默认配置前缀，请用 --prefix 指定`);
     return options;
 }
 
-function readSettings(sourceDir) {
+function readSettings(sourceDir, bundleName) {
     const srcDir = path.join(sourceDir, 'src');
     let names;
     try {
@@ -74,13 +88,13 @@ function readSettings(sourceDir) {
         try {
             const data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
             const server = data?.assets?.server;
-            const bundleVersion = data?.assets?.bundleVers?.[BUNDLE_NAME];
+            const bundleVersion = data?.assets?.bundleVers?.[bundleName];
             if (typeof server === 'string' && server && typeof bundleVersion === 'string' && bundleVersion) {
                 candidates.push({ filePath, server, bundleVersion });
             }
         } catch {}
     }
-    if (candidates.length === 0) throw new Error(`在 ${srcDir} 中未找到包含 assets.server 和 ${BUNDLE_NAME} 版本的 settings JSON`);
+    if (candidates.length === 0) throw new Error(`在 ${srcDir} 中未找到包含 assets.server 和 ${bundleName} 版本的 settings JSON`);
     if (candidates.length > 1) throw new Error(`发现多个有效 settings 文件: ${candidates.map(item => item.filePath).join(', ')}`);
     const settings = candidates[0];
     const serverUrl = new URL(settings.server);
@@ -175,16 +189,23 @@ function assignOutputPaths(resources) {
     }
 }
 
-function resolveResources(manifest, server, bundleName, bundleVersion) {
+function resolveResources(manifest, server, bundleName, bundleVersion, prefix) {
     if (!manifest || !Array.isArray(manifest.uuids) || !manifest.paths || typeof manifest.paths !== 'object') throw new Error('bundle manifest 缺少 uuids 或 paths');
     const versions = buildImportVersionMap(manifest);
+    const prefixPattern = new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/.+`, 'i');
+    const isMainscene = bundleName === BUNDLE_NAME;
     const entries = [];
     const seenPaths = new Set();
     for (const [rawIndex, pathEntry] of Object.entries(manifest.paths)) {
         if (!Array.isArray(pathEntry) || typeof pathEntry[0] !== 'string') continue;
         const resourcePath = pathEntry[0];
-        if (!/^config\/.+/i.test(resourcePath)) continue;
-        if (seenPaths.has(resourcePath)) throw new Error(`manifest 中存在重复配置路径: ${resourcePath}`);
+        if (!prefixPattern.test(resourcePath)) continue;
+        if (seenPaths.has(resourcePath)) {
+            // mainscene 出现重复路径说明 manifest 结构异常，直接失败；
+            // 别的 bundle（mcRes）本身就有同名资源挂在不同包内，跳过重复项即可
+            if (isMainscene) throw new Error(`manifest 中存在重复配置路径: ${resourcePath}`);
+            continue;
+        }
         seenPaths.add(resourcePath);
         const index = Number(rawIndex);
         const compressedUuid = manifest.uuids[index];
@@ -192,33 +213,53 @@ function resolveResources(manifest, server, bundleName, bundleVersion) {
         if (!Number.isSafeInteger(index) || typeof compressedUuid !== 'string' || !hash) throw new Error(`配置 ${resourcePath} 缺少 UUID 或 import 版本 (index=${rawIndex})`);
         const uuid = decodeCocosUuid(compressedUuid);
         const assetName = resourcePath.split('/').filter(Boolean).pop();
-        const selected = SELECTED_BY_PATH.get(resourcePath) || null;
+        // 只有 mainscene 的 8 张表进根目录，其余（含其它 bundle）都进 allconfig
+        const selected = (isMainscene && SELECTED_BY_PATH.get(resourcePath)) || null;
         const relative = `remote/${bundleName}/import/${uuid.slice(0, 2)}/${uuid}.${hash}.json`;
         entries.push({ name: selected?.name || assetName, assetName: selected?.assetName || assetName, bundleName, bundleVersion, path: resourcePath, selected, index, uuid, hash, url: new URL(relative, server).href });
     }
     entries.sort((left, right) => left.path.localeCompare(right.path, 'en'));
     assignOutputPaths(entries);
-    for (const selected of SELECTED_RESOURCES) {
-        const matches = entries.filter(resource => resource.path === selected.path);
-        if (matches.length !== 1) throw new Error(`manifest 中指定配置 ${selected.path} 匹配数量异常: ${matches.length}`);
+    if (isMainscene) {
+        for (const selected of SELECTED_RESOURCES) {
+            const matches = entries.filter(resource => resource.path === selected.path);
+            if (matches.length !== 1) throw new Error(`manifest 中指定配置 ${selected.path} 匹配数量异常: ${matches.length}`);
+        }
     }
-    if (entries.length === 0) throw new Error(`bundle ${bundleName} 中未发现 config/* 配置`);
+    if (entries.length === 0) throw new Error(`bundle ${bundleName} 中未发现 ${prefix}/* 配置`);
     return entries;
 }
 
-function extractTextAsset(payload, expectedName) {
+/**
+ * 从 Cocos payload 里取出配置实体。两种承载方式都存在：
+ *   cc.TextAsset —— `[.., "名称", "base64 密文"]`，要再解码 + XOR
+ *   cc.JsonAsset —— `[.., "名称", [ {...} ] ]`，内容已是明文对象，直接用
+ * mainscene 的 8 张表是 TextAsset，牧场 mcRes 的 MCItemInfo/MCTask 是 JsonAsset。
+ */
+function extractConfigAsset(payload, expectedName) {
     if (!Array.isArray(payload)) throw new Error(`${expectedName} 的 Cocos payload 不是数组`);
-    const matches = [];
+    const texts = [];
+    const jsons = [];
     const visit = value => {
         if (!Array.isArray(value)) return;
-        if (value.length >= 3 && typeof value[1] === 'string' && typeof value[2] === 'string') matches.push({ assetName: value[1], text: value[2] });
+        if (value.length >= 3 && typeof value[1] === 'string') {
+            if (typeof value[2] === 'string') texts.push({ assetName: value[1], text: value[2] });
+            else if (Array.isArray(value[2])) jsons.push({ assetName: value[1], value: value[2] });
+        }
         for (const child of value) visit(child);
     };
     visit(payload);
-    const exact = matches.filter(item => item.assetName === expectedName);
-    if (exact.length === 1) return exact[0];
-    if (exact.length === 0 && matches.length === 1) return matches[0];
-    throw new Error(`${expectedName} 的 TextAsset 实例匹配数量异常: exact=${exact.length}, total=${matches.length}`);
+    const pick = list => {
+        const exact = list.filter(item => item.assetName === expectedName);
+        if (exact.length === 1) return exact[0];
+        if (exact.length === 0 && list.length === 1) return list[0];
+        return null;
+    };
+    const text = pick(texts);
+    if (text) return { kind: 'text', ...text };
+    const json = pick(jsons);
+    if (json) return { kind: 'json', ...json };
+    throw new Error(`${expectedName} 的配置实体匹配数量异常: text=${texts.length}, json=${jsons.length}`);
 }
 
 function decodeBase64Strict(value, resourceName) {
@@ -373,30 +414,44 @@ async function mapWithConcurrency(items, concurrency, callback) {
 
 async function main() {
     const options = parseArgs(process.argv.slice(2));
-    const settings = readSettings(options.source);
-    const manifestUrl = new URL(`remote/${BUNDLE_NAME}/config.${settings.bundleVersion}.json`, settings.server).href;
+    const bundleName = options.bundle;
+    const isMainscene = bundleName === BUNDLE_NAME;
+    const settings = readSettings(options.source, bundleName);
+    const manifestUrl = new URL(`remote/${bundleName}/config.${settings.bundleVersion}.json`, settings.server).href;
     console.log(`[配置] settings: ${settings.filePath}`);
     console.log(`[配置] CDN: ${settings.server}`);
-    console.log(`[配置] bundle: ${BUNDLE_NAME}@${settings.bundleVersion}`);
+    console.log(`[配置] bundle: ${bundleName}@${settings.bundleVersion}（前缀 ${options.prefix}/）`);
     console.log(`[下载] ${manifestUrl}`);
     const manifest = await downloadJson(manifestUrl, MAX_MANIFEST_BYTES);
-    const resources = resolveResources(manifest, settings.server, BUNDLE_NAME, settings.bundleVersion);
+    const resources = resolveResources(manifest, settings.server, bundleName, settings.bundleVersion, options.prefix);
+    if (resources.length === 0) throw new Error(`bundle ${bundleName} 中没有 ${options.prefix}/ 开头的配置项`);
     const selectedCount = resources.filter(resource => resource.selected).length;
-    console.log(`[发现] config/* 共 ${resources.length} 项：根目录 ${selectedCount} 项，${ALL_CONFIG_DIR} ${resources.length - selectedCount} 项`);
-    const downloaded = await mapWithConcurrency(resources, DOWNLOAD_CONCURRENCY, async resource => {
+    console.log(`[发现] ${options.prefix}/* 共 ${resources.length} 项：根目录 ${selectedCount} 项，${ALL_CONFIG_DIR} ${resources.length - selectedCount} 项`);
+    const downloaded = (await mapWithConcurrency(resources, DOWNLOAD_CONCURRENCY, async resource => {
         console.log(`[下载] ${resource.path}: ${resource.url}`);
-        const payload = await downloadJson(resource.url, MAX_ASSET_BYTES);
-        const textAsset = extractTextAsset(payload, resource.assetName);
-        const data = decodeConfig(textAsset.text, resource.path);
-        console.log(`[解析] ${resource.path}: ${describeConfig(data)} (uuid=${resource.uuid}, hash=${resource.hash})`);
-        return { resource, data };
-    });
+        try {
+            const payload = await downloadJson(resource.url, MAX_ASSET_BYTES);
+            const asset = extractConfigAsset(payload, resource.assetName);
+            const data = asset.kind === 'text' ? decodeConfig(asset.text, resource.path) : asset.value;
+            console.log(`[解析] ${resource.path}: ${describeConfig(data)} (uuid=${resource.uuid}, hash=${resource.hash})`);
+            return { resource, data };
+        } catch (error) {
+            // mainscene 的 8 张表必须全对；其它 bundle 里混着图片/预制体等非 TextAsset，跳过即可
+            if (isMainscene) throw error;
+            console.warn(`[跳过] ${resource.path}: ${error.message}`);
+            return null;
+        }
+    })).filter(Boolean);
+    const installedResources = downloaded.map(item => item.resource);
     const configsByPath = new Map(downloaded.map(item => [item.resource.path, item.data]));
     const selectedConfigs = new Map(SELECTED_RESOURCES.map(resource => [resource.name, configsByPath.get(resource.path)]));
-    const validation = validateSelectedConfigs(selectedConfigs);
-    writeAllAtomically(options.output, resources, configsByPath);
+    // 交叉校验依赖 ItemInfo/Plant/Land 同时在手，只有 mainscene 一次拉全，其它 bundle 跳过
+    const validation = isMainscene ? validateSelectedConfigs(selectedConfigs) : { unusualFruitTypes: [] };
+    writeAllAtomically(options.output, installedResources, configsByPath);
     console.log(`[完成] 输出目录: ${options.output}`);
-    for (const name of SELECTED_NAMES) console.log(`[完成] ${name}.json: ${describeConfig(selectedConfigs.get(name))}`);
+    if (isMainscene) {
+        for (const name of SELECTED_NAMES) console.log(`[完成] ${name}.json: ${describeConfig(selectedConfigs.get(name))}`);
+    }
     console.log(`[完成] ${ALL_CONFIG_DIR}: ${resources.length - selectedCount} 个配置文件`);
     if (validation.unusualFruitTypes.length > 0) {
         const types = [...new Set(validation.unusualFruitTypes.map(item => item.type))].sort((a, b) => a - b);
