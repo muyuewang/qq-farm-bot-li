@@ -409,6 +409,7 @@ pnpm -C core exec tsx ../tools/audit-capture-compatibility.js <capture-dir>
 
 专题说明统一收录在 [`docs/`](docs/README.md)：
 
+- [版本更新 SOP](docs/version-update-sop.md)
 - [新活动自研手册](docs/new-activity-playbook.md)
 - [工具脚本](docs/tools.md)
 - [网络并发模型](docs/network-concurrency.md)

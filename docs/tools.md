@@ -6,20 +6,43 @@
 
 | 脚本 | 用途 |
 | --- | --- |
-| `download-game-config.js` | 从微信小程序 CDN 定位、下载并校验游戏 JSON 配置 |
+| `wxapkg-unpack.js` | 解密并解包微信 PC 端小程序包（V1MMWX），拿到 settings、tsdk.wasm 与各 bundle 清单 |
+| `download-game-config.js` | 从 CDN 定位、下载并校验游戏 JSON 配置（支持 mainscene / mcRes 等 bundle） |
+| `diff-game-config.js` | 把新拉下来的配置与 `core/src/gameConfig` 对比，输出新增/消失/字段变更 |
 | `download-game-images.js` | 根据游戏配置和 Cocos manifest 下载准确的 PNG 资源 |
+| `fetch-crop-phases.js` | 按 plant bundle 下载某个作物 6 个生长阶段的贴图 |
 | `decode-latest-protocols.js` | 解码选定的 WebSocket 抓包并保留未知 protobuf 字段 |
 | `analyze-keepalive-capture.js` | 只输出非敏感的版本、心跳和 Gateway Token 形态统计 |
 | `decode-shop-protocols.js` | 解码神秘商人、商城列表、购买响应及相关通知 |
 | `audit-qingmei-flow.js` | 按时间顺序输出青梅活动抓包的精简审计记录 |
 
-所有命令均在仓库根目录执行。
+所有命令均在仓库根目录执行。版本更新的完整串联流程见[版本更新 SOP](version-update-sop.md)。
+
+## 小程序包解包
+
+```bash
+node tools/wxapkg-unpack.js --appid wx5306c5978fdb76e4 --in <版本目录或单个 .wxapkg> --out <输出目录>
+```
+
+处理两种格式陷阱：文件名中间插入的 `0x01` 标记字节（长度字段不含它），以及部分条目前置的 1 个字节（settings 是 `0xBC`、resources 清单是 `0x4A`、tsdk.wasm 是 `0x0E`）。每个分包解到独立目录，产物里 `APP/src/settings.*.json`、`APP/tsdk/tsdk.wasm` 可直接使用。
+
+`_subpackages_internal_.wxapkg`（约 160KB）索引不自洽，会报「文件名越界」——已知现象，里面只有代码片段，不影响配置更新。
+
+## 配置对比
+
+```bash
+node tools/diff-game-config.js --new "C:/tmp/json89"
+node tools/diff-game-config.js --new "C:/tmp/json89" --only ItemInfo,Plant --full
+```
+
+按主键（`id` → `item_id` → `series_id`）对齐，输出每张表的新增、消失、字段级变更，末尾列出仓库未收录的可选表。只读不写，退出码恒为 0。`EventPlants`、`MutantGroupSource`、`LandLevel` 在当前 CDN 已不下发，显示「新目录缺失」属正常。
 
 ## 游戏配置下载
 
 `download-game-config.js` 用于从微信小程序当前 CDN 中定位、下载并解析以下资源：
 
 - `ItemInfo.json`
+- `Goods.json`
 - `Plant.json`
 - `RoleLevel.json`
 - `Land.json`
@@ -41,6 +64,7 @@ node tools/download-game-config.js
 
 - 反编译源码：脚本内置的原开发环境路径，建议通过 `--source` 覆盖
 - 输出目录：`tools/json`
+- bundle：`mainscene`，配置前缀 `config/`
 
 也可以显式指定路径：
 
@@ -49,6 +73,20 @@ node tools/download-game-config.js \
   --source "D:\path\to\wx-mini-program-source" \
   --output "D:\path\to\game-config-output"
 ```
+
+`--source` 可以指向解包产物里的 `APP` 目录（含 `src/settings.*.json` 即可）。
+
+### 其它 bundle
+
+牧场配置在 `mcRes` bundle 的 `mcconfig/` 下，用 `--bundle` 切换（前缀按 bundle 自动选择，也可 `--prefix` 手动覆盖）：
+
+```bash
+node tools/download-game-config.js --source "D:/tmp/wx89/APP" --output "D:/tmp/mc89" --bundle mcRes
+```
+
+输出 37 张牧场表。非 mainscene bundle 全部落到 `<output>/allconfig/`。
+
+两种承载方式脚本都认：`cc.TextAsset`（base64 密文，需解码 + XOR）与 `cc.JsonAsset`（明文数组）。非配置资源（图片、预制体）会打 `[跳过]` 继续，不整批失败；mainscene 的 8 张表仍是严格校验，任一不过即失败。
 
 查看参数说明：
 
@@ -62,6 +100,7 @@ node tools/download-game-config.js --help
 
 ```text
 tools/json/ItemInfo.json
+tools/json/Goods.json
 tools/json/Plant.json
 tools/json/RoleLevel.json
 tools/json/Land.json
