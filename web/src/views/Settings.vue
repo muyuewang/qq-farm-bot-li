@@ -1283,10 +1283,15 @@ interface SectionNavItem {
   label: string
 }
 
-const systemSettingsRef = ref<HTMLElement | null>(null)
+/**
+ * 分区容器：系统设置与自动控制共用同一套「左侧目录 + 单列卡片」外壳，
+ * 两个 tab 同时只会渲染一个，所以共用同一个 ref 即可。
+ */
+const sectionHostRef = ref<HTMLElement | null>(null)
 const sectionNav = ref<SectionNavItem[]>([])
 const activeSectionId = ref('')
 let sectionObserver: IntersectionObserver | null = null
+const sectionNavLabel = computed(() => activeTab.value === 'automation' ? '自动控制分区' : '系统设置分区')
 
 /**
  * 目录按页面上实际渲染的分区生成（带 data-nav 的分区），所以条件渲染的
@@ -1294,7 +1299,7 @@ let sectionObserver: IntersectionObserver | null = null
  */
 function collectSections() {
   sectionObserver?.disconnect()
-  const nodes = Array.from(systemSettingsRef.value?.querySelectorAll<HTMLElement>('[data-nav]') || [])
+  const nodes = Array.from(sectionHostRef.value?.querySelectorAll<HTMLElement>('[data-nav]') || [])
   sectionNav.value = nodes.filter(node => node.id).map(node => ({ id: node.id, label: node.dataset.nav || node.id }))
   if (!sectionNav.value.some(item => item.id === activeSectionId.value))
     activeSectionId.value = sectionNav.value[0]?.id || ''
@@ -1330,11 +1335,17 @@ function jumpToSection(id: string) {
 }
 
 watch(activeTab, (tab) => {
-  if (tab === 'system')
+  if (tab === 'system' || tab === 'automation')
     void nextTick(collectSections)
   else
     sectionObserver?.disconnect()
 }, { immediate: true, flush: 'post' })
+
+// 自动控制要等账号配置读回来才渲染分区，读完再收一次，否则目录是空的。
+watch([settingsLoading, loadedAccountId, currentAccountId], () => {
+  if (activeTab.value === 'automation')
+    void nextTick(collectSections)
+}, { flush: 'post' })
 
 // QQ 机器人是条件渲染的，显示状态变化后目录要重新收集，否则锚点对不上。
 watch(() => qqBotStore.config.channelEnabled, () => {
@@ -2502,36 +2513,75 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <!-- 自动控制 -->
-        <div v-else-if="activeTab === 'automation'" class="space-y-4">
-          <div class="flex items-center justify-between">
-            <h3 class="text-lg text-gray-900 font-bold dark:text-gray-100">
-              自动控制
-              <span v-if="currentAccountName" class="ml-2 text-sm text-gray-500 font-normal dark:text-gray-400">
-                ({{ currentAccountName }})
+        <!-- 自动控制：和系统设置同一套外壳——宽屏左侧分区目录 + 右侧单列卡片，
+             卡片位置由分区顺序决定，不再按高度做瀑布流（加一块别的卡不会跳位）。 -->
+        <div v-else-if="activeTab === 'automation'" class="settings-shell">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 class="text-lg text-gray-900 font-bold dark:text-gray-100">
+                自动控制
+              </h3>
+              <span
+                v-if="currentAccountName"
+                class="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600 dark:bg-gray-800 dark:text-gray-300"
+              >
+                {{ currentAccountName }}
               </span>
-            </h3>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <p class="text-xs text-gray-500 dark:text-gray-400">
+                按账号保存，切换账号会读取该账号自己的开关
+              </p>
+              <BaseButton
+                variant="primary"
+                size="sm"
+                :loading="automationSaving"
+                :disabled="settingsLoading || !currentAccountId"
+                @click="saveAutomationSettings"
+              >
+                <span class="i-carbon-save mr-1.5" />
+                保存
+              </BaseButton>
+            </div>
           </div>
 
-          <div v-if="settingsLoading" class="py-4 text-center text-gray-500">
-            <span class="i-carbon-circle-dash mx-auto mb-2 inline-block animate-spin text-2xl" />
-            <p>加载中...</p>
-          </div>
+          <div class="settings-layout">
+            <nav v-if="sectionNav.length" class="settings-nav" :aria-label="sectionNavLabel">
+              <a
+                v-for="item in sectionNav"
+                :key="item.id"
+                :href="`#${item.id}`"
+                class="settings-nav__item"
+                :class="{ 'is-active': activeSectionId === item.id }"
+                :aria-current="activeSectionId === item.id ? 'location' : undefined"
+                @click.prevent="jumpToSection(item.id)"
+              >
+                <span class="settings-nav__label">{{ item.label }}</span>
+              </a>
+            </nav>
+            <div ref="sectionHostRef" class="settings-stack">
+              <div v-if="settingsLoading" class="py-8 text-center text-gray-500">
+                <span class="i-carbon-circle-dash mx-auto mb-2 inline-block animate-spin text-2xl" />
+                <p>加载中...</p>
+              </div>
 
-          <div v-else-if="!currentAccountId || loadedAccountId !== currentAccountId" class="py-8 text-center text-gray-500">
-            <div class="i-carbon-settings mx-auto mb-2 text-3xl text-gray-400" />
-            <p>{{ currentAccountId ? '账号设置加载失败，请切换账号或刷新页面重试' : '请先选择账号' }}</p>
-          </div>
+              <div v-else-if="!currentAccountId || loadedAccountId !== currentAccountId" class="py-8 text-center text-gray-500">
+                <div class="i-carbon-settings mx-auto mb-2 text-3xl text-gray-400" />
+                <p>{{ currentAccountId ? '账号设置加载失败，请切换账号或刷新页面重试' : '请先选择账号' }}</p>
+              </div>
 
-          <AutomationSettingsForm
-            v-else
-            v-model="localAutomationSettings"
-            :saving="automationSaving"
-            :in-ranch="inRanch"
-            :fertilizer-land-type-options="fertilizerLandTypeOptions"
-            :fertilizer-options="fertilizerOptions"
-            @save="saveAutomationSettings"
-          />
+              <AutomationSettingsForm
+                v-else
+                v-model="localAutomationSettings"
+                nav
+                :saving="automationSaving"
+                :in-ranch="inRanch"
+                :fertilizer-land-type-options="fertilizerLandTypeOptions"
+                :fertilizer-options="fertilizerOptions"
+                @save="saveAutomationSettings"
+              />
+            </div>
+          </div>
         </div>
 
         <!-- 系统设置：按「连接 / 通知 / 安全 / 工具 / 维护」分组。
@@ -2542,7 +2592,7 @@ onBeforeUnmount(() => {
              卡片内部自己用多列排字段，横向空间不浪费。 -->
         <div v-else-if="activeTab === 'system'" class="settings-shell">
           <div class="settings-layout">
-            <nav v-if="sectionNav.length" class="settings-nav" aria-label="系统设置分区">
+            <nav v-if="sectionNav.length" class="settings-nav" :aria-label="sectionNavLabel">
               <a
                 v-for="item in sectionNav"
                 :key="item.id"
@@ -2562,7 +2612,7 @@ onBeforeUnmount(() => {
                 </span>
               </a>
             </nav>
-            <div ref="systemSettingsRef" class="settings-stack">
+            <div ref="sectionHostRef" class="settings-stack">
           <SettingsSection id="settings-env" data-nav="运行环境" title="运行环境" subtitle="服务器连接、时区与客户端设备参数" icon="i-carbon-settings-adjust" tone="blue">
           <div v-if="systemConfigLoading" class="py-8 text-center text-gray-500">
             <span class="i-svg-spinners-90-ring-with-bg inline-block text-2xl" />
@@ -3088,6 +3138,11 @@ onBeforeUnmount(() => {
   scroll-margin-top: 16px;
 }
 
+/* 自动控制的分区在子组件里，不在 stack 的直接子级，滚动偏移要单独穿透。 */
+.settings-stack :deep([data-nav]) {
+  scroll-margin-top: 16px;
+}
+
 .settings-nav {
   display: flex;
   gap: 6px;
@@ -3150,9 +3205,11 @@ onBeforeUnmount(() => {
   font-variant-numeric: tabular-nums;
 }
 
-/* 宽屏：目录贴顶跟随滚动，当前分区用左侧主色竖线标出。 */
+/* 宽屏：目录贴顶跟随滚动，当前分区用左侧主色竖线标出。
+   :has 是必须的——没有分区的 tab（自动控制未连通、牧场策略页）不渲染目录，
+   此时若仍按两列定义，内容会被挤进 148px 的窄列。 */
 @container (min-width: 1080px) {
-  .settings-layout {
+  .settings-layout:has(.settings-nav) {
     grid-template-columns: 148px minmax(0, 1fr);
     gap: 24px;
   }
