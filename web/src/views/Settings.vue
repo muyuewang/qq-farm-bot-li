@@ -7,7 +7,7 @@ import { NTimePicker } from 'naive-ui/es/time-picker'
 import type { CodeHealthItem } from '@/stores/account'
 import { useNow } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api, { getApiErrorMessage } from '@/api'
 import AccountModal from '@/components/AccountModal.vue'
@@ -21,6 +21,7 @@ import PushChannelsManager from '@/components/settings/PushChannelsManager.vue'
 import ReleaseRollbackPanel from '@/components/settings/ReleaseRollbackPanel.vue'
 import SmtpSettings from '@/components/settings/SmtpSettings.vue'
 import GiftCodeRedeemCard from '@/components/settings/GiftCodeRedeemCard.vue'
+import SettingsSection from '@/components/settings/SettingsSection.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
@@ -1277,6 +1278,75 @@ async function saveAutomationSettings() {
 }
 
 // ==================== 系统设置 ====================
+interface SectionNavItem {
+  id: string
+  label: string
+}
+
+const systemSettingsRef = ref<HTMLElement | null>(null)
+const sectionNav = ref<SectionNavItem[]>([])
+const activeSectionId = ref('')
+let sectionObserver: IntersectionObserver | null = null
+
+/**
+ * 目录按页面上实际渲染的分区生成（带 data-nav 的分区），所以条件渲染的
+ * 「QQ 机器人」不显示时不会留下死链接。滚动时高亮当前分区。
+ */
+function collectSections() {
+  sectionObserver?.disconnect()
+  const nodes = Array.from(systemSettingsRef.value?.querySelectorAll<HTMLElement>('[data-nav]') || [])
+  sectionNav.value = nodes.filter(node => node.id).map(node => ({ id: node.id, label: node.dataset.nav || node.id }))
+  if (!sectionNav.value.some(item => item.id === activeSectionId.value))
+    activeSectionId.value = sectionNav.value[0]?.id || ''
+  if (!nodes.length || typeof IntersectionObserver === 'undefined')
+    return
+  // 当前分区：顶边已越过视口 30% 处的最后一个分区；滚到底时取最后一个。
+  const pickActive = () => {
+    const line = window.innerHeight * 0.3
+    const last = nodes[nodes.length - 1]
+    if (last && last.getBoundingClientRect().bottom <= window.innerHeight + 4) {
+      activeSectionId.value = last.id
+      return
+    }
+    let currentId = nodes[0]?.id || ''
+    for (const node of nodes) {
+      if (node.getBoundingClientRect().top <= line)
+        currentId = node.id
+    }
+    activeSectionId.value = currentId
+  }
+  sectionObserver = new IntersectionObserver(pickActive, { threshold: [0, 0.25, 0.5, 0.75, 1] })
+  for (const node of nodes)
+    sectionObserver.observe(node)
+}
+
+function jumpToSection(id: string) {
+  const target = document.getElementById(id)
+  if (!target)
+    return
+  activeSectionId.value = id
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
+}
+
+watch(activeTab, (tab) => {
+  if (tab === 'system')
+    void nextTick(collectSections)
+  else
+    sectionObserver?.disconnect()
+}, { immediate: true, flush: 'post' })
+
+// QQ 机器人是条件渲染的，显示状态变化后目录要重新收集，否则锚点对不上。
+watch(() => qqBotStore.config.channelEnabled, () => {
+  if (activeTab.value === 'system')
+    void nextTick(collectSections)
+})
+
+onBeforeUnmount(() => {
+  sectionObserver?.disconnect()
+  sectionObserver = null
+})
+
 const passwordSaving = ref(false)
 const offlineSaving = ref(false)
 const offlineTesting = ref(false)
@@ -2467,580 +2537,490 @@ onBeforeUnmount(() => {
         <!-- 系统设置：按「连接 / 通知 / 安全 / 工具 / 维护」分组。
              分组内是显式两列栅格，卡片位置由所属分组决定，
              不再是高度平衡的瀑布流——加一张卡不会把别处的卡顶走。 -->
-        <div v-else-if="activeTab === 'system'" class="space-y-6">
-          <section class="settings-group" aria-labelledby="settings-group-conn">
-            <header class="settings-group__head">
-              <h3 id="settings-group-conn" class="settings-group__title">连接与设备</h3>
-              <p class="settings-group__desc">服务器地址、时区与客户端设备指纹</p>
-            </header>
-            <div class="settings-group__grid">
-                <section class="farm-card settings-wide rounded-lg p-4">
-                  <div class="mb-4 flex items-start gap-3">
-                    <div class="h-9 w-9 flex shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-900/25 dark:text-blue-400">
-                      <span class="i-carbon-settings-adjust text-xl" />
-                    </div>
-                    <div>
-                      <h4 class="text-base text-gray-900 font-bold dark:text-gray-100">
-                        运行环境
-                      </h4>
-                      <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                        服务器连接、时区与客户端设备参数
-                      </p>
-                    </div>
-                  </div>
-
-                  <div v-if="systemConfigLoading" class="py-8 text-center text-gray-500">
-                    <span class="i-svg-spinners-90-ring-with-bg inline-block text-2xl" />
-                  </div>
-                  <div v-else class="space-y-3">
-                    <div v-if="devicePresets.length" class="border border-gray-200 rounded-lg bg-gray-50/70 p-3 dark:border-gray-700 dark:bg-gray-900/30">
-                      <label class="mb-2 block text-sm text-gray-700 font-medium dark:text-gray-300">设备预设</label>
-                      <div class="flex flex-wrap gap-2">
-                        <NButton
-                          v-for="preset in devicePresets"
-                          :key="preset.id"
-                          size="small"
-                          :type="selectedPresetId === preset.id ? 'primary' : 'default'"
-                          :secondary="selectedPresetId !== preset.id"
-                          :title="preset.description"
-                          @click="applyDevicePreset(preset.id)"
-                        >
-                          {{ preset.name }}
-                        </NButton>
-                      </div>
-                    </div>
-
-                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <BaseInput
-                        v-model="localSystemConfig.serverUrl"
-                        label="服务器地址"
-                        type="text"
-                        placeholder="wss://..."
-                      />
-                      <div>
-                        <BaseSelect
-                          v-model="localSystemConfig.timeZone"
-                          label="系统时区"
-                          :options="timeZoneOptions"
-                        />
-                        <p class="mt-1 text-xs text-gray-500 leading-relaxed dark:text-gray-400">
-                          礼包、任务、安静时段和日志均以此时区为准。
-                        </p>
-                      </div>
-                    </div>
-
-                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <div class="border border-gray-200 rounded-lg bg-gray-50/70 p-3 dark:border-gray-700 dark:bg-gray-900/30">
-                        <label class="mb-2 block text-sm text-gray-700 font-medium dark:text-gray-300">平台</label>
-                        <div class="flex flex-wrap gap-2">
-                          <NButton
-                            v-for="option in platformOptions"
-                            :key="option.value"
-                            size="small"
-                            :type="localSystemConfig.platform === option.value ? 'primary' : 'default'"
-                            :secondary="localSystemConfig.platform !== option.value"
-                            @click="localSystemConfig.platform = option.value"
-                          >
-                            {{ option.label }}
-                          </NButton>
-                        </div>
-                      </div>
-                      <div class="border border-gray-200 rounded-lg bg-gray-50/70 p-3 dark:border-gray-700 dark:bg-gray-900/30">
-                        <label class="mb-2 block text-sm text-gray-700 font-medium dark:text-gray-300">系统</label>
-                        <div class="flex flex-wrap gap-2">
-                          <NButton
-                            v-for="option in osOptions"
-                            :key="option.value"
-                            size="small"
-                            :type="localSystemConfig.deviceInfo.os === option.value ? 'primary' : 'default'"
-                            :secondary="localSystemConfig.deviceInfo.os !== option.value"
-                            @click="localSystemConfig.deviceInfo.os = option.value; localSystemConfig.os = option.value"
-                          >
-                            {{ option.label }}
-                          </NButton>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <BaseInput
-                        v-model="localSystemConfig.deviceInfo.clientVersion"
-                        label="QQ 客户端版本"
-                        type="text"
-                        :placeholder="defaultSystemConfig.deviceInfo.clientVersion || '从服务器加载中...'"
-                      />
-                      <BaseInput
-                        v-model="localSystemConfig.wxClientVersion"
-                        label="微信客户端版本"
-                        type="text"
-                        :placeholder="defaultSystemConfig.wxClientVersion || '从服务器加载中...'"
-                      />
-                      <BaseInput
-                        v-model="localSystemConfig.deviceInfo.sysSoftware"
-                        label="系统版本"
-                        type="text"
-                        placeholder="Windows 10"
-                      />
-                      <BaseInput
-                        v-model="localSystemConfig.deviceInfo.deviceId"
-                        label="设备标识"
-                        type="text"
-                        placeholder="DESKTOP-PC<WPC>"
-                      />
-                      <BaseInput
-                        v-model="localSystemConfig.deviceInfo.memory"
-                        label="内存 (MB)"
-                        type="text"
-                        placeholder="16384"
-                      />
-                      <BaseInput
-                        v-model="localSystemConfig.deviceInfo.network"
-                        label="网络"
-                        type="text"
-                        placeholder="wifi"
-                      />
-                      <BaseInput
-                        v-model="localSystemConfig.deviceInfo.userAgent"
-                        label="User-Agent"
-                        type="text"
-                        placeholder="Mozilla/5.0 ..."
-                      />
-                    </div>
-
-                    <div class="flex justify-end gap-2 border-t pt-3 dark:border-gray-700">
-                      <BaseButton variant="secondary" size="sm" :loading="systemConfigSaving" @click="handleResetSystemConfig">
-                        重置
-                      </BaseButton>
-                      <BaseButton variant="primary" size="sm" :loading="systemConfigSaving" @click="handleSaveSystemConfig">
-                        保存运行环境
-                      </BaseButton>
-                    </div>
-                  </div>
-                </section>
+        <!-- 系统设置：宽屏左侧分区目录 + 右侧单列卡片；窄屏目录退化成页首横向标签。
+             单列而不是两列栅格：卡片位置固定，加一块新配置不会让别的块跳位；
+             卡片内部自己用多列排字段，横向空间不浪费。 -->
+        <div v-else-if="activeTab === 'system'" class="settings-shell">
+          <div class="settings-layout">
+            <nav v-if="sectionNav.length" class="settings-nav" aria-label="系统设置分区">
+              <a
+                v-for="item in sectionNav"
+                :key="item.id"
+                :href="`#${item.id}`"
+                class="settings-nav__item"
+                :class="{ 'is-active': activeSectionId === item.id }"
+                :aria-current="activeSectionId === item.id ? 'location' : undefined"
+                @click.prevent="jumpToSection(item.id)"
+              >
+                <span class="settings-nav__label">{{ item.label }}</span>
+                <span
+                  v-if="item.id === 'settings-update' && (updateStatus?.behindCount ?? 0) > 0"
+                  class="settings-nav__badge"
+                  :title="`${updateStatus?.behindCount} 个可拉取更新`"
+                >
+                  {{ updateStatus?.behindCount }}
+                </span>
+              </a>
+            </nav>
+            <div ref="systemSettingsRef" class="settings-stack">
+          <SettingsSection id="settings-env" data-nav="运行环境" title="运行环境" subtitle="服务器连接、时区与客户端设备参数" icon="i-carbon-settings-adjust" tone="blue">
+          <div v-if="systemConfigLoading" class="py-8 text-center text-gray-500">
+            <span class="i-svg-spinners-90-ring-with-bg inline-block text-2xl" />
+          </div>
+          <div v-else class="space-y-3">
+            <div v-if="devicePresets.length" class="border border-gray-200 rounded-lg bg-gray-50/70 p-3 dark:border-gray-700 dark:bg-gray-900/30">
+              <label class="mb-2 block text-sm text-gray-700 font-medium dark:text-gray-300">设备预设</label>
+              <div class="flex flex-wrap gap-2">
+                <NButton
+                  v-for="preset in devicePresets"
+                  :key="preset.id"
+                  size="small"
+                  :type="selectedPresetId === preset.id ? 'primary' : 'default'"
+                  :secondary="selectedPresetId !== preset.id"
+                  :title="preset.description"
+                  @click="applyDevicePreset(preset.id)"
+                >
+                  {{ preset.name }}
+                </NButton>
+              </div>
             </div>
-          </section>
 
-          <section class="settings-group" aria-labelledby="settings-group-notify">
-            <header class="settings-group__head">
-              <h3 id="settings-group-notify" class="settings-group__title">消息通知</h3>
-              <p class="settings-group__desc">通知类型、推送渠道与邮件发件配置</p>
-            </header>
-            <div class="settings-group__grid">
-                <section class="farm-card rounded-lg p-4">
-                  <div class="mb-4 flex items-start gap-3">
-                    <div class="h-9 w-9 flex shrink-0 items-center justify-center rounded-lg bg-green-50 text-green-600 dark:bg-green-900/25 dark:text-green-400">
-                      <span class="i-carbon-notification text-xl" />
-                    </div>
-                    <div>
-                      <h4 class="text-base text-gray-900 font-bold dark:text-gray-100">
-                        通知类型与文案
-                      </h4>
-                      <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                        选择要通知的事件，并自定义下线提醒的标题与内容。
-                      </p>
-                    </div>
-                  </div>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <BaseInput
+                v-model="localSystemConfig.serverUrl"
+                label="服务器地址"
+                type="text"
+                placeholder="wss://..."
+              />
+              <div>
+                <BaseSelect
+                  v-model="localSystemConfig.timeZone"
+                  label="系统时区"
+                  :options="timeZoneOptions"
+                />
+                <p class="mt-1 text-xs text-gray-500 leading-relaxed dark:text-gray-400">
+                  礼包、任务、安静时段和日志均以此时区为准。
+                </p>
+              </div>
+            </div>
 
-                  <fieldset v-if="localOffline.notificationTypes" class="min-w-0">
-                    <legend class="notification-type-label mb-3">
-                      通知类型
-                    </legend>
-                    <div class="flex flex-wrap gap-2">
-                      <div class="notification-type-option">
-                        <BaseSwitch v-model="localOffline.notificationTypes.offline" label="账号下线" />
-                      </div>
-                      <div class="notification-type-option flex-wrap justify-between gap-x-3 gap-y-2" role="group" aria-labelledby="notification-merchant-label">
-                        <span id="notification-merchant-label" class="notification-type-label">神秘商人</span>
-                        <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-                          <BaseSwitch v-model="localOffline.notificationTypes.mysteryArrival" label="到货" />
-                          <BaseSwitch v-model="localOffline.notificationTypes.mysteryPurchase" label="自动购买" />
-                        </div>
-                      </div>
-                    </div>
-                  </fieldset>
-
-                  <p class="mt-2 text-xs text-gray-500 leading-relaxed dark:text-gray-400">
-                    神秘商人提醒还需在对应账号的「自动控制」中开启，这里只决定是否推送。
-                  </p>
-
-                  <div class="grid grid-cols-1 mt-3 gap-3 sm:grid-cols-2">
-                    <BaseInput
-                      v-model="localOffline.title"
-                      label="下线通知标题"
-                      type="text"
-                      placeholder="提醒标题"
-                    />
-                    <BaseInput
-                      v-model.number="localOffline.offlineDeleteSec"
-                      label="离线删除账号 (秒)"
-                      type="number"
-                      min="0"
-                      placeholder="0 表示不删除"
-                    />
-                    <BaseInput
-                      v-model="localOffline.msg"
-                      label="下线通知内容"
-                      type="text"
-                      placeholder="提醒内容"
-                      class="sm:col-span-2"
-                    />
-                  </div>
-
-                  <div class="mt-3 flex justify-end border-t pt-3 dark:border-gray-700">
-                    <BaseButton
-                      variant="primary"
-                      size="sm"
-                      :loading="offlineSaving"
-                      :disabled="offlineTesting || settingStore.supportsPushChannels === null"
-                      @click="handleSaveOffline"
-                    >
-                      保存通知设置
-                    </BaseButton>
-                  </div>
-                </section>
-
-                <section class="farm-card rounded-lg p-4">
-                  <div class="mb-4 flex items-start gap-3">
-                    <div class="h-9 w-9 flex shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-600 dark:bg-sky-900/25 dark:text-sky-400">
-                      <span class="i-carbon-send-alt text-xl" />
-                    </div>
-                    <div>
-                      <h4 class="text-base text-gray-900 font-bold dark:text-gray-100">
-                        推送渠道
-                      </h4>
-                      <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                        邮件、钉钉、企业微信、Webhook 等渠道逐个启用；邮件渠道使用下方 SMTP 配置发件。
-                      </p>
-                    </div>
-                  </div>
-
-                  <PushChannelsManager
-                    :config="localOffline"
-                    :saving="offlineSaving || settingStore.supportsPushChannels === null"
-                    :supports-channels="settingStore.supportsPushChannels !== false"
-                    @save-channel="handleSaveChannel"
-                  />
-
-                  <div class="mt-3 flex justify-end border-t pt-3 dark:border-gray-700">
-                    <BaseButton
-                      variant="secondary"
-                      size="sm"
-                      :loading="offlineTesting"
-                      :disabled="offlineSaving || !hasActivePushChannel"
-                      @click="handleTestOffline"
-                    >
-                      测试已启用渠道
-                    </BaseButton>
-                  </div>
-                </section>
-
-                <SmtpSettings class="settings-wide" />
-                <!-- QQ 机器人组件自带标题与内部分组，这里只负责给整块占满一行 -->
-                <div v-if="qqBotStore.config.channelEnabled" class="settings-wide">
-                  <QQBotPushSettings />
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div class="border border-gray-200 rounded-lg bg-gray-50/70 p-3 dark:border-gray-700 dark:bg-gray-900/30">
+                <label class="mb-2 block text-sm text-gray-700 font-medium dark:text-gray-300">平台</label>
+                <div class="flex flex-wrap gap-2">
+                  <NButton
+                    v-for="option in platformOptions"
+                    :key="option.value"
+                    size="small"
+                    :type="localSystemConfig.platform === option.value ? 'primary' : 'default'"
+                    :secondary="localSystemConfig.platform !== option.value"
+                    @click="localSystemConfig.platform = option.value"
+                  >
+                    {{ option.label }}
+                  </NButton>
                 </div>
+              </div>
+              <div class="border border-gray-200 rounded-lg bg-gray-50/70 p-3 dark:border-gray-700 dark:bg-gray-900/30">
+                <label class="mb-2 block text-sm text-gray-700 font-medium dark:text-gray-300">系统</label>
+                <div class="flex flex-wrap gap-2">
+                  <NButton
+                    v-for="option in osOptions"
+                    :key="option.value"
+                    size="small"
+                    :type="localSystemConfig.deviceInfo.os === option.value ? 'primary' : 'default'"
+                    :secondary="localSystemConfig.deviceInfo.os !== option.value"
+                    @click="localSystemConfig.deviceInfo.os = option.value; localSystemConfig.os = option.value"
+                  >
+                    {{ option.label }}
+                  </NButton>
+                </div>
+              </div>
             </div>
-          </section>
 
-          <section class="settings-group" aria-labelledby="settings-group-security">
-            <header class="settings-group__head">
-              <h3 id="settings-group-security" class="settings-group__title">账号与安全</h3>
-              <p class="settings-group__desc">后台登录口令与可用的扫码登录方式</p>
-            </header>
-            <div class="settings-group__grid">
-                <section class="farm-card rounded-lg p-4">
-                  <div class="mb-4 flex items-start gap-3">
-                    <div class="h-9 w-9 flex shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-600 dark:bg-violet-900/25 dark:text-violet-400">
-                      <span class="i-carbon-login text-xl" />
-                    </div>
-                    <div>
-                      <h4 class="text-base text-gray-900 font-bold dark:text-gray-100">
-                        登录设置
-                      </h4>
-                      <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                        控制添加账号时可用的扫码登录方式
-                      </p>
-                    </div>
-                  </div>
-
-                  <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <div class="border border-gray-200 rounded-lg bg-gray-50/70 p-3 dark:border-gray-700 dark:bg-gray-900/30">
-                      <BaseSwitch v-model="localLoginSettings.wechatQrLogin" label="微信扫码登录" />
-                    </div>
-                    <div class="border border-gray-200 rounded-lg bg-gray-50/70 p-3 dark:border-gray-700 dark:bg-gray-900/30">
-                      <BaseSwitch v-model="localLoginSettings.qqQrLogin" label="QQ扫码登录" />
-                    </div>
-                  </div>
-
-                  <div class="mt-3 flex justify-end border-t pt-3 dark:border-gray-700">
-                    <BaseButton
-                      variant="primary"
-                      size="sm"
-                      :loading="loginSettingsSaving"
-                      @click="handleSaveLoginSettings"
-                    >
-                      保存登录设置
-                    </BaseButton>
-                  </div>
-                </section>
-                <section class="farm-card rounded-lg p-4">
-                  <div class="mb-4 flex items-start gap-3">
-                    <div class="h-9 w-9 flex shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-900/25 dark:text-amber-400">
-                      <span class="i-carbon-password text-xl" />
-                    </div>
-                    <div>
-                      <h4 class="text-base text-gray-900 font-bold dark:text-gray-100">
-                        修改管理员密码
-                      </h4>
-                      <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                        更新后台管理登录凭据
-                      </p>
-                    </div>
-                  </div>
-
-                  <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <BaseInput
-                      v-model="passwordForm.old"
-                      label="当前密码"
-                      type="password"
-                      placeholder="当前管理员密码"
-                    />
-                    <BaseInput
-                      v-model="passwordForm.new"
-                      label="新密码"
-                      type="password"
-                      placeholder="至少 6 位"
-                    />
-                    <BaseInput
-                      v-model="passwordForm.confirm"
-                      label="确认新密码"
-                      type="password"
-                      placeholder="再次输入新密码"
-                    />
-                  </div>
-
-                  <div class="mt-3 flex items-center justify-end border-t pt-3 dark:border-gray-700">
-                    <BaseButton
-                      variant="primary"
-                      size="sm"
-                      :loading="passwordSaving"
-                      @click="handleChangePassword"
-                    >
-                      修改管理员密码
-                    </BaseButton>
-                  </div>
-                </section>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <BaseInput
+                v-model="localSystemConfig.deviceInfo.clientVersion"
+                label="QQ 客户端版本"
+                type="text"
+                :placeholder="defaultSystemConfig.deviceInfo.clientVersion || '从服务器加载中...'"
+              />
+              <BaseInput
+                v-model="localSystemConfig.wxClientVersion"
+                label="微信客户端版本"
+                type="text"
+                :placeholder="defaultSystemConfig.wxClientVersion || '从服务器加载中...'"
+              />
+              <BaseInput
+                v-model="localSystemConfig.deviceInfo.sysSoftware"
+                label="系统版本"
+                type="text"
+                placeholder="Windows 10"
+              />
+              <BaseInput
+                v-model="localSystemConfig.deviceInfo.deviceId"
+                label="设备标识"
+                type="text"
+                placeholder="DESKTOP-PC<WPC>"
+              />
+              <BaseInput
+                v-model="localSystemConfig.deviceInfo.memory"
+                label="内存 (MB)"
+                type="text"
+                placeholder="16384"
+              />
+              <BaseInput
+                v-model="localSystemConfig.deviceInfo.network"
+                label="网络"
+                type="text"
+                placeholder="wifi"
+              />
+              <BaseInput
+                v-model="localSystemConfig.deviceInfo.userAgent"
+                label="User-Agent"
+                type="text"
+                placeholder="Mozilla/5.0 ..."
+              />
             </div>
-          </section>
 
-          <section class="settings-group" aria-labelledby="settings-group-tools">
-            <header class="settings-group__head">
-              <h3 id="settings-group-tools" class="settings-group__title">实用工具</h3>
-              <p class="settings-group__desc">一次性操作，不参与自动任务</p>
-            </header>
-            <div class="settings-group__grid">
-                <GiftCodeRedeemCard class="settings-wide" />
+            <div class="flex justify-end gap-2 border-t pt-3 dark:border-gray-700">
+              <BaseButton variant="secondary" size="sm" :loading="systemConfigSaving" @click="handleResetSystemConfig">
+                重置
+              </BaseButton>
+              <BaseButton variant="primary" size="sm" :loading="systemConfigSaving" @click="handleSaveSystemConfig">
+                保存运行环境
+                </BaseButton>
             </div>
-          </section>
+          </div>
+          </SettingsSection>
 
-          <section class="settings-group" aria-labelledby="settings-group-maintain">
-            <header class="settings-group__head">
-              <h3 id="settings-group-maintain" class="settings-group__title">系统维护</h3>
-              <p class="settings-group__desc">版本检查、代码拉取与回滚</p>
-            </header>
-            <div class="settings-group__grid">
-                <section class="system-update-card min-w-0 farm-card settings-wide rounded-lg p-4">
-                  <div class="mb-4 flex items-start gap-3">
-                    <div class="h-9 w-9 flex shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-900/25 dark:text-blue-400">
-                      <span class="i-carbon-renew text-xl" />
-                    </div>
-                    <div>
-                      <h4 class="text-base text-gray-900 font-bold dark:text-gray-100">
-                        版本更新
-                      </h4>
-                      <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                        检查分支更新、拉取代码与回滚历史版本
-                      </p>
-                    </div>
-                  </div>
-
-                  <div v-if="updateLoading && !updateStatus" class="py-6 text-center text-gray-500">
-                    <span class="i-svg-spinners-90-ring-with-bg inline-block text-2xl" />
-                  </div>
-                  <div v-else-if="updateStatus" class="update-workspace">
-                    <section class="update-pane update-pane--status" aria-labelledby="update-status-title">
-                      <header class="update-pane__head">
-                        <div class="update-pane__heading">
-                          <h5 id="update-status-title" class="update-pane__title">
-                            当前版本
-                          </h5>
-                          <span class="update-state" :class="`update-state--${updateHeadline.tone}`">
-                            <span v-if="updateHeadline.tone === 'busy'" class="i-svg-spinners-90-ring-with-bg" aria-hidden="true" />
-                            {{ updateHeadline.label }}
-                          </span>
-                        </div>
-                        <div class="update-pane__actions">
-                          <BaseButton
-                            variant="secondary"
-                            size="sm"
-                            :loading="updateChecking"
-                            :disabled="!updateStatus.canCheck || updatePulling || updateApplying || updateStatus.deployBusy"
-                            @click="handleCheckSystemUpdates"
-                          >
-                            <span class="i-carbon-renew mr-1" aria-hidden="true" />检查更新
-                          </BaseButton>
-                          <BaseButton
-                            v-if="updateStatus.canPull"
-                            variant="secondary"
-                            size="sm"
-                            :loading="updatePulling"
-                            :disabled="updateChecking || updateApplying || updateStatus.deployBusy"
-                            @click="handlePullSystemUpdates"
-                          >
-                            仅拉取代码
-                          </BaseButton>
-                          <BaseButton
-                            v-if="updateStatus.applySupported && updateStatus.behindCount > 0"
-                            variant="primary"
-                            size="sm"
-                            :loading="updateApplying"
-                            :disabled="!updateStatus.canApply || updateChecking || updatePulling"
-                            @click="handleApplySystemUpdate(true)"
-                          >
-                            拉取并更新
-                          </BaseButton>
-                          <BaseButton
-                            v-else-if="updateStatus.applySupported && updateStatus.needsApply"
-                            variant="primary"
-                            size="sm"
-                            :loading="updateApplying"
-                            :disabled="!updateStatus.canApply || updateChecking || updatePulling"
-                            @click="handleApplySystemUpdate(false)"
-                          >
-                            应用更新
-                          </BaseButton>
-                        </div>
-                      </header>
-
-                      <dl class="update-facts">
-                        <div class="update-fact">
-                          <dt>分支</dt>
-                          <dd class="update-fact__value font-mono">
-                            <span>{{ updateStatus.detached ? '游离 HEAD' : (updateStatus.branch || '-') }}</span>
-                            <span class="update-fact__muted" aria-label="跟踪">→</span>
-                            <span :class="{ 'update-fact__muted': !updateStatus.upstream }">{{ updateStatus.upstream || '未关联远程' }}</span>
-                          </dd>
-                        </div>
-                        <div class="update-fact">
-                          <dt>提交</dt>
-                          <dd class="update-fact__value" :title="updateStatus.commitSubject || undefined">
-                            <code class="update-fact__sha">{{ updateStatus.shortCommit || '-' }}</code>
-                            <span v-if="updateStatus.commitSubject" class="update-fact__subject">{{ updateStatus.commitSubject }}</span>
-                          </dd>
-                        </div>
-                        <div class="update-fact">
-                          <dt>最近检查</dt>
-                          <dd class="update-fact__value">
-                            {{ formatUpdateTimestamp(updateStatus.lastCheckedAt) }}
-                          </dd>
-                        </div>
-                      </dl>
-
-                      <div v-if="!updateStatus.gitSupported" class="update-notice update-notice--muted">
-                        {{ updateStatus.unsupportedReason }}
-                      </div>
-
-                      <template v-else>
-                        <div v-if="updateStatus.dirtyFiles.length" class="update-notice update-notice--warn">
-                          检测到未提交的本地修改（{{ updateStatus.dirtyFiles.slice(0, 3).join('，') }}{{ updateStatus.dirtyFiles.length > 3 ? ' 等' : '' }}），已禁用自动拉取以避免覆盖。
-                        </div>
-
-                        <div v-if="updateStatus.aheadCount > 0" class="update-notice update-notice--warn">
-                          本地有 {{ updateStatus.aheadCount }} 个未推送的提交，无法直接自动拉取更新。
-                        </div>
-
-                        <div v-if="updateStatus.needsApply && updateStatus.behindCount === 0" class="update-notice update-notice--info">
-                          {{ updateStatus.updateHint }}
-                        </div>
-
-                        <div v-if="updateStatus.hostMaintenance" class="update-notice update-notice--muted">
-                          {{ updateStatus.hostMaintenance }}
-                        </div>
-
-                        <div v-if="updateStatus.behindCount > 0" class="update-block">
-                          <div class="update-block__title">
-                            可拉取更新<span class="update-block__count">{{ updateStatus.behindCount }}</span>
-                          </div>
-                          <ul class="update-commits">
-                            <li v-for="item in updateStatus.incomingCommits" :key="item.hash" class="update-commits__row">
-                              <code class="update-commits__sha">{{ item.shortHash }}</code>
-                              <span class="update-commits__subject" :title="item.subject">{{ item.subject }}</span>
-                              <span class="update-commits__author">{{ item.author }}</span>
-                            </li>
-                          </ul>
-                        </div>
-
-                        <div v-if="!updateStatus.applySupported && updateStatus.applyUnsupportedReason" class="update-notice update-notice--muted">
-                          {{ updateStatus.applyUnsupportedReason }}
-                        </div>
-                      </template>
-
-                      <div
-                        v-if="updateStatus.job"
-                        class="update-block update-job"
-                        :class="`update-job--${updateStatus.job.status}`"
-                        role="status"
-                      >
-                        <div class="update-block__title">
-                          <span
-                            v-if="updateStatus.job.status === 'running'"
-                            class="update-job__icon i-svg-spinners-90-ring-with-bg"
-                            aria-hidden="true"
-                          />
-                          <span
-                            v-else-if="updateStatus.job.status === 'succeeded'"
-                            class="update-job__icon i-carbon-checkmark-filled"
-                            aria-hidden="true"
-                          />
-                          <span v-else class="update-job__icon i-carbon-warning-filled" aria-hidden="true" />
-                          <span class="min-w-0 truncate">
-                            {{ updateStatus.job.phase || '更新任务' }}{{ updateStatus.job.detail ? ` · ${updateStatus.job.detail}` : '' }}
-                          </span>
-                        </div>
-                        <div v-if="updateStatus.job.error" class="update-job__error">
-                          {{ updateStatus.job.error }}
-                        </div>
-                        <pre v-if="updateStatus.job.recentLines?.length" class="update-job__log">{{ updateStatus.job.recentLines.slice(-6).join('\n') }}</pre>
-                      </div>
-
-                      <div v-if="updateActionError || updateStatus.lastCheckError" role="alert" class="update-error">
-                        {{ updateActionError || updateStatus.lastCheckError }}
-                      </div>
-                    </section>
-
-                    <ReleaseRollbackPanel
-                      class="update-pane update-pane--releases"
-                      :releases="updateStatus.releases || []"
-                      :summary="updateStatus.releasesSummary || emptyReleasesSummary"
-                      :mode="updateStatus.mode"
-                      :apply-supported="updateStatus.applySupported"
-                      :apply-unsupported-reason="updateStatus.applyUnsupportedReason"
-                      :deploy-busy="updateStatus.deployBusy"
-                      :keep-backups="updateStatus.keepBackups"
-                      :disabled="updateChecking || updatePulling || updateApplying"
-                      @status-updated="handleReleaseStatusUpdated"
-                      @backup-changed="updateStatus.keepBackups = $event"
-                    />
-                  </div>
-                  <div v-else-if="updateActionError" class="flex flex-wrap items-center gap-2">
-                    <span class="text-xs text-red-600 dark:text-red-400">{{ updateActionError }}</span>
-                    <BaseButton size="sm" variant="secondary" @click="loadUpdateStatus()">
-                      重新加载
-                    </BaseButton>
-                  </div>
-                </section>
+          <SettingsSection id="settings-login" data-nav="登录设置" title="登录设置" subtitle="控制添加账号时可用的扫码登录方式" icon="i-carbon-login" tone="violet">
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div class="border border-gray-200 rounded-lg bg-gray-50/70 p-3 dark:border-gray-700 dark:bg-gray-900/30">
+              <BaseSwitch v-model="localLoginSettings.wechatQrLogin" label="微信扫码登录" />
             </div>
-          </section>
+            <div class="border border-gray-200 rounded-lg bg-gray-50/70 p-3 dark:border-gray-700 dark:bg-gray-900/30">
+              <BaseSwitch v-model="localLoginSettings.qqQrLogin" label="QQ扫码登录" />
+            </div>
+          </div>
+
+          <div class="mt-3 flex justify-end border-t pt-3 dark:border-gray-700">
+            <BaseButton
+              variant="primary"
+              size="sm"
+              :loading="loginSettingsSaving"
+              @click="handleSaveLoginSettings"
+            >
+              保存登录设置
+            </BaseButton>
+          </div>
+          </SettingsSection>
+
+          <SettingsSection id="settings-notify" data-nav="通知设置" title="通知类型与文案" subtitle="选择要通知的事件，并自定义下线提醒的标题与内容。" icon="i-carbon-notification" tone="green">
+          <fieldset v-if="localOffline.notificationTypes" class="min-w-0">
+            <legend class="notification-type-label mb-3">
+              通知类型
+            </legend>
+            <div class="flex flex-wrap gap-2">
+              <div class="notification-type-option">
+                <BaseSwitch v-model="localOffline.notificationTypes.offline" label="账号下线" />
+              </div>
+              <div class="notification-type-option flex-wrap justify-between gap-x-3 gap-y-2" role="group" aria-labelledby="notification-merchant-label">
+                <span id="notification-merchant-label" class="notification-type-label">神秘商人</span>
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <BaseSwitch v-model="localOffline.notificationTypes.mysteryArrival" label="到货" />
+                  <BaseSwitch v-model="localOffline.notificationTypes.mysteryPurchase" label="自动购买" />
+                </div>
+              </div>
+            </div>
+          </fieldset>
+
+          <p class="mt-2 text-xs text-gray-500 leading-relaxed dark:text-gray-400">
+            神秘商人提醒还需在对应账号的「自动控制」中开启，这里只决定是否推送。
+          </p>
+
+          <div class="grid grid-cols-1 mt-3 gap-3 sm:grid-cols-2">
+            <BaseInput
+              v-model="localOffline.title"
+              label="下线通知标题"
+              type="text"
+              placeholder="提醒标题"
+            />
+            <BaseInput
+              v-model.number="localOffline.offlineDeleteSec"
+              label="离线删除账号 (秒)"
+              type="number"
+              min="0"
+              placeholder="0 表示不删除"
+            />
+            <BaseInput
+              v-model="localOffline.msg"
+              label="下线通知内容"
+              type="text"
+              placeholder="提醒内容"
+              class="sm:col-span-2"
+            />
+          </div>
+
+          <div class="mt-3 flex justify-end border-t pt-3 dark:border-gray-700">
+            <BaseButton
+              variant="primary"
+              size="sm"
+              :loading="offlineSaving"
+              :disabled="offlineTesting || settingStore.supportsPushChannels === null"
+              @click="handleSaveOffline"
+            >
+              保存通知设置
+            </BaseButton>
+          </div>
+          </SettingsSection>
+
+          <SettingsSection id="settings-channels" data-nav="推送渠道" title="推送渠道" subtitle="邮件、钉钉、企业微信、Webhook 等渠道逐个启用；邮件渠道使用下方 SMTP 配置发件。" icon="i-carbon-send-alt" tone="sky">
+          <PushChannelsManager
+            :config="localOffline"
+            :saving="offlineSaving || settingStore.supportsPushChannels === null"
+            :supports-channels="settingStore.supportsPushChannels !== false"
+            @save-channel="handleSaveChannel"
+          />
+
+          <div class="mt-3 flex justify-end border-t pt-3 dark:border-gray-700">
+            <BaseButton
+              variant="secondary"
+              size="sm"
+              :loading="offlineTesting"
+              :disabled="offlineSaving || !hasActivePushChannel"
+              @click="handleTestOffline"
+            >
+              测试已启用渠道
+            </BaseButton>
+          </div>
+          </SettingsSection>
+
+          <SettingsSection id="settings-smtp" data-nav="邮件服务" title="邮件服务（SMTP）" subtitle="全局发件配置，所有「邮箱」推送渠道都使用这里的发件邮箱。" icon="i-carbon-email" tone="green">
+            <SmtpSettings embedded />
+          </SettingsSection>
+
+          <!-- QQ 机器人组件自带标题与开关，且内部是多列卡片；
+               这里只提供锚点，不再套一层 SettingsSection 的头部。 -->
+          <div v-if="qqBotStore.config.channelEnabled" id="settings-qqbot" data-nav="QQ 机器人">
+            <QQBotPushSettings />
+          </div>
+
+          <SettingsSection id="settings-admin" data-nav="管理员" title="修改管理员密码" subtitle="更新后台管理登录凭据" icon="i-carbon-password" tone="amber">
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <BaseInput
+              v-model="passwordForm.old"
+              label="当前密码"
+              type="password"
+              placeholder="当前管理员密码"
+            />
+            <BaseInput
+              v-model="passwordForm.new"
+              label="新密码"
+              type="password"
+              placeholder="至少 6 位"
+            />
+            <BaseInput
+              v-model="passwordForm.confirm"
+              label="确认新密码"
+              type="password"
+              placeholder="再次输入新密码"
+            />
+          </div>
+
+          <div class="mt-3 flex items-center justify-end border-t pt-3 dark:border-gray-700">
+            <BaseButton
+              variant="primary"
+              size="sm"
+              :loading="passwordSaving"
+              @click="handleChangePassword"
+            >
+              修改管理员密码
+            </BaseButton>
+          </div>
+          </SettingsSection>
+
+          <SettingsSection id="settings-giftcode" data-nav="口令码兑换" title="口令码兑换" subtitle="向指定在线账号或全部在线账号发送游戏口令码 / 礼包码兑换请求" icon="i-carbon-gift" tone="rose">
+            <GiftCodeRedeemCard embedded />
+          </SettingsSection>
+
+          <SettingsSection class="system-update-card min-w-0" id="settings-update" data-nav="版本更新" title="版本更新" subtitle="检查分支更新、拉取代码与回滚历史版本" icon="i-carbon-renew" tone="blue">
+          <div v-if="updateLoading && !updateStatus" class="py-6 text-center text-gray-500">
+            <span class="i-svg-spinners-90-ring-with-bg inline-block text-2xl" />
+          </div>
+          <div v-else-if="updateStatus" class="update-workspace">
+            <section class="update-pane update-pane--status" aria-labelledby="update-status-title">
+              <header class="update-pane__head">
+                <div class="update-pane__heading">
+                  <h5 id="update-status-title" class="update-pane__title">
+                    当前版本
+                  </h5>
+                  <span class="update-state" :class="`update-state--${updateHeadline.tone}`">
+                    <span v-if="updateHeadline.tone === 'busy'" class="i-svg-spinners-90-ring-with-bg" aria-hidden="true" />
+                    {{ updateHeadline.label }}
+                  </span>
+                </div>
+                <div class="update-pane__actions">
+                  <BaseButton
+                    variant="secondary"
+                    size="sm"
+                    :loading="updateChecking"
+                    :disabled="!updateStatus.canCheck || updatePulling || updateApplying || updateStatus.deployBusy"
+                    @click="handleCheckSystemUpdates"
+                  >
+                    <span class="i-carbon-renew mr-1" aria-hidden="true" />检查更新
+                  </BaseButton>
+                  <BaseButton
+                    v-if="updateStatus.canPull"
+                    variant="secondary"
+                    size="sm"
+                    :loading="updatePulling"
+                    :disabled="updateChecking || updateApplying || updateStatus.deployBusy"
+                    @click="handlePullSystemUpdates"
+                  >
+                    仅拉取代码
+                  </BaseButton>
+                  <BaseButton
+                    v-if="updateStatus.applySupported && updateStatus.behindCount > 0"
+                    variant="primary"
+                    size="sm"
+                    :loading="updateApplying"
+                    :disabled="!updateStatus.canApply || updateChecking || updatePulling"
+                    @click="handleApplySystemUpdate(true)"
+                  >
+                    拉取并更新
+                  </BaseButton>
+                  <BaseButton
+                    v-else-if="updateStatus.applySupported && updateStatus.needsApply"
+                    variant="primary"
+                    size="sm"
+                    :loading="updateApplying"
+                    :disabled="!updateStatus.canApply || updateChecking || updatePulling"
+                    @click="handleApplySystemUpdate(false)"
+                  >
+                    应用更新
+                  </BaseButton>
+                </div>
+              </header>
+
+              <dl class="update-facts">
+                <div class="update-fact">
+                  <dt>分支</dt>
+                  <dd class="update-fact__value font-mono">
+                    <span>{{ updateStatus.detached ? '游离 HEAD' : (updateStatus.branch || '-') }}</span>
+                    <span class="update-fact__muted" aria-label="跟踪">→</span>
+                    <span :class="{ 'update-fact__muted': !updateStatus.upstream }">{{ updateStatus.upstream || '未关联远程' }}</span>
+                  </dd>
+                </div>
+                <div class="update-fact">
+                  <dt>提交</dt>
+                  <dd class="update-fact__value" :title="updateStatus.commitSubject || undefined">
+                    <code class="update-fact__sha">{{ updateStatus.shortCommit || '-' }}</code>
+                    <span v-if="updateStatus.commitSubject" class="update-fact__subject">{{ updateStatus.commitSubject }}</span>
+                  </dd>
+                </div>
+                <div class="update-fact">
+                  <dt>最近检查</dt>
+                  <dd class="update-fact__value">
+                    {{ formatUpdateTimestamp(updateStatus.lastCheckedAt) }}
+                  </dd>
+                </div>
+              </dl>
+
+              <div v-if="!updateStatus.gitSupported" class="update-notice update-notice--muted">
+                {{ updateStatus.unsupportedReason }}
+              </div>
+
+              <template v-else>
+                <div v-if="updateStatus.dirtyFiles.length" class="update-notice update-notice--warn">
+                  检测到未提交的本地修改（{{ updateStatus.dirtyFiles.slice(0, 3).join('，') }}{{ updateStatus.dirtyFiles.length > 3 ? ' 等' : '' }}），已禁用自动拉取以避免覆盖。
+                </div>
+
+                <div v-if="updateStatus.aheadCount > 0" class="update-notice update-notice--warn">
+                  本地有 {{ updateStatus.aheadCount }} 个未推送的提交，无法直接自动拉取更新。
+                </div>
+
+                <div v-if="updateStatus.needsApply && updateStatus.behindCount === 0" class="update-notice update-notice--info">
+                  {{ updateStatus.updateHint }}
+                </div>
+
+                <div v-if="updateStatus.hostMaintenance" class="update-notice update-notice--muted">
+                  {{ updateStatus.hostMaintenance }}
+                </div>
+
+                <div v-if="updateStatus.behindCount > 0" class="update-block">
+                  <div class="update-block__title">
+                    可拉取更新<span class="update-block__count">{{ updateStatus.behindCount }}</span>
+                  </div>
+                  <ul class="update-commits">
+                    <li v-for="item in updateStatus.incomingCommits" :key="item.hash" class="update-commits__row">
+                      <code class="update-commits__sha">{{ item.shortHash }}</code>
+                      <span class="update-commits__subject" :title="item.subject">{{ item.subject }}</span>
+                      <span class="update-commits__author">{{ item.author }}</span>
+                    </li>
+                  </ul>
+                </div>
+
+                <div v-if="!updateStatus.applySupported && updateStatus.applyUnsupportedReason" class="update-notice update-notice--muted">
+                  {{ updateStatus.applyUnsupportedReason }}
+                </div>
+              </template>
+
+              <div
+                v-if="updateStatus.job"
+                class="update-block update-job"
+                :class="`update-job--${updateStatus.job.status}`"
+                role="status"
+              >
+                <div class="update-block__title">
+                  <span
+                    v-if="updateStatus.job.status === 'running'"
+                    class="update-job__icon i-svg-spinners-90-ring-with-bg"
+                    aria-hidden="true"
+                  />
+                  <span
+                    v-else-if="updateStatus.job.status === 'succeeded'"
+                    class="update-job__icon i-carbon-checkmark-filled"
+                    aria-hidden="true"
+                  />
+                  <span v-else class="update-job__icon i-carbon-warning-filled" aria-hidden="true" />
+                  <span class="min-w-0 truncate">
+                    {{ updateStatus.job.phase || '更新任务' }}{{ updateStatus.job.detail ? ` · ${updateStatus.job.detail}` : '' }}
+                  </span>
+                </div>
+                <div v-if="updateStatus.job.error" class="update-job__error">
+                  {{ updateStatus.job.error }}
+                </div>
+                <pre v-if="updateStatus.job.recentLines?.length" class="update-job__log">{{ updateStatus.job.recentLines.slice(-6).join('\n') }}</pre>
+              </div>
+
+              <div v-if="updateActionError || updateStatus.lastCheckError" role="alert" class="update-error">
+                {{ updateActionError || updateStatus.lastCheckError }}
+              </div>
+            </section>
+
+            <ReleaseRollbackPanel
+              class="update-pane update-pane--releases"
+              :releases="updateStatus.releases || []"
+              :summary="updateStatus.releasesSummary || emptyReleasesSummary"
+              :mode="updateStatus.mode"
+              :apply-supported="updateStatus.applySupported"
+              :apply-unsupported-reason="updateStatus.applyUnsupportedReason"
+              :deploy-busy="updateStatus.deployBusy"
+              :keep-backups="updateStatus.keepBackups"
+              :disabled="updateChecking || updatePulling || updateApplying"
+              @status-updated="handleReleaseStatusUpdated"
+              @backup-changed="updateStatus.keepBackups = $event"
+            />
+          </div>
+          <div v-else-if="updateActionError" class="flex flex-wrap items-center gap-2">
+            <span class="text-xs text-red-600 dark:text-red-400">{{ updateActionError }}</span>
+            <BaseButton size="sm" variant="secondary" @click="loadUpdateStatus()">
+              重新加载
+            </BaseButton>
+          </div>
+          </SettingsSection>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -3083,59 +3063,129 @@ onBeforeUnmount(() => {
 }
 
 /* ==================== 系统设置布局 ==================== */
-/* 分组 + 显式栅格。
-   为什么不用 columns 瀑布流：瀑布流按内容高度自动均衡分列，任何一张卡变高
-   都会把后面的卡挤到另一列，加了「QQ 机器人」这种大块后整页位置全变。
-   分组栅格把位置写死：卡片属于哪一组、组内排第几个，加新卡只影响本组。 */
-.settings-group {
-  min-width: 0;
+/* 宽屏：左侧分区目录 + 右侧单列卡片；窄屏：目录退化成页首横向标签。
+   单列而不是两列栅格——卡片位置固定，加一块新配置不会让别处的卡跳位；
+   卡片内部自己排多列，横向空间不浪费。容器查询跟随内容宽度，不是视口。 */
+.settings-shell {
+  container-type: inline-size;
 }
 
-.settings-group__head {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 10px;
-  margin-bottom: 10px;
-  padding-left: 2px;
-}
-
-/* 分组标题刻意做轻：它只负责分区，视觉重心仍留给卡片自己的标题。 */
-.settings-group__title {
-  color: var(--ui-ink);
-  font-size: 13px;
-  font-weight: var(--fw-600);
-  letter-spacing: 0.02em;
-  line-height: 18px;
-}
-
-.settings-group__desc {
-  color: var(--ui-muted);
-  font-size: 12px;
-  line-height: 18px;
-}
-
-.settings-group__grid {
+.settings-layout {
   display: grid;
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
-  /* 同行两列顶边对齐，各自按内容高度收尾。
-     故意不用 stretch 拉等高：通知设置与 SMTP 差 200 多像素，
-     硬拉成等高会在矮卡里留一大片空白，比底部不齐更难看。 */
-  align-items: start;
 }
 
+.settings-stack {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 16px;
+}
 
-@media (min-width: 1280px) {
-  .settings-group__grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+.settings-stack > [data-nav] {
+  scroll-margin-top: 16px;
+}
+
+.settings-nav {
+  display: flex;
+  gap: 6px;
+  margin: 0 -2px;
+  padding: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.settings-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.settings-nav__item {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  color: var(--ui-muted);
+  background: var(--ui-surface);
+  font-size: 13px;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    color 0.15s ease,
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.settings-nav__item:hover {
+  color: var(--ui-ink);
+}
+
+.settings-nav__item.is-active {
+  border-color: color-mix(in srgb, var(--ui-primary) 40%, var(--ui-border));
+  color: var(--ui-primary);
+  background: var(--ui-primary-soft);
+  font-weight: var(--fw-600);
+}
+
+.settings-nav__item:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
+}
+
+.settings-nav__badge {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  color: var(--ui-blue);
+  background: var(--ui-blue-soft);
+  font-size: 11px;
+  font-weight: var(--fw-600);
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 宽屏：目录贴顶跟随滚动，当前分区用左侧主色竖线标出。 */
+@container (min-width: 1080px) {
+  .settings-layout {
+    grid-template-columns: 148px minmax(0, 1fr);
+    gap: 24px;
   }
 
-  /* 字段多、或本身是多列布局的整块内容，横跨两列拿满宽度。 */
-  .settings-group__grid > .settings-wide {
-    grid-column: 1 / -1;
+  .settings-nav {
+    position: sticky;
+    top: 16px;
+    flex-direction: column;
+    gap: 2px;
+    align-self: start;
+    margin: 0;
+    padding: 4px 0;
+    overflow: visible;
+  }
+
+  .settings-nav__item {
+    justify-content: space-between;
+    min-height: 36px;
+    padding: 0 12px;
+    border: 0;
+    border-left: 2px solid var(--ui-border);
+    border-radius: 0 8px 8px 0;
+    background: transparent;
+  }
+
+  .settings-nav__item:hover {
+    background: color-mix(in srgb, var(--ui-surface-soft) 70%, transparent);
+  }
+
+  .settings-nav__item.is-active {
+    border-left-color: var(--ui-primary);
+    color: var(--ui-ink);
+    background: color-mix(in srgb, var(--ui-primary-soft) 60%, transparent);
   }
 }
 
