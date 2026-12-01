@@ -146,7 +146,7 @@ onMounted(load)
     <div v-if="loading" class="py-4 text-center text-sm text-gray-500">
       加载中…
     </div>
-    <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
       <BaseInput v-model="form.host" label="SMTP 服务器" type="text" placeholder="smtp.qq.com" />
       <BaseInput v-model.number="form.port" label="端口" type="number" placeholder="465" />
       <BaseInput v-model="form.user" label="发件邮箱" type="text" placeholder="your@qq.com" />
