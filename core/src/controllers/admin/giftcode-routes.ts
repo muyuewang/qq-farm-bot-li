@@ -58,7 +58,16 @@ function mountGiftCodeRoutes(app: Application, ctx: AdminContext): void {
                 const accountId = accountIds[i];
                 try {
                     const data = await ctx.provider.redeemGiftCode(accountId, code);
-                    results.push({ accountId, ok: true, ...data });
+                    results.push({
+                        accountId,
+                        ok: true,
+                        // 成功时 code 是「发出去的口令」；失败时 code 是错误标识，两者同名不同义，
+                        // 面板只按 ok 分支取值，这里保持原字段以兼容旧前端。
+                        code: data.code,
+                        items: data.items || [],
+                        message: data.message || '兑换成功',
+                        bodyBytes: data.bodyBytes || 0,
+                    });
                 } catch (error: any) {
                     const message = String(error?.message || '兑换失败');
                     results.push({
@@ -66,6 +75,8 @@ function mountGiftCodeRoutes(app: Application, ctx: AdminContext): void {
                         ok: false,
                         code: String(error?.code || ''),
                         serverCode: Number(error?.serverCode) || 0,
+                        // 超时/中断：兑换可能已经生效，面板要提示去背包确认而不是诱导重试。
+                        outcomeUnknown: Boolean(error?.outcomeUnknown),
                         // 网关错误 message 形如「xxx.RedeemGiftCode 错误: code=1048002 礼包码无效或不存在」，
                         // 面板只要后半句。
                         message: message.replace(/^[^\s]*错误:\s*code=\d+\s*/, '') || '兑换失败',
@@ -75,6 +86,7 @@ function mountGiftCodeRoutes(app: Application, ctx: AdminContext): void {
             }
 
             const successCount = results.filter(item => item.ok).length;
+            const unknownCount = results.filter(item => !item.ok && item.outcomeUnknown).length;
             res.json({
                 ok: true,
                 data: {
@@ -82,11 +94,12 @@ function mountGiftCodeRoutes(app: Application, ctx: AdminContext): void {
                     total: results.length,
                     successCount,
                     failedCount: results.length - successCount,
+                    unknownCount,
                     results,
                 },
                 message: successCount === results.length
                     ? `${successCount} 个账号兑换成功`
-                    : `成功 ${successCount} 个，失败 ${results.length - successCount} 个`,
+                    : `成功 ${successCount} 个，失败 ${results.length - successCount} 个${unknownCount ? `（其中 ${unknownCount} 个结果未知）` : ''}`,
             });
         } catch (error: any) {
             handleApiError(res, error);

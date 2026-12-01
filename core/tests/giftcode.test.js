@@ -5,7 +5,8 @@ const { loadProto, types } = require('../dist/utils/proto');
 const {
     createGiftCodeService,
     normalizeCode,
-    scanUnknownFields,
+    decodeRedeemReply,
+    formatRewardSummary,
     GiftCodeError,
 } = require('../dist/services/giftcode');
 
@@ -28,13 +29,20 @@ function gatewayError(code, errorMessage) {
 function makeService(handler) {
     const calls = [];
     const service = createGiftCodeService({
-        sendMsgAsync: async (serviceName, method, body) => {
-            calls.push({ serviceName, method, body: Buffer.from(body) });
+        sendMsgAsync: async (serviceName, method, body, options) => {
+            calls.push({ serviceName, method, body: Buffer.from(body), options });
             return handler({ serviceName, method, body: Buffer.from(body) });
         },
         GatewayError: undefined,
     });
     return { service, calls };
+}
+
+/** 编码一个 corepb.Item，再包成「field N = 该 Item」的 length-delimited 片段。 */
+function encodeItemField(fieldNumber, id, count) {
+    const item = types.CoreItem.encode(types.CoreItem.create({ id, count })).finish();
+    const tag = (fieldNumber << 3) | 2;
+    return Buffer.concat([Buffer.from([tag, item.length]), Buffer.from(item)]);
 }
 
 test('请求体编码与抓包一致：field 1 就是口令字符串本身', async () => {
@@ -72,23 +80,63 @@ test('成功回包为空 body 也算兑换成功（奖励走游戏内邮件）',
     const result = await service.redeemGiftCode('FARM2026');
     assert.equal(result.code, 'FARM2026');
     assert.equal(result.bodyBytes, 0);
-    assert.deepEqual(result.fields, []);
+    assert.deepEqual(result.items, []);
+    assert.match(result.message, /兑换成功/);
 });
 
-test('成功回包带未知字段时原样保留，不猜语义', async () => {
-    // 构造 3 个字段：1 = varint 66、2 = string "化肥"、3 = 固定 32 位
+test('回包按 items 解出奖励，并补上本地配置里的名字', async () => {
     const payload = Buffer.concat([
-        Buffer.from([0x08, 0x42]),
-        Buffer.from([0x12, 0x06]), Buffer.from('化肥', 'utf8'),
-        Buffer.from([0x1d, 0x01, 0x02, 0x03, 0x04]),
+        encodeItemField(1, 1, 100),
+        encodeItemField(1, 2, 2),
     ]);
     const { service } = makeService(() => ({ body: payload }));
     const result = await service.redeemGiftCode('FARM2026');
     assert.equal(result.bodyBytes, payload.length);
-    assert.deepEqual(result.fields.map(field => field.field), [1, 2, 3]);
-    assert.equal(result.fields[0].value, '66');
-    assert.equal(result.fields[1].value, '化肥');
-    assert.equal(result.fields[2].value, '01020304');
+    assert.equal(result.items.length, 2);
+    assert.equal(result.items[0].id, 1);
+    assert.equal(result.items[0].count, 100);
+    assert.equal(typeof result.items[0].name, 'string');
+    assert.ok(result.items[0].name.length > 0);
+    assert.match(result.message, /兑换成功/);
+});
+
+test('items 不是 field 1 时退回 wire 扫描，仍能解出物品', async () => {
+    // 故意放在 field 2：结构化解码会忽略它，只能靠 wire 扫描兜底。
+    const payload = encodeItemField(2, 20307, 5);
+    const decoded = decodeRedeemReply(payload);
+    assert.equal(decoded.items.length, 1);
+    assert.equal(decoded.items[0].id, 20307);
+    assert.equal(decoded.items[0].count, 5);
+});
+
+test('解不出物品的字段退回文本，作为服务端文案', async () => {
+    const text = Buffer.from('兑换成功', 'utf8');
+    const payload = Buffer.concat([Buffer.from([0x0a, text.length]), text]);
+    const decoded = decodeRedeemReply(payload);
+    assert.deepEqual(decoded.items, []);
+    assert.equal(decoded.message, '兑换成功');
+});
+
+test('二进制内容不会被误当成文案', async () => {
+    const binary = Buffer.from([0x00, 0x01, 0x02, 0xff, 0xfe]);
+    const payload = Buffer.concat([Buffer.from([0x0a, binary.length]), binary]);
+    const decoded = decodeRedeemReply(payload);
+    assert.equal(decoded.message, '');
+});
+
+test('wire 扫描遇到非法 wire type 立即停手，不死循环', () => {
+    // tag = field 1, wire 3（已废弃的 group）→ 直接停
+    const decoded = decodeRedeemReply(Buffer.from([0x0b, 0x08, 0x01]));
+    assert.deepEqual(decoded.items, []);
+    assert.equal(decoded.message, '');
+});
+
+test('奖励摘要按「名字x数量」拼接', () => {
+    assert.equal(
+        formatRewardSummary([{ id: 1, count: 100, name: '金币', image: '' }, { id: 20307, count: 2, name: '红薯种子', image: '' }]),
+        '金币x100、红薯种子x2',
+    );
+    assert.equal(formatRewardSummary([]), '');
 });
 
 test('服务端 1048002 映射成 GIFT_CODE_REJECTED 并保留中文文案', async () => {
@@ -100,6 +148,7 @@ test('服务端 1048002 映射成 GIFT_CODE_REJECTED 并保留中文文案', asy
         assert.equal(error.code, 'GIFT_CODE_REJECTED');
         assert.equal(error.serverCode, 1048002);
         assert.equal(error.message, '礼包码无效或不存在');
+        assert.equal(error.outcomeUnknown, false);
         return true;
     });
 });
@@ -116,7 +165,19 @@ test('无文案的未知业务码回落成通用提示，不自造原因', async
     });
 });
 
-test('网络类错误原样上抛，不伪装成业务拒绝', async () => {
+test('请求超时且状态未知时标 outcomeUnknown，提示去背包确认', async () => {
+    const { service } = makeService(() => {
+        throw new Error('请求超时: RedeemGiftCode (stage=pending)');
+    });
+    await assert.rejects(() => service.redeemGiftCode('FARM2026'), (error) => {
+        assert.equal(error.code, 'GIFT_CODE_OUTCOME_UNKNOWN');
+        assert.equal(error.outcomeUnknown, true);
+        assert.match(error.message, /背包|邮件/);
+        return true;
+    });
+});
+
+test('其它网络类错误原样上抛，不伪装成业务拒绝', async () => {
     const { service } = makeService(() => {
         throw new Error('请求超时: RedeemGiftCode');
     });
@@ -127,13 +188,7 @@ test('网络类错误原样上抛，不伪装成业务拒绝', async () => {
     });
 });
 
-test('未知字段扫描遇到非法 wire type 立即停手，不死循环', () => {
-    // tag = field 1, wire 3（已废弃的 group）→ 直接停
-    const fields = scanUnknownFields(Buffer.from([0x0b, 0x08, 0x01]));
-    assert.deepEqual(fields, []);
-});
-
-test('proto 类型已注册：请求可解码回原文', async () => {
+test('proto 类型已注册：请求可解码回原文，Reply 可解 items', async () => {
     const body = types.GiftCodeRedeemRequest.encode({ code: 'FARM2026' }).finish();
     const decoded = types.GiftCodeRedeemRequest.decode(body);
     assert.equal(decoded.code, 'FARM2026');
