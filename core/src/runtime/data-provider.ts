@@ -251,6 +251,10 @@ function createDataProvider(options: DataProviderOptions) {
         exchangeYishuHuanfuGoods: (accountRef: string, index: unknown, count: unknown) => (
             callWorkerApi(resolveAccountRefId(accountRef), 'exchangeYishuHuanfuGoods', index, count)
         ),
+        // 口令 / 礼包码兑换（单账号）。多账号批量在 admin 路由层串行调度。
+        redeemGiftCode: (accountRef: string, code: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'redeemGiftCode', code)
+        ),
         sellYishuHuanfuSweetPotato: (accountRef: string, friendGid: unknown, count: unknown) => (
             callWorkerApi(resolveAccountRefId(accountRef), 'sellYishuHuanfuSweetPotato', friendGid, count)
         ),
