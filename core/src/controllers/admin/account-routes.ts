@@ -257,10 +257,12 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
 
             // 检查是否仅修改了备注信息
             let onlyRemarkChanged = false;
+            let previousCode = '';
             if (isUpdate) {
                 const oldAccounts = ctx.provider.getAccounts();
                 const oldAccount = oldAccounts.accounts.find((a: any) => a.id === payload.id);
                 if (oldAccount) {
+                    previousCode = String((oldAccount as any).code || '').trim();
                     // 检查 payload 中是否只包含 id 和 name 字段
                     const payloadKeys = Object.keys(payload);
                     const onlyIdAndName = payloadKeys.length === 2 && payloadKeys.includes('id') && payloadKeys.includes('name');
@@ -269,6 +271,14 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
                     }
                 }
             }
+            // 「重新登录」提交的是一个登录码。编辑态重扫时前端一定带账号 id
+            // （web/src/components/AccountModal.vue 的 submitPendingQrAccount），
+            // 于是下面那条「之前在运行吗」对停止中的账号恒为假 ⇒ 旧逻辑只写存档、
+            // 既不启动账号也不报错 ⇒ 面板上点完「重新登录」毫无动静，看着像登录失败。
+            // ⇒ 停止中的账号拿到**新**登录码时直接把它拉起来；提交的还是那个用过的码时
+            // 明确报错（微信 Code 一次性，旧码必然连不上，报错比沉默有用）。
+            const submittedCode = typeof (payload as any).code === 'string' ? String((payload as any).code).trim() : '';
+            const codeChanged = !!submittedCode && submittedCode !== previousCode;
 
             const data = addOrUpdateAccount(payload);
             if (ctx.provider.addAccountLog) {
@@ -293,6 +303,13 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
             } else if (wasRunning && !onlyRemarkChanged) {
                 // 如果是更新，且之前在运行，且不是仅修改备注，则重启
                 await ctx.provider.restartAccount(payload.id);
+            } else if (!wasRunning && codeChanged) {
+                // 停止中的账号拿到了新登录码 ⇒ 直接拉起来：提交登录码就是想上线，
+                // 不启动的话面板上看起来就是「登录不上」。
+                await ctx.provider.startAccount(payload.id);
+            } else if (!wasRunning && submittedCode && !codeChanged) {
+                res.json({ ok: false, error: '登录码没有变化：这个 Code 已经被用过，请重新扫码获取新的 Code' });
+                return;
             }
             res.json({ ok: true, data });
         } catch (e: any) {
