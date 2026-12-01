@@ -419,6 +419,7 @@ pnpm -C core exec tsx ../tools/audit-capture-compatibility.js <capture-dir>
 - [图鉴、变异宝典与藏品](docs/collections-20261101.md)
 - [雨落成诗活动协议与实现](docs/weather-activity.md)
 - [以薯换福命令号、状态槽与自动任务](docs/yishuhuanfu-20261125.md)
+- [口令码兑换协议与实现](docs/giftcode-20261201.md)
 - [神秘商人、游戏商城与购买协议](docs/shop-protocols.md)
 - [好友宠物缓存与每日同步](docs/friend-pet-cache.md)
 - [个人页宠物协议](docs/pet-protocols.md)

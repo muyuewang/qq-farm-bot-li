@@ -1,22 +1,22 @@
 # 版本更新 SOP：解包 → 对比 → 落地
 
-> 游戏发新版（种子 / 图鉴 / 头像框 / 道具 / 活动 / TSDK 有变）时照这份走。
-> 活动协议那种要自己解包的，另见 [new-activity-playbook.md](new-activity-playbook.md)；TSDK 的深层约定见 [tsdk-runtime.md](tsdk-runtime.md)。
+> 游戏发新版（种子 / 图鉴 / 头像框 / 道具 / 活动 / TSDK 有变）时照这份走。  
+> 活动协议那种要自己解包的，另见 [new-activity-playbook.md](new-activity-playbook.md)；TSDK 的深层约定见 [tsdk-runtime.md](tsdk-runtime.md)。  
 > 本文命令都在仓库根目录执行，路径用正斜杠（Git Bash / PowerShell 都认）。
 
 ## 0. 总览
 
-| 步骤 | 干什么 | 命令 / 入口 | 产物 |
-| --- | --- | --- | --- |
-| 1 | 解包新版本 | `tools/wxapkg-unpack.js` | `APP/src/settings.*.json`、`APP/tsdk/tsdk.wasm`、各 bundle 清单 |
-| 2 | 从清单读版本号 | `settings.assets.bundleVers` | mainscene / plant / mcRes / resources 版本 |
-| 3 | 拉新配置 | `tools/download-game-config.js` | `tools/json/*.json` + `allconfig/` |
-| 4 | 与仓库对比 | `tools/diff-game-config.js` | 新增 / 消失 / 字段变更清单 |
-| 5 | 按差异落地 | 见 §5 五个专题 | `core/src/gameConfig/*`、`plant_images/`、`seed_images/` |
-| 6 | 新 TSDK（仅在变时） | 手工替换 + 哈希 | `core/src/utils/tsdk*.wasm` + `tsdk-runtime.ts` |
-| 7 | 新活动（仅在有时） | 见 new-activity-playbook | 服务 / 自动任务 / 前端 |
-| 8 | 回归验证 | `pnpm build:core`、`node --test`、实机登录 | 绿 |
-| 9 | 提交推送 | `git add -f core/dist web/dist` | commit |
+| 步骤 | 干什么          | 命令 / 入口                              | 产物                                                         |
+| -- | ------------ | ------------------------------------ | ---------------------------------------------------------- |
+| 1  | 解包新版本        | `tools/wxapkg-unpack.js`             | `APP/src/settings.*.json`、`APP/tsdk/tsdk.wasm`、各 bundle 清单 |
+| 2  | 从清单读版本号      | `settings.assets.bundleVers`         | mainscene / plant / mcRes / resources 版本                   |
+| 3  | 拉新配置         | `tools/download-game-config.js`      | `tools/json/*.json` + `allconfig/`                         |
+| 4  | 与仓库对比        | `tools/diff-game-config.js`          | 新增 / 消失 / 字段变更清单                                           |
+| 5  | 按差异落地        | 见 §5 五个专题                            | `core/src/gameConfig/*`、`plant_images/`、`seed_images/`     |
+| 6  | 新 TSDK（仅在变时） | 手工替换 + 哈希                            | `core/src/utils/tsdk*.wasm` + `tsdk-runtime.ts`            |
+| 7  | 新活动（仅在有时）    | 见 new-activity-playbook              | 服务 / 自动任务 / 前端                                             |
+| 8  | 回归验证         | `pnpm build:core`、`node --test`、实机登录 | 绿                                                          |
+| 9  | 提交推送         | `git add -f core/dist web/dist`      | commit                                                     |
 
 原则：**先解包拿到「官方原样数据」，再和仓库比，只改有差异的部分。** 不要凭记忆改配置，也不要整体覆盖——整体覆盖会把项目自己维护的表（`InvalidPlants` 之类）冲掉。
 
@@ -59,10 +59,10 @@ wx89/subpackages_mcboot/
 
 ### 1.3 已修掉的两个格式坑（知道就行，脚本自动处理）
 
-| 现象 | 原因 | 处理 |
-| --- | --- | --- |
-| 文件名里夹 `0x01`，后续 offset/size 全错 | 打包器插标记字节，长度字段**不含**它 | `readEntryName` 吃掉标记但不计长度，按整包自洽性选严格/宽松模式 |
-| `settings.json` 尾部少 `}`、`tsdk.wasm` 少 1 字节 | 部分条目**前置 1 字节**（settings 是 `0xBC`、resources 清单是 `0x4A`、tsdk 是 `0x0E`），长度不含它 | 按扩展名魔数判断是否需要右移 1 字节（`looksLikeContent`） |
+| 现象                                         | 原因                                                                          | 处理                                       |
+| ------------------------------------------ | --------------------------------------------------------------------------- | ---------------------------------------- |
+| 文件名里夹 `0x01`，后续 offset/size 全错             | 打包器插标记字节，长度字段**不含**它                                                        | `readEntryName` 吃掉标记但不计长度，按整包自洽性选严格/宽松模式 |
+| `settings.json` 尾部少 `}`、`tsdk.wasm` 少 1 字节 | 部分条目**前置 1 字节**（settings 是 `0xBC`、resources 清单是 `0x4A`、tsdk 是 `0x0E`），长度不含它 | 按扩展名魔数判断是否需要右移 1 字节（`looksLikeContent`）  |
 
 修完后 `settings.json`、`config.*.json` 都能直接 `JSON.parse`，第 2 步不用再手工补字节。
 
@@ -87,12 +87,12 @@ console.log('tsdk:', w.length, 'B', c.createHash('sha256').update(w).digest('hex
 
 版本号全在 `settings.assets.bundleVers`，**别手抄**，不同 bundle 各管一摊：
 
-| bundle | 影响什么 | 本项目相关工具 |
-| --- | --- | --- |
-| `mainscene` | 种子、道具、图鉴、Buff、土地、等级（`config/*` 149 张） | `download-game-config.js` 默认 |
-| `mcRes` | 牧场整套（`mcconfig/*` 37 张） | `download-game-config.js --bundle mcRes` |
-| `plant` | 作物 6 阶段贴图 | `fetch-crop-phases.js` 的 `BUNDLE_VERSION` |
-| `resources` | 少量 `config/game/*`（NetCode、Language） | 一般不用动 |
+| bundle      | 影响什么                                  | 本项目相关工具                                   |
+| ----------- | ------------------------------------- | ----------------------------------------- |
+| `mainscene` | 种子、道具、图鉴、Buff、土地、等级（`config/*` 149 张） | `download-game-config.js` 默认              |
+| `mcRes`     | 牧场整套（`mcconfig/*` 37 张）               | `download-game-config.js --bundle mcRes`  |
+| `plant`     | 作物 6 阶段贴图                             | `fetch-crop-phases.js` 的 `BUNDLE_VERSION` |
+| `resources` | 少量 `config/game/*`（NetCode、Language）  | 一般不用动                                     |
 
 89 版实测：`mainscene f7b25`、`plant d60b9`、`resources 50e0e`、`mcRes c3770`。
 
@@ -170,15 +170,17 @@ node tools/diff-game-config.js --new "C:/tmp/json89" --only ItemInfo,Plant,MCIte
 
 `ItemInfo.type` 是本项目里最常查的一张对照表，认错会写错逻辑：
 
-| type | 含义 | 落点 |
-| --- | --- | --- |
-| 5 | 种子 | `plant_images/` 阶段图 + `seed_images/` 图标 |
-| 6 | 果实 | 一般不用图，界面取 `Plant` 的果实 id |
-| 10 | 头像框 | 头像相关 UI；需要 `AvatarFrame.json` 配合 |
-| 11 | 礼包 | 只在活动兑换目录出现 |
-| 17 | 黄金变异果实 | `seed_images_named/mutant/` |
-| 18 | 特殊果实 | 按活动逻辑处理 |
-| 19 | 活动货币 | 余额从服务端读，不落配置 |
+| type | 含义     | 落点                                      |
+| ---- | ------ | --------------------------------------- |
+| 5    | 种子     | `plant_images/` 阶段图 + `seed_images/` 图标 |
+| 6    | 果实     | 一般不用图，界面取 `Plant` 的果实 id                |
+| 10   | 头像框    | 头像相关 UI；需要 `AvatarFrame.json` 配合        |
+| 11   | 礼包     | 只在活动兑换目录出现                              |
+| 17   | 黄金变异果实 | `seed_images_named/mutant/`             |
+| 18   | 特殊果实   | 按活动逻辑处理                                 |
+| 19   | 活动货币   | 余额从服务端读，不落配置                            |
+
+
 
 ---
 
@@ -222,10 +224,10 @@ node tools/diff-game-config.js --new "C:/tmp/json89" --only ItemInfo,Plant,MCIte
 
 两套，别混：
 
-| 图鉴 | 表 | 落点 |
-| --- | --- | --- |
+| 图鉴   | 表                                                                                                                                | 落点                                    |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
 | 农场图鉴 | `Illustrated.json` + `collections/Collection*.json`（Item/Group/Series/Score/ScoreReward/Condition/Params/Pedestal/StarLevelNeed） | `core/src/gameConfig/`、`collections/` |
-| 牧场图鉴 | `mcconfig/MCIllustrated.json` | `core/src/gameConfig/ranch/` |
+| 牧场图鉴 | `mcconfig/MCIllustrated.json`                                                                                                    | `core/src/gameConfig/ranch/`          |
 
 步骤：
 
@@ -311,6 +313,8 @@ pnpm -C core test        # 或 node --test core/tests/*.test.js
 pnpm typecheck:web
 pnpm build:web
 ```
+
+
 
 注意本项目 core 全量测试**本来就有若干项红**（公益小红花、客户端版本、TSDK、QQ/微信登录）。改动前先跑一遍记下失败集合，改完只比「集合有没有变大」，别被既有红点带偏。
 
