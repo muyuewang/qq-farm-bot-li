@@ -22,6 +22,30 @@
 
 ---
 
+## 0.5 更省事的一条路：面板里的「官方资源同步」
+
+上面的 1→5 步是「离线手工版」，适合要读 wasm、要扒协议、要看字段级的场合。**如果只是官方上新了种子 / 图鉴 / 图标 / 牧场道具**，直接用系统设置页的「官方资源同步」：
+
+| 用法 | 说明 |
+| --- | --- |
+| 自动识别 | 面板会扫本机 QQ / 微信小游戏缓存，读到最新 `settings.json` 与 `bundleVers`，点「开始同步」即可 |
+| 手动导入 | 拿不到缓存时，把 `APP/src/settings.*.json` 内容粘进面板的导入框 |
+| 写入位置 | 只写 `data/game-config-sync/`，不碰 `core/src/gameConfig`，Git 永远是干净的 |
+| 生效方式 | 同步完自动热重载：主进程 `loadConfigs()` + 给每个 Worker 广播 `reload_config`，不用重启 |
+| 回退 | 面板上「恢复内置配置」= 删掉覆盖层目录再热重载，回到仓库里的表 |
+
+覆盖的表：mainscene 的 `ItemInfo / Plant / Goods / RoleLevel / Land / mutant_effect / BuffCfg / Illustrated / LandLevelNeed` + 10 张藏品表（`collections/*`）+ mcRes 的 9 张牧场表（`ranch/*`）+ 物品图标与变异贴图。
+
+**它有明确边界，下面这些永远走手工 SOP：**
+
+- `InvalidPlants` / `MutantGroupSource` / `EventPlants` / `LandLevel` / `ranch/BigFarmLevel` —— 这些是本项目自建或已停止下发的表，CDN 上没有，同步器不会碰。
+- 活动协议、TSDK wasm、头像框换版 —— 需要解包读二进制，见 §6 与 [tsdk-runtime.md](tsdk-runtime.md)。
+- 同步是**整份文件覆盖**、不合并行。官方表里没有的本地补丁行会被盖掉（例如 `BuffCfg` 里手工加的行）；要保留就别让这张表进覆盖层。
+
+判断口径：**能用「官方 CDN 有同名配置」解决的走面板，需要「读二进制 / 改代码」的走手工。**
+
+---
+
 ## 1. 第一步：解包新版本
 
 ### 1.1 定位包目录

@@ -44,8 +44,30 @@ function ensureDataDir(): string {
     return dir;
 }
 
-function getDataFile(filename: string): string {
-    return path.join(getDataDir(), filename);
+function getDataFile(...segments: string[]): string {
+    return path.join((module.exports.getDataDir || getDataDir)(), ...segments);
+}
+
+/**
+ * 官方资源热同步的覆盖层目录（data/game-config-sync）。
+ * 同步器把 CDN 上新版本的配置表与图标写到这里，读取时优先命中，
+ * 这样既不动源码目录（Git 保持干净），又能在不重启的情况下生效。
+ */
+function getGameConfigOverlayDir(): string {
+    return path.join((module.exports.getDataDir || getDataDir)(), 'game-config-sync');
+}
+
+/**
+ * 解析某个游戏配置/资源文件的最终路径：覆盖层有就用覆盖层，否则回落内置目录。
+ * 注意只做「整份文件」级别的覆盖，不合并行——同步器写盘前会和内置表比对，
+ * 内容一致时直接删掉覆盖文件，避免长期留下与内置表同名的冗余副本。
+ */
+function resolveGameConfigFile(...segments: string[]): string {
+    const overlayPath = path.join(getGameConfigOverlayDir(), ...segments);
+    if (fs.existsSync(overlayPath)) {
+        return overlayPath;
+    }
+    return getResourcePath('gameConfig', ...segments);
 }
 
 function getShareFilePath(): string {
@@ -60,5 +82,7 @@ module.exports = {
     getDataDir,
     getDataFile,
     ensureDataDir,
+    getGameConfigOverlayDir,
+    resolveGameConfigFile,
     getShareFilePath,
 };
