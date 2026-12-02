@@ -757,6 +757,13 @@ onMasterMessage(async (msg) => {
         else if (msg.type === 'reload_config') {
             if (typeof loadConfigs === 'function')
                 loadConfigs();
+            // 藏品表由 collections 模块单独缓存，不跟着 loadConfigs 走（热同步会更新它们）。
+            try {
+                require('../services/collections').reloadCollectionsConfigs();
+            }
+            catch {
+                // 藏品模块不可用时只重载主配置
+            }
         }
     }
     catch (e) {
