@@ -2,19 +2,37 @@ export {};
 
 const { getItemById, getItemImageById } = require('../config/gameConfig');
 const fs = require('node:fs');
-const { getResourcePath } = require('../config/runtime-paths');
-const config = (name: string) => JSON.parse(fs.readFileSync(getResourcePath('gameConfig', 'collections', `${name}.json`), 'utf8'));
-const seriesConfig = config('CollectionSeries');
-const itemConfig = config('CollectionItem');
-const starConfig = config('CollectionStarLevelNeed');
-const scoreConfig = config('CollectionScore');
-const rewardConfig = config('CollectionScoreReward');
-const conditionConfig = config('CollectionCondition');
-const pedestalConfig = config('CollectionPedestal');
-const groupConfig = config('CollectionGroup');
-const buffs = JSON.parse(fs.readFileSync(getResourcePath('gameConfig', 'BuffCfg.json'), 'utf8'));
-const mutants = JSON.parse(fs.readFileSync(getResourcePath('gameConfig', 'MutantEffect.json'), 'utf8'));
-const probabilities = config('MutantPublicity');
+const { resolveGameConfigFile } = require('../config/runtime-paths');
+// 一律走覆盖层解析：官方资源热同步把新版藏品表写进 data/game-config-sync，
+// 这里读到的就是同步后的那份。表在模块初始化时加载，热同步之后再调
+// reloadCollectionsConfigs() 重新赋值即可生效（下面的函数都引用这两个模块级绑定）。
+const config = (name: string) => JSON.parse(fs.readFileSync(resolveGameConfigFile('collections', `${name}.json`), 'utf8'));
+let seriesConfig = config('CollectionSeries');
+let itemConfig = config('CollectionItem');
+let starConfig = config('CollectionStarLevelNeed');
+let scoreConfig = config('CollectionScore');
+let rewardConfig = config('CollectionScoreReward');
+let conditionConfig = config('CollectionCondition');
+let pedestalConfig = config('CollectionPedestal');
+let groupConfig = config('CollectionGroup');
+let buffs = JSON.parse(fs.readFileSync(resolveGameConfigFile('BuffCfg.json'), 'utf8'));
+let mutants = JSON.parse(fs.readFileSync(resolveGameConfigFile('MutantEffect.json'), 'utf8'));
+let probabilities = config('MutantPublicity');
+
+/** 重新读取藏品相关配置表（热同步写完覆盖层后调用）。 */
+function reloadCollectionsConfigs(): void {
+    seriesConfig = config('CollectionSeries');
+    itemConfig = config('CollectionItem');
+    starConfig = config('CollectionStarLevelNeed');
+    scoreConfig = config('CollectionScore');
+    rewardConfig = config('CollectionScoreReward');
+    conditionConfig = config('CollectionCondition');
+    pedestalConfig = config('CollectionPedestal');
+    groupConfig = config('CollectionGroup');
+    buffs = JSON.parse(fs.readFileSync(resolveGameConfigFile('BuffCfg.json'), 'utf8'));
+    mutants = JSON.parse(fs.readFileSync(resolveGameConfigFile('MutantEffect.json'), 'utf8'));
+    probabilities = config('MutantPublicity');
+}
 
 const CATEGORY = 1;
 const DISPLAY_SLOT = 1;
@@ -298,4 +316,4 @@ function getMutationCatalog(): any {
     };
 }
 
-module.exports = { getCollectionsSnapshot, normalizeCollections, getMutationCatalog, prepareCollectionUpgrade, upgradeCollection, claimCollectionRewards, setCollectionDisplay, operateCollections };
+module.exports = { reloadCollectionsConfigs, getCollectionsSnapshot, normalizeCollections, getMutationCatalog, prepareCollectionUpgrade, upgradeCollection, claimCollectionRewards, setCollectionDisplay, operateCollections };

@@ -21,6 +21,7 @@ import PushChannelsManager from '@/components/settings/PushChannelsManager.vue'
 import ReleaseRollbackPanel from '@/components/settings/ReleaseRollbackPanel.vue'
 import SmtpSettings from '@/components/settings/SmtpSettings.vue'
 import GiftCodeRedeemCard from '@/components/settings/GiftCodeRedeemCard.vue'
+import GameResourceSyncPanel from '@/components/settings/GameResourceSyncPanel.vue'
 import SettingsSection from '@/components/settings/SettingsSection.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
@@ -2891,6 +2892,10 @@ onBeforeUnmount(() => {
 
           <SettingsSection id="settings-giftcode" data-nav="口令码兑换" title="口令码兑换" subtitle="向指定在线账号或全部在线账号发送游戏口令码 / 礼包码兑换请求" icon="i-carbon-gift" tone="rose">
             <GiftCodeRedeemCard embedded />
+          </SettingsSection>
+
+          <SettingsSection id="settings-resources" data-nav="官方资源" title="官方资源同步" subtitle="从官方 CDN 拉取新版配置表、物品与作物图标及变异贴图，写入独立覆盖层并热重载生效" icon="i-carbon-cloud-download" tone="green">
+            <GameResourceSyncPanel />
           </SettingsSection>
 
           <SettingsSection class="system-update-card min-w-0" id="settings-update" data-nav="版本更新" title="版本更新" subtitle="检查分支更新、拉取代码与回滚历史版本" icon="i-carbon-renew" tone="blue">

@@ -18,6 +18,7 @@ interface DataProviderOptions {
     broadcastConfigToWorkers: (accountId?: string) => void;
     buildConfigSnapshotForAccount: (accountId: string) => any;
     broadcastGameConfigReload?: () => void;
+    reloadAllGameConfigs?: () => Promise<{ reloadedWorkers: number; totalWorkers: number }>;
     startWorker: (account: any) => boolean | Promise<boolean>;
     stopWorker: (account: any) => void | Promise<void>;
     restartWorker: (account: any) => void | Promise<void>;
@@ -453,6 +454,25 @@ function createDataProvider(options: DataProviderOptions) {
 
         broadcastGameConfigReload: () => {
             if (typeof broadcastGameConfigReloadOpt === 'function') broadcastGameConfigReloadOpt();
+        },
+
+        /**
+         * 官方资源热同步写完覆盖层后调用：主进程先重载自己的配置，
+         * 再把 reload_config 广播给所有 Worker，返回重载到的 Worker 数。
+         */
+        reloadAllGameConfigs: async () => {
+            const { loadConfigs } = require('../config/gameConfig');
+            loadConfigs();
+            // 藏品相关的表由 collections 模块单独缓存，不跟着 loadConfigs 走，得单独刷一次。
+            try {
+                const { reloadCollectionsConfigs } = require('../services/collections');
+                reloadCollectionsConfigs();
+            } catch {
+                // 藏品模块不可用（例如裁剪部署）时不影响主配置重载
+            }
+            const totalWorkers = Object.keys(workers).length;
+            if (typeof broadcastGameConfigReloadOpt === 'function') broadcastGameConfigReloadOpt();
+            return { reloadedWorkers: totalWorkers, totalWorkers };
         },
 
         setRuntimeAccountName: (accountRef: string, accountName: string) => {

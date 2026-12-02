@@ -17,7 +17,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const axios = require('axios');
 const { WebSocket } = require('ws');
-const { getResourcePath, getDataDir } = require('../config/runtime-paths');
+const { getResourcePath, getDataDir, resolveGameConfigFile } = require('../config/runtime-paths');
 
 const API_BASE = 'https://api.bot.qq.com';
 const TOKEN_URL = `${API_BASE}/app/getAppAccessToken`;
@@ -831,7 +831,8 @@ function createQqBotPushService(options: any = {}) {
         // 注意：Windows 下 path.isAbsolute('/game-config/...') 会返回 true，
         // 必须先处理项目内的虚拟路径前缀，再判断真实绝对路径。
         if (localPath.startsWith('/game-config/')) {
-            return getResourcePath('gameConfig', localPath.slice('/game-config/'.length));
+            // 走覆盖层解析：热同步补的新图标不在内置目录里，直接拼内置路径会读不到文件。
+            return resolveGameConfigFile(localPath.slice('/game-config/'.length));
         }
         if (path.isAbsolute(localPath)) return localPath;
         return getResourcePath(localPath.replace(/^\/+/, ''));
