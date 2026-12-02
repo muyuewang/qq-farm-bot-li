@@ -922,6 +922,8 @@ function countFilesByPattern(dir: string, pattern: RegExp): number {
     if (!fs.existsSync(dir)) return 0;
     let count = 0;
     for (const name of fs.readdirSync(dir)) {
+        // 点开头的内部文件（.sync-state.json）不算配置，否则面板上的份数会多 1。
+        if (name.startsWith('.')) continue;
         if (pattern.test(name)) count += 1;
     }
     return count;
