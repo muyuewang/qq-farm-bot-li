@@ -84,3 +84,16 @@ test('清理临时数据目录', () => {
     fs.rmSync(dataDir, { recursive: true, force: true });
     assert.equal(fs.existsSync(dataDir), false);
 });
+
+test('点开头的内部文件不计入配置份数', async () => {
+    const overlayDir = runtimePaths.getGameConfigOverlayDir();
+    fs.mkdirSync(overlayDir, { recursive: true });
+    fs.writeFileSync(path.join(overlayDir, '.sync-state.json'), '{"syncedAt":1}');
+    fs.writeFileSync(path.join(overlayDir, 'Plant.json'), '[]');
+
+    const status = sync.getGameResourceSyncStatus();
+    assert.equal(status.overlayFiles.configs, 1, '.sync-state.json 不该被算成一份配置');
+    assert.equal(status.hasOverlay, true);
+
+    fs.rmSync(overlayDir, { recursive: true, force: true });
+});
