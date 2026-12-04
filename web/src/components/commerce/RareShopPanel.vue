@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { RareShopSlotDto } from '@/stores/commerce'
 import { NButton } from 'naive-ui/es/button'
+import { NCard } from 'naive-ui/es/card'
 import { NModal } from 'naive-ui/es/modal'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -184,64 +185,80 @@ onMounted(load)
 
     <NModal
       :show="refreshOpen"
-      preset="card"
-      title="广告刷新"
-      class="rare-dialog"
-      :bordered="false"
+      :auto-focus="false"
       @update:show="show => refreshOpen = !!show"
     >
-      <p>本架还有未购买的稀有种子，刷新后将被替换。观看广告后刷新一架？</p>
-      <template #footer>
-        <div class="rare-dialog__actions">
-          <NButton secondary @click="refreshOpen = false">
-            取消
-          </NButton>
-          <NButton type="primary" :loading="rareRefreshing" @click="confirmRefresh">
-            看广告刷新
-          </NButton>
-        </div>
-      </template>
+      <NCard
+        class="rare-dialog"
+        role="dialog"
+        aria-modal="true"
+        title="广告刷新"
+        size="medium"
+        :bordered="false"
+        :closable="true"
+        @close="refreshOpen = false"
+      >
+        <p>本架还有未购买的稀有种子，刷新后将被替换。观看广告后刷新一架？</p>
+        <template #footer>
+          <div class="rare-dialog__actions">
+            <NButton secondary @click="refreshOpen = false">
+              取消
+            </NButton>
+            <NButton type="primary" :loading="rareRefreshing" @click="confirmRefresh">
+              看广告刷新
+            </NButton>
+          </div>
+        </template>
+      </NCard>
     </NModal>
 
     <NModal
       :show="!!selected"
-      preset="card"
-      title="购买稀有种子"
-      class="rare-dialog"
-      :bordered="false"
+      :auto-focus="false"
       @update:show="show => { if (!show) selected = null }"
     >
-      <template v-if="selected">
-        <div class="rare-dialog__item">
-          <CommerceItemImage :src="selected.reward.image" :alt="selected.reward.name" size="md" />
-          <div>
-            <strong>{{ selected.reward.name }}</strong>
-            <p>每份 ×{{ selected.reward.count.toLocaleString() }} · {{ selected.price.name }} {{ selected.price.count.toLocaleString() }}/份</p>
+      <NCard
+        class="rare-dialog"
+        role="dialog"
+        aria-modal="true"
+        title="购买稀有种子"
+        size="medium"
+        :bordered="false"
+        :closable="true"
+        @close="selected = null"
+      >
+        <template v-if="selected">
+          <div class="rare-dialog__item">
+            <CommerceItemImage :src="selected.reward.image" :alt="selected.reward.name" size="md" />
+            <div>
+              <strong>{{ selected.reward.name }}</strong>
+              <p>每份 ×{{ selected.reward.count.toLocaleString() }} · {{ selected.price.name }} {{ selected.price.count.toLocaleString() }}/份</p>
+            </div>
           </div>
-        </div>
-        <div class="rare-dialog__count">
-          <span>购买数量</span>
-          <div class="rare-stepper">
-            <button type="button" aria-label="减少数量" :disabled="count <= 1" @click="count = Math.max(1, count - 1)">−</button>
-            <input v-model.number="count" type="number" min="1" :max="maxCount" aria-label="购买数量">
-            <button type="button" aria-label="增加数量" :disabled="count >= maxCount" @click="count = Math.min(maxCount, count + 1)">+</button>
+          <div class="rare-dialog__count">
+            <span>购买数量</span>
+            <div class="rare-stepper">
+              <button type="button" aria-label="减少数量" :disabled="count <= 1" @click="count = Math.max(1, count - 1)">−</button>
+              <input v-model.number="count" type="number" min="1" :max="maxCount" aria-label="购买数量">
+              <button type="button" aria-label="增加数量" :disabled="count >= maxCount" @click="count = Math.min(maxCount, count + 1)">+</button>
+            </div>
           </div>
-        </div>
-        <p class="rare-dialog__total">
-          合计 {{ (selected.price.count * count).toLocaleString() }} {{ selected.price.name }}
-          <span v-if="selected.price.balance !== null">· 余额 {{ selected.price.balance.toLocaleString() }}</span>
-        </p>
-      </template>
-      <template #footer>
-        <div class="rare-dialog__actions">
-          <NButton secondary @click="selected = null">
-            取消
-          </NButton>
-          <NButton type="primary" :loading="rarePurchasingIndex !== null" @click="confirmPurchase">
-            确定购买
-          </NButton>
-        </div>
-      </template>
+          <p class="rare-dialog__total">
+            合计 {{ (selected.price.count * count).toLocaleString() }} {{ selected.price.name }}
+            <span v-if="selected.price.balance !== null">· 余额 {{ selected.price.balance.toLocaleString() }}</span>
+          </p>
+        </template>
+        <template #footer>
+          <div class="rare-dialog__actions">
+            <NButton secondary @click="selected = null">
+              取消
+            </NButton>
+            <NButton type="primary" :loading="rarePurchasingIndex !== null" @click="confirmPurchase">
+              确定购买
+            </NButton>
+          </div>
+        </template>
+      </NCard>
     </NModal>
   </div>
 </template>
