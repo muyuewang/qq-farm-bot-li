@@ -4,7 +4,7 @@ import { NButton } from 'naive-ui/es/button'
 import { NCard } from 'naive-ui/es/card'
 import { NModal } from 'naive-ui/es/modal'
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import CommerceItemImage from '@/components/commerce/CommerceItemImage.vue'
 import CommerceShopBar from '@/components/commerce/CommerceShopBar.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
@@ -21,6 +21,9 @@ const { rare, rareLoading, rareRefreshing, rarePurchasingIndex, error, notice } 
 const refreshOpen = ref(false)
 const selected = ref<RareShopSlotDto | null>(null)
 const count = ref(1)
+const loadedAt = ref(Date.now())
+const tick = ref(Date.now())
+let ticker: ReturnType<typeof setInterval> | null = null
 
 function soldOut(slot: RareShopSlotDto) {
   return slot.remaining <= 0
@@ -28,9 +31,9 @@ function soldOut(slot: RareShopSlotDto) {
 
 /** 整格总价：单颗单价 × 剩余颗数，和游戏内卡面显示一致。 */
 function slotTotal(slot: RareShopSlotDto) {
-  if (slot.remaining <= 0)
-    return slot.price.count
-  return slot.price.count * slot.remaining
+  const unit = Number(slot.price?.count) || 0
+  const amount = slot.remaining > 0 ? slot.remaining : 1
+  return unit * amount
 }
 
 const currencies = computed(() => (rare.value?.currencies || []).map(currency => ({
@@ -40,16 +43,45 @@ const currencies = computed(() => (rare.value?.currencies || []).map(currency =>
   amount: currency.balanceKnown ? currency.count : null,
 })))
 
+// 轮换时间是服务端下发的绝对时间戳（rotation.next_refresh_time，秒），
+// 换算成毫秒后直接用；本地只负责把它显示成本地时钟的日期。
 const refreshAt = computed(() => Math.max(0, Number(rare.value?.nextRefreshTime) || 0))
+// 用回包里的 serverTime 校正本地时钟偏差，避免本机时间不准导致倒计时错位。
+const clockSkew = computed(() => {
+  const server = Number(rare.value?.serverTime) || 0
+  return server > 0 ? server - loadedAt.value : 0
+})
+const now = computed(() => tick.value + clockSkew.value)
+const remainingMs = computed(() => Math.max(0, refreshAt.value - now.value))
+const adRemaining = computed(() => Math.max(0, Number(rare.value?.adRemaining) || 0))
+
+function formatClock(ms: number) {
+  const date = new Date(ms)
+  const hh = String(date.getHours()).padStart(2, '0')
+  const mm = String(date.getMinutes()).padStart(2, '0')
+  const today = new Date(now.value)
+  if (date.toDateString() === today.toDateString())
+    return `今天 ${hh}:${mm}`
+  if (date.getFullYear() === today.getFullYear())
+    return `${date.getMonth() + 1}月${date.getDate()}日 ${hh}:${mm}`
+  return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日 ${hh}:${mm}`
+}
+
+/** 倒计时文案：服务端只给绝对时间，所以直接显示「几月几日 几点轮换」，剩余时长作补充。 */
 const status = computed(() => {
   if (!rare.value)
     return ''
   if (refreshAt.value <= 0)
     return '稀有货架 · 看广告可换一架'
-  const seconds = Math.max(0, Math.floor((refreshAt.value - Date.now()) / 1000))
-  const hours = Math.floor(seconds / 3600)
-  const minutes = Math.floor((seconds % 3600) / 60)
-  return `${hours > 0 ? `${hours}小时` : ''}${minutes}分后轮换`
+  if (remainingMs.value <= 0)
+    return `${formatClock(refreshAt.value)} 应已轮换 · 重新读取`
+  const totalMinutes = Math.floor(remainingMs.value / 60000)
+  const hours = Math.floor(totalMinutes / 60)
+  const minutes = totalMinutes % 60
+  const left = hours >= 48
+    ? `剩 ${Math.floor(hours / 24)} 天`
+    : hours > 0 ? `剩 ${hours} 小时 ${minutes} 分` : `剩 ${minutes} 分`
+  return `${formatClock(refreshAt.value)} 轮换（${left}）`
 })
 
 const maxCount = computed(() => {
@@ -105,7 +137,18 @@ watch(currentAccountId, () => {
   selected.value = null
   load()
 })
-onMounted(load)
+watch(rare, () => {
+  loadedAt.value = Date.now()
+  tick.value = Date.now()
+})
+onMounted(() => {
+  load()
+  ticker = setInterval(() => { tick.value = Date.now() }, 30000)
+})
+onBeforeUnmount(() => {
+  if (ticker)
+    clearInterval(ticker)
+})
 </script>
 
 <template>
@@ -121,9 +164,15 @@ onMounted(load)
     />
 
     <div class="rare-toolbar">
-      <p class="rare-hint">
-        每天可看一次广告换一架稀有种子；已购买的会保留，未购买的会被替换。
-      </p>
+      <div class="rare-toolbar__info">
+        <p class="rare-hint">
+          轮换时间由服务端下发（rotation.next_refresh_time），本页只做本地时间换算；已购买的会保留，未购买的会被替换。
+        </p>
+        <p v-if="rare" class="rare-hint rare-hint--ad" :class="{ 'is-empty': adRemaining <= 0 }">
+          <span class="i-carbon-video" />
+          服务端广告刷新次数：{{ adRemaining }}
+        </p>
+      </div>
       <NButton
         type="primary"
         secondary
@@ -305,6 +354,25 @@ onMounted(load)
   margin: 0;
   color: var(--ui-muted);
   font-size: 12px;
+}
+
+.rare-toolbar__info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.rare-hint--ad {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ui-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.rare-hint--ad.is-empty {
+  color: var(--ui-warning);
 }
 
 .shop-message {
