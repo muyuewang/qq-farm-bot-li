@@ -17,11 +17,11 @@ const {
 
 // 漂移基准，不是官方对拍结果：同一合成输入下确定性输出，换 TSDK 版本时尾部整段会变（v3.9.0.1793452320 与 v3.9.0.1793764291 两版之间前 40 字节仍不变）。
 // 官方凭据一致性见 docs/tsdk-runtime.md 与 docs/wechat-connection.md 的当日复核记录，本地只负责抓住「非预期的输入变化」。
-// 2026-12-01 重算：TSDK 换到 1.17.1.14 的 v3.9.0.1796042371 后，
+// 2026-12-04 重算：QQ 端 TSDK 换到 v3.9.0.1796373278（161095 B，取自 QQEX 农场小程序解包目录）后，
 // version 字符串会进入 wasm 输出，凭据向量随之变化。连续两次运行结果一致，
 // 与时间无关，可稳定固化。
 const EXPECTED_QQ_CREDENTIAL_BYTES = Buffer.from(
-    "344e0d774812caf143fabc83bfe2fef9f863b450d5ee978e5c7b50dfa10f02df7b677d833d874325821299cce81b36d4ad3272210ed663caf1d2b0e32df9848f21c1d71931262c0fc27b7fe7e80c0f5b4c79c9a3f97a26f4014d6cc0e646f610051412a6d3b8",
+    "344e0d774812caf143fabc83bfe2fef9f863b450d5ee978e5c7b50dfa10f02df7b677d833d8743256e0eb5d0f5a87ed34ed4eb0b2ab3afc24c21cc4303827c269afc550b051ee97d0d0129fbe2358d72f2d49256742994e4d1d4ca1720a151b113c45397d3b8",
     "hex",
 );
 
@@ -55,7 +55,7 @@ test('bundled TSDK matches the audited official QQ build', () => {
     const wasmPath = path.join(__dirname, '..', 'src', 'utils', 'tsdk.wasm');
     const hash = crypto.createHash('sha256').update(fs.readFileSync(wasmPath)).digest('hex');
 
-    assert.equal(TSDK_VERSION, 'v3.9.0.1796042371');
+    assert.equal(TSDK_VERSION, 'v3.9.0.1796373278');
     assert.equal(hash, TSDK_SHA256);
 });
 
