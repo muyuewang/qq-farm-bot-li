@@ -3,11 +3,12 @@ Object.defineProperty(exports, "__esModule", { value: true });
 // ============ 设备预设 ============
 // clientVersion 由 CONFIG.clientVersion 动态获取，不写死在预设中
 // Verified in the official QQ PlayerLogin and Handshake from the 2026-11-27/28 capture (session-1795793391966).
-const DEFAULT_CLIENT_VERSION = '1.17.1.14_20261117';
-const DEFAULT_CLIENT_VERSION_UPDATED_AT = 1796086382972;
-// Verified in the official WeChat Handshake, PlayerLogin, and Heartbeat from the 2026-11-28 capture (session-1795793391966, connection 7).
-const DEFAULT_WX_CLIENT_VERSION = '1.17.1.14_20261117';
-const DEFAULT_WX_CLIENT_VERSION_UPDATED_AT = 1796087455006;
+// Verified in the 2026-12-04 capture: wss://gate-obt.nqf.qq.com/prod/ws?ver=1.18.0.4_20261201.
+const DEFAULT_CLIENT_VERSION = '1.18.0.4_20261201';
+const DEFAULT_CLIENT_VERSION_UPDATED_AT = 1796388064915;
+// Same capture (platform=wx) and WeChat package 90 / settings.e1faa.json (mainscene 88698, plant 3d517).
+const DEFAULT_WX_CLIENT_VERSION = '1.18.0.4_20261201';
+const DEFAULT_WX_CLIENT_VERSION_UPDATED_AT = 1796388064915;
 const DEFAULT_TIME_ZONE = 'Asia/Shanghai';
 function resolveClientVersion(savedVersion, savedUpdatedAt, platform = 'qq') {
     const isWechat = ['wx', 'wechat'].includes(platform);
