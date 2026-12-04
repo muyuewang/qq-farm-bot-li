@@ -49,13 +49,19 @@ export interface MallCatalogDto {
 
 export interface RareShopSlotDto {
   index: number
+  /** 每次购买固定 1 颗种子（reward.count 恒为 1） */
   reward: CommerceItemDto
+  /** price.count 是单颗单价 */
   price: CommerceItemDto & { balance: number | null }
-  /** 这一格最多可购买的份数（官方字段 bought_count 实为限购数） */
-  limitCount: number
+  /** 这一格剩余可买颗数（官方字段 item_count，买完为 0） */
+  remaining: number
+  /** 这一格限购总颗数（官方字段 bought_count） */
+  totalLimit: number
+  /** 已买颗数 = totalLimit - remaining */
+  boughtCount: number
   discountText: string
   isDiscounted: boolean
-  status: 'available' | 'insufficient' | 'unavailable'
+  status: 'available' | 'insufficient' | 'soldout' | 'unavailable'
   available: boolean
   affordable: boolean | null
 }

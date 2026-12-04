@@ -21,15 +21,16 @@ const { rare, rareLoading, rareRefreshing, rarePurchasingIndex, error, notice } 
 const refreshOpen = ref(false)
 const selected = ref<RareShopSlotDto | null>(null)
 const count = ref(1)
-// 官方回包只给限购总份数，已购份数按本次会话记录；买满后显示「已购买」。
-const boughtCounts = ref<Record<number, number>>({})
-
-function boughtOf(slot: RareShopSlotDto) {
-  return boughtCounts.value[slot.index] || 0
-}
 
 function soldOut(slot: RareShopSlotDto) {
-  return slot.limitCount > 0 && boughtOf(slot) >= slot.limitCount
+  return slot.remaining <= 0
+}
+
+/** 整格总价：单颗单价 × 剩余颗数，和游戏内卡面显示一致。 */
+function slotTotal(slot: RareShopSlotDto) {
+  if (slot.remaining <= 0)
+    return slot.price.count
+  return slot.price.count * slot.remaining
 }
 
 const currencies = computed(() => (rare.value?.currencies || []).map(currency => ({
@@ -55,12 +56,11 @@ const maxCount = computed(() => {
   const slot = selected.value
   if (!slot)
     return 1
-  // 上限优先取「限购剩余」，余额不够时再压到余额能买的数量。
-  const remaining = Math.max(0, slot.limitCount - boughtOf(slot))
+  // 可买上限 = 剩余颗数；余额不够时压到余额能买的数量。
   const affordable = slot.price.count > 0 && slot.price.balance !== null
     ? Math.floor(slot.price.balance / slot.price.count)
-    : remaining
-  return Math.max(1, Math.min(remaining || 1, affordable))
+    : slot.remaining
+  return Math.max(1, Math.min(slot.remaining || 1, affordable, 999))
 })
 
 function load() {
@@ -70,7 +70,6 @@ function load() {
 function canBuy(slot: RareShopSlotDto) {
   return slot.available && slot.affordable === true && !soldOut(slot) && rarePurchasingIndex.value === null
 }
-
 function choose(slot: RareShopSlotDto) {
   if (!canBuy(slot))
     return
@@ -81,10 +80,8 @@ function choose(slot: RareShopSlotDto) {
 async function confirmRefresh() {
   const ok = await commerceStore.refreshRare(String(currentAccountId.value || ''))
   refreshOpen.value = false
-  if (ok) {
-    boughtCounts.value = {}
+  if (ok)
     toast.success('已看完广告，稀有种子已刷新')
-  }
   else
     toast.error(error.value || '广告刷新失败，请稍后重试')
 }
@@ -95,7 +92,6 @@ async function confirmPurchase() {
     return
   const ok = await commerceStore.purchaseRare(String(currentAccountId.value || ''), slot, count.value)
   if (ok) {
-    boughtCounts.value = { ...boughtCounts.value, [slot.index]: boughtOf(slot) + count.value }
     toast.success(notice.value || '购买成功')
     selected.value = null
   }
@@ -107,7 +103,6 @@ async function confirmPurchase() {
 watch(currentAccountId, () => {
   refreshOpen.value = false
   selected.value = null
-  boughtCounts.value = {}
   load()
 })
 onMounted(load)
@@ -170,6 +165,7 @@ onMounted(load)
       >
         <div class="rare-card__visual">
           <CommerceItemImage :src="slot.reward.image" :alt="slot.reward.name" size="md" />
+          <span class="rare-stock" :title="`剩余 ${slot.remaining} 颗`">×{{ slot.remaining }}</span>
           <span v-if="slot.discountText" class="rare-tag">{{ slot.discountText }}</span>
         </div>
         <div class="rare-card__main">
@@ -177,17 +173,17 @@ onMounted(load)
             {{ slot.reward.name }}
           </h3>
           <p class="rare-card__count">
-            每份 ×{{ slot.reward.count.toLocaleString() }}
-            <span v-if="slot.limitCount > 0" class="rare-card__limit">限购 {{ boughtOf(slot) }}/{{ slot.limitCount }}</span>
+            每份 ×1
+            <span v-if="slot.totalLimit > 0" class="rare-card__limit">限购 {{ slot.boughtCount }}/{{ slot.totalLimit }}</span>
           </p>
           <p class="rare-card__status" :class="{ 'is-warn': !slot.available }">
-            {{ slot.status === 'insufficient' ? '余额不足' : slot.status === 'unavailable' ? '暂不可购买' : slot.affordable === null ? '余额未确认' : '可购买' }}
+            {{ slot.status === 'soldout' ? '已售罄' : slot.status === 'insufficient' ? '余额不足' : slot.status === 'unavailable' ? '暂不可购买' : slot.affordable === null ? '余额未确认' : '可购买' }}
           </p>
         </div>
         <div class="rare-card__buy">
-          <div class="rare-price">
+          <div class="rare-price" :title="`单颗 ${slot.price.count.toLocaleString()} ${slot.price.name}`">
             <CommerceItemImage :src="slot.price.image" :alt="slot.price.name" size="sm" />
-            <strong>{{ slot.price.count.toLocaleString() }}</strong>
+            <strong>{{ slotTotal(slot).toLocaleString() }}</strong>
           </div>
           <NButton
             size="small"
@@ -197,7 +193,7 @@ onMounted(load)
             :loading="rarePurchasingIndex === slot.index"
             @click="choose(slot)"
           >
-            {{ soldOut(slot) ? '已购买' : '购买' }}
+            {{ soldOut(slot) ? '已售罄' : '购买' }}
           </NButton>
         </div>
       </article>
@@ -258,7 +254,7 @@ onMounted(load)
             <CommerceItemImage :src="selected.reward.image" :alt="selected.reward.name" size="md" />
             <div>
               <strong>{{ selected.reward.name }}</strong>
-              <p>每份 ×{{ selected.reward.count.toLocaleString() }} · {{ selected.price.name }} {{ selected.price.count.toLocaleString() }}/份<span v-if="selected.limitCount > 0"> · 限购 {{ boughtOf(selected) }}/{{ selected.limitCount }}</span></p>
+              <p>每份 ×1（1 颗种子）· 单颗 {{ selected.price.name }} {{ selected.price.count.toLocaleString() }}<span v-if="selected.totalLimit > 0"> · 限购 {{ selected.boughtCount }}/{{ selected.totalLimit }}</span></p>
             </div>
           </div>
           <div class="rare-dialog__count">
@@ -388,6 +384,20 @@ onMounted(load)
   background: var(--ui-danger-soft);
   font-size: 11px;
   font-weight: var(--fw-700);
+}
+
+.rare-stock {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  padding: 0 5px;
+  border-radius: 6px;
+  color: #fff;
+  background: rgb(0 0 0 / 55%);
+  font-size: 11px;
+  font-weight: var(--fw-700);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }
 
 .rare-card__main {
