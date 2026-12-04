@@ -342,8 +342,9 @@ async function getRareShop() {
                 ...itemDto({ id: goods.priceId, count: goods.price }),
                 balance: Object.hasOwn(balances, String(goods.priceId)) ? balances[String(goods.priceId)] : null,
             };
+            const limitCount = Math.max(0, toNum(goods.limitCount));
             const valid = reward.id > 0 && reward.count > 0 && goods.priceId > 0 && Number.isSafeInteger(goods.price) && goods.price >= 0;
-            const status = !valid ? 'unavailable'
+            const status = !valid || limitCount <= 0 ? 'unavailable'
                 : price.balance !== null && price.balance < goods.price ? 'insufficient' : 'available';
             const discount = String(goods.discount || '').trim();
             const discountNumber = Number(discount);
@@ -351,6 +352,7 @@ async function getRareShop() {
                 index: goods.index,
                 reward,
                 price,
+                limitCount,
                 discountText: Number.isFinite(discountNumber) && discountNumber > 0 && discountNumber < 10 ? `${discountNumber}折` : '',
                 isDiscounted: Number.isFinite(discountNumber) && discountNumber > 0 && discountNumber < 10,
                 status,
@@ -376,6 +378,8 @@ async function purchaseRareShop(indexInput, countInput, expected) {
             throw businessError('RARE_SHOP_SLOT_STALE', '货架已变化，请刷新后重试');
         if (!slot.available)
             throw businessError('RARE_SHOP_SLOT_UNAVAILABLE', slot.reward.name ? '该稀有种子信息不完整' : '稀有种子信息不完整');
+        if (slot.limitCount > 0 && count > slot.limitCount)
+            throw businessError('RARE_SHOP_LIMIT_EXCEEDED', `该稀有种子限购 ${slot.limitCount} 份`);
         if (slot.price.balance === null)
             throw businessError('RARE_SHOP_BALANCE_UNAVAILABLE', '货币余额未确认，请刷新后重试');
         const amount = slot.price.count * count;

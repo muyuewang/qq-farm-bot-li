@@ -6,9 +6,11 @@ const protobuf = require('protobufjs');
 
 const network = require('../dist/utils/network');
 const captured = [];
+let forcedInfoReply = null;
 const originalSend = network.sendMsgAsync;
 network.sendMsgAsync = async (service, method, body) => {
     captured.push({ service, method, body: Buffer.from(body) });
+    if (method === 'RefreshShopInfo' && forcedInfoReply) return { body: Buffer.from(forcedInfoReply, 'hex') };
     if (method === 'RequestAd') {
         const { types } = require('../dist/utils/proto');
         return {
@@ -64,6 +66,22 @@ test('稀有商店协议与抓包字节一致', async () => {
     assert.equal(decoded.goods_list[3].discount, '7.5');
     assert.equal(Number(decoded.ad_unit_id), 10002);
     assert.equal(Number(decoded.rotation.next_refresh_time), 1796572800);
+    // 字段 7 是限购份数：抓包购买请求 count=4、花费 4×单价，该值购买前后恒为 4。
+    const shop = rareShop.decodeShop(decoded);
+    assert.equal(shop.goods[0].limitCount, 4);
+    assert.equal(shop.goods[3].limitCount, 1);
+});
+
+test('稀有购买数量不得超过限购份数', async () => {
+    await loadProto();
+    captured.length = 0;
+    forcedInfoReply = REFRESH_INFO_REPLY_HEX;
+    try {
+        await assert.rejects(() => rareShop.buySlot(1, 5), /限购 4 份/);
+        assert.ok(!captured.some(item => item.method === 'RefreshShopBuy'), '限购校验失败时不应下单');
+    } finally {
+        forcedInfoReply = null;
+    }
 });
 
 test('看广告刷新：RequestAd 后立即 ReportAd，无人为等待', async () => {
