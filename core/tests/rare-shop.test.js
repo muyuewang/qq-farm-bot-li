@@ -66,11 +66,12 @@ test('稀有商店协议与抓包字节一致', async () => {
     assert.equal(Number(decoded.rotation.next_refresh_time), 1796572800);
 });
 
-test('看广告刷新：先 RequestAd 再 ReportAd，最后重读货架', async () => {
+test('看广告刷新：RequestAd 后立即 ReportAd，无人为等待', async () => {
     await loadProto();
     captured.length = 0;
-    assert.equal(rareShop.AD_WATCH_MS, 35000, '须覆盖抓包中 33.8 秒的真实观看时长');
-    await rareShop.refreshWithAd({ watchMs: 0 });
+    const startedAt = Date.now();
+    await rareShop.refreshWithAd();
+    assert.ok(Date.now() - startedAt < 2000, '纯协议无法播放广告，不应再空等 35 秒');
     assert.deepEqual(captured.map(item => item.method), [
         'RefreshShopInfo', 'RequestAd', 'ReportAd', 'RefreshShopInfo', 'RefreshShopInfo',
     ]);

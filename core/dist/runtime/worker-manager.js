@@ -20,8 +20,6 @@ const API_CALL_TIMEOUTS_MS = {
     scanWeatherFriends: 60000,
     getWeatherFriends: 30000,
     clearRanchIllustratedNew: 40000,
-    // 稀有商店刷新要等激励广告播完（实测 33.8 秒）再上报
-    refreshRareShop: 60000,
 };
 function createWorkerManager(options) {
     const { fork, WorkerThread, runtimeMode = 'thread', processRef, mainEntryPath, workerScriptPath, workers, globalLogs, log, addAccountLog, normalizeStatusForPanel, buildConfigSnapshotForAccount, getOfflineAutoDeleteMs, triggerOfflineReminder, sendConfiguredPush, addOrUpdateAccount, deleteAccount, onStatusSync, onWorkerLog, codeRetryDelayMs = DEFAULT_CODE_RETRY_DELAY_MS, codeRetryMinIntervalMs = DEFAULT_CODE_RETRY_MIN_INTERVAL_MS, onAccountOffline, } = options;

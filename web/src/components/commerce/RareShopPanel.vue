@@ -200,10 +200,10 @@ onMounted(load)
         :closable="!rareRefreshing"
         @close="refreshOpen = false"
       >
-        <p v-if="!rareRefreshing">本架还有未购买的稀有种子，刷新后将被替换。观看广告后刷新一架？</p>
+        <p v-if="!rareRefreshing">本架还有未购买的稀有种子，刷新后将被替换。观看广告后刷新一架？服务端以广告平台回执判定观看完成，自动领取大概率失败。</p>
         <div v-else class="rare-dialog__playing">
           <span class="i-svg-spinners-90-ring-with-bg" />
-          <p>广告播放中，约需 35 秒。请保持页面打开，播放完成后货架才会刷新。</p>
+          <p>正在提交广告奖励领取，请稍候…</p>
         </div>
         <template #footer>
           <div class="rare-dialog__actions">
@@ -211,7 +211,7 @@ onMounted(load)
               取消
             </NButton>
             <NButton type="primary" :loading="rareRefreshing" @click="confirmRefresh">
-              {{ rareRefreshing ? '广告播放中' : '看广告刷新' }}
+              {{ rareRefreshing ? '提交中…' : '看广告刷新' }}
             </NButton>
           </div>
         </template>
