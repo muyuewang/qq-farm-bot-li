@@ -5,7 +5,8 @@ export {};
  * 协议来自 2026-12-04 抓包：
  * - ShopService.RefreshShopInfo({ shop_id: 8 }) 读当前 4 格货架；
  * - IaaService.RequestAd({ ad_unit_id: 10002, scene: 0 }) 领广告凭据；
- * - IaaService.ReportAd({ token, result: 0 }) 上报观看完成，服务端随即换货架；
+ * - IaaService.ReportAd({ token, result: 0 }) 领取奖励；服务端以广告平台回执判定
+ *   「已观看」，纯协议客户端没有真实播放，等待多久都不会换架，故不做人为等待；
  * - ShopService.RefreshShopBuy({ shop_id: 8, source: 1, index, count }) 购买。
  *
  * 所有写操作串行，避免并发请求撞上同一份货架状态。
@@ -20,10 +21,6 @@ const IAA_SERVICE = 'gamepb.iaapb.IaaService';
 const RARE_SHOP_ID = 8;
 const AD_UNIT_ID = 10002;
 const BUY_SOURCE = 1;
-// 抓包（2026-12-04 13:33:44.278 -> 13:34:18.041）显示 RequestAd 到 ReportAd
-// 相隔 33763ms，服务端按观看时长校验；提前上报会返回「广告未观看完成，无法获得奖励」。
-// 留一点余量，按 35 秒等待；测试可传 watchMs: 0 跳过。
-const AD_WATCH_MS = 35000;
 
 let operationTail: Promise<void> = Promise.resolve();
 
@@ -99,16 +96,11 @@ function goodsSignature(shop: any): string {
         .join('|');
 }
 
-/** 看完广告后重新读取货架；上报回包可能早于服务端换架，未变化时短暂等待再读一次。 */
-async function refreshWithAd(options?: { watchMs?: number }): Promise<any> {
-    const watchMs = options && Number.isFinite(options.watchMs)
-        ? Math.max(0, Number(options.watchMs))
-        : AD_WATCH_MS;
+/** 领取广告奖励后重读货架；上报回包可能早于服务端换架，未变化时短暂等待再读一次。 */
+async function refreshWithAd(): Promise<any> {
     return serialize(async () => {
         const before = await getShopInfo();
         const token = await requestAd();
-        if (watchMs > 0)
-            await sleep(watchMs);
         await reportAd(token);
         let after = await getShopInfo();
         if (goodsSignature(before) === goodsSignature(after)) {
@@ -181,7 +173,6 @@ module.exports = {
     GOLD_ITEM_ID: 1001,
     DIAMOND_ITEM_ID: 1004,
     BUY_SOURCE,
-    AD_WATCH_MS,
     decodeShop,
     getShopInfo,
     requestAd,

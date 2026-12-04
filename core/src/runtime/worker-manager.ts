@@ -21,8 +21,6 @@ const API_CALL_TIMEOUTS_MS: Record<string, number> = {
     scanWeatherFriends: 60000,
     getWeatherFriends: 30000,
     clearRanchIllustratedNew: 40000,
-    // 稀有商店刷新要等激励广告播完（实测 33.8 秒）再上报
-    refreshRareShop: 60000,
 };
 
 interface WorkerManagerOptions {
