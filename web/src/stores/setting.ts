@@ -153,6 +153,7 @@ export interface OfflineConfig {
     offline: boolean
     mysteryArrival: boolean
     mysteryPurchase: boolean
+    rareShopPurchase: boolean
   }
   channel: string
   endpoint: string

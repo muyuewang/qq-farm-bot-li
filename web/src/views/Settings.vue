@@ -2782,6 +2782,9 @@ onBeforeUnmount(() => {
                   <BaseSwitch v-model="localOffline.notificationTypes.mysteryPurchase" label="自动购买" />
                 </div>
               </div>
+              <div class="notification-type-option">
+                <BaseSwitch v-model="localOffline.notificationTypes.rareShopPurchase" label="稀有商店购买" />
+              </div>
             </div>
           </fieldset>
 

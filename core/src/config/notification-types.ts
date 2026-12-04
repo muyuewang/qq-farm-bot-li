@@ -2,6 +2,7 @@ export interface NotificationTypes {
     offline: boolean;
     mysteryArrival: boolean;
     mysteryPurchase: boolean;
+    rareShopPurchase: boolean;
 }
 
 export interface PushNotification {
@@ -16,5 +17,6 @@ export function normalizeNotificationTypes(input?: Partial<NotificationTypes>): 
         offline: input?.offline !== false,
         mysteryArrival: input?.mysteryArrival !== false,
         mysteryPurchase: input?.mysteryPurchase !== false,
+        rareShopPurchase: input?.rareShopPurchase !== false,
     };
 }
