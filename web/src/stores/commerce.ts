@@ -51,6 +51,8 @@ export interface RareShopSlotDto {
   index: number
   reward: CommerceItemDto
   price: CommerceItemDto & { balance: number | null }
+  /** 这一格最多可购买的份数（官方字段 bought_count 实为限购数） */
+  limitCount: number
   discountText: string
   isDiscounted: boolean
   status: 'available' | 'insufficient' | 'unavailable'

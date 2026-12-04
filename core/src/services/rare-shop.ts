@@ -44,7 +44,9 @@ function decodeShop(reply: any): any {
             count: toNum(item?.item_count),
             priceId: toNum(item?.price_id),
             price: toNum(item?.price),
-            boughtCount: toNum(item?.bought_count),
+            // 抓包证据：购买请求 count=4，Info/Buy 回包该字段恒为 4 且花费 4×单价，
+            // 所以字段 7 是这一格的限购份数，不是已购数量。
+            limitCount: toNum(item?.bought_count),
             discount: String(item?.discount || ''),
         })),
         refreshOptions: (Array.isArray(reply?.refresh_options) ? reply.refresh_options : []).map((option: any) => ({
@@ -136,6 +138,9 @@ async function buySlot(indexInput: unknown, countInput: unknown, expected?: any)
         if (slot.count <= 0 || slot.priceId <= 0 || slot.price < 0 || slot.itemId <= 0) {
             throw businessError('RARE_SHOP_SLOT_INVALID', '货架数据不完整，请刷新后重试');
         }
+        if (slot.limitCount > 0 && count > slot.limitCount) {
+            throw businessError('RARE_SHOP_LIMIT_EXCEEDED', `该稀有种子限购 ${slot.limitCount} 份`);
+        }
 
         const body = types.RefreshShopBuyRequest.encode(types.RefreshShopBuyRequest.create({
             shop_id: toLong(RARE_SHOP_ID),
@@ -156,7 +161,7 @@ async function buySlot(indexInput: unknown, countInput: unknown, expected?: any)
                 count: toNum(reply?.goods?.item_count),
                 priceId: toNum(reply?.goods?.price_id),
                 price: toNum(reply?.goods?.price),
-                boughtCount: toNum(reply?.goods?.bought_count),
+                limitCount: toNum(reply?.goods?.bought_count),
             },
             itemId: toNum(got.id),
             itemCount: toNum(got.count),
