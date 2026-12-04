@@ -337,22 +337,28 @@ async function getRareShop() {
         currencies: currencyIds.map(id => ({ ...itemDto({ id, count: balances[String(id)] || 0 }), balanceKnown: Object.hasOwn(balances, String(id)) })),
         refreshOptions: info.refreshOptions,
         goods: info.goods.map((goods) => {
-            const reward = itemDto({ id: goods.itemId, count: goods.count });
+            // 每次购买固定获得 1 颗种子；item_count 是剩余可买颗数，bought_count 是限购总颗数。
+            const reward = itemDto({ id: goods.itemId, count: 1 });
             const price = {
                 ...itemDto({ id: goods.priceId, count: goods.price }),
                 balance: Object.hasOwn(balances, String(goods.priceId)) ? balances[String(goods.priceId)] : null,
             };
-            const limitCount = Math.max(0, toNum(goods.limitCount));
-            const valid = reward.id > 0 && reward.count > 0 && goods.priceId > 0 && Number.isSafeInteger(goods.price) && goods.price >= 0;
-            const status = !valid || limitCount <= 0 ? 'unavailable'
-                : price.balance !== null && price.balance < goods.price ? 'insufficient' : 'available';
+            const remaining = Math.max(0, toNum(goods.remaining));
+            const totalLimit = Math.max(0, toNum(goods.totalLimit)) || remaining;
+            const boughtCount = Math.max(0, totalLimit - remaining);
+            const valid = reward.id > 0 && goods.priceId > 0 && Number.isSafeInteger(goods.price) && goods.price >= 0;
+            const status = !valid ? 'unavailable'
+                : remaining <= 0 ? 'soldout'
+                    : price.balance !== null && price.balance < goods.price ? 'insufficient' : 'available';
             const discount = String(goods.discount || '').trim();
             const discountNumber = Number(discount);
             return {
                 index: goods.index,
                 reward,
                 price,
-                limitCount,
+                remaining,
+                totalLimit,
+                boughtCount,
                 discountText: Number.isFinite(discountNumber) && discountNumber > 0 && discountNumber < 10 ? `${discountNumber}折` : '',
                 isDiscounted: Number.isFinite(discountNumber) && discountNumber > 0 && discountNumber < 10,
                 status,
@@ -378,8 +384,10 @@ async function purchaseRareShop(indexInput, countInput, expected) {
             throw businessError('RARE_SHOP_SLOT_STALE', '货架已变化，请刷新后重试');
         if (!slot.available)
             throw businessError('RARE_SHOP_SLOT_UNAVAILABLE', slot.reward.name ? '该稀有种子信息不完整' : '稀有种子信息不完整');
-        if (slot.limitCount > 0 && count > slot.limitCount)
-            throw businessError('RARE_SHOP_LIMIT_EXCEEDED', `该稀有种子限购 ${slot.limitCount} 份`);
+        if (slot.remaining <= 0)
+            throw businessError('RARE_SHOP_SOLD_OUT', '该稀有种子已售罄');
+        if (count > slot.remaining)
+            throw businessError('RARE_SHOP_LIMIT_EXCEEDED', `该稀有种子仅剩 ${slot.remaining} 颗`);
         if (slot.price.balance === null)
             throw businessError('RARE_SHOP_BALANCE_UNAVAILABLE', '货币余额未确认，请刷新后重试');
         const amount = slot.price.count * count;

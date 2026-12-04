@@ -126,15 +126,22 @@ async function buySlots(slots: any[], buy: (index: number, count: number, expect
     for (const slot of slots) {
         const index = Math.max(0, Number(slot.index) || 0);
         if (!index) continue;
+        // 每次购买 1 颗；自动买整格剩余，余额不够时按余额能买的最大数量买。
+        const remaining = Math.max(0, Number(slot.remaining) || 0);
+        const unitPrice = Math.max(0, Number(slot.price?.count) || 0);
+        const balance = Number(slot.price?.balance);
+        const affordable = Number.isFinite(balance) && unitPrice > 0 ? Math.floor(balance / unitPrice) : remaining;
+        const count = Math.max(0, Math.min(remaining, affordable, 999));
+        if (count <= 0) continue;
         try {
-            const result = await buy(index, 1, {
+            const result = await buy(index, count, {
                 itemId: slot.reward?.id,
                 priceId: slot.price?.id,
                 price: slot.price?.count,
             });
             state.bought.push(slotKey(slot));
             bought.push({ slot, result });
-            log('商城', `稀有商店自动购买：${slot.reward?.name || '稀有种子'} x${slot.reward?.count || 1}，花费 ${slot.price?.count || 0} ${slot.price?.name || ''}`, {
+            log('商城', `稀有商店自动购买：${slot.reward?.name || '稀有种子'} x${count}，花费 ${unitPrice * count} ${slot.price?.name || ''}`, {
                 module: 'shop', event: '稀有商店自动购买', result: 'success',
                 itemId: Number(slot.reward?.id) || 0, currencyId: Number(slot.price?.id) || 0,
             });

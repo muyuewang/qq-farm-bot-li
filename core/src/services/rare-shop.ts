@@ -41,12 +41,13 @@ function decodeShop(reply: any): any {
         goods: goods.map((item: any) => ({
             index: toNum(item?.index),
             itemId: toNum(item?.item_id),
-            count: toNum(item?.item_count),
+            // 抓包（2026-12-04 22:34）：item_count 是这一格**剩余可买颗数**（买完变 0），
+            // bought_count 是该格**限购总颗数**（买前买后都不变），price 是**单颗单价**。
+            // 例：紫薇 item_count=3 / bought_count=3 / price=40000，整格买完扣 120000。
+            remaining: toNum(item?.item_count),
+            totalLimit: toNum(item?.bought_count),
             priceId: toNum(item?.price_id),
             price: toNum(item?.price),
-            // 抓包证据：购买请求 count=4，Info/Buy 回包该字段恒为 4 且花费 4×单价，
-            // 所以字段 7 是这一格的限购份数，不是已购数量。
-            limitCount: toNum(item?.bought_count),
             discount: String(item?.discount || ''),
         })),
         refreshOptions: (Array.isArray(reply?.refresh_options) ? reply.refresh_options : []).map((option: any) => ({
@@ -93,7 +94,7 @@ async function reportAd(token: string): Promise<void> {
 
 function goodsSignature(shop: any): string {
     return (Array.isArray(shop?.goods) ? shop.goods : [])
-        .map((item: any) => `${item.index}:${item.itemId}:${item.count}:${item.priceId}:${item.price}`)
+        .map((item: any) => `${item.index}:${item.itemId}:${item.remaining}:${item.priceId}:${item.price}`)
         .sort()
         .join('|');
 }
@@ -135,11 +136,16 @@ async function buySlot(indexInput: unknown, countInput: unknown, expected?: any)
             if (wantedPriceId > 0 && wantedPriceId !== slot.priceId) throw businessError('RARE_SHOP_PRICE_CHANGED', '币种已变化，请刷新后重试');
             if (Number.isFinite(wantedPrice) && wantedPrice >= 0 && wantedPrice !== slot.price) throw businessError('RARE_SHOP_PRICE_CHANGED', '价格已变化，请刷新后重试');
         }
-        if (slot.count <= 0 || slot.priceId <= 0 || slot.price < 0 || slot.itemId <= 0) {
-            throw businessError('RARE_SHOP_SLOT_INVALID', '货架数据不完整，请刷新后重试');
+        if (slot.remaining <= 0 || slot.priceId <= 0 || slot.price < 0 || slot.itemId <= 0) {
+            throw businessError(slot.remaining <= 0 && slot.itemId > 0 ? 'RARE_SHOP_SOLD_OUT' : 'RARE_SHOP_SLOT_INVALID',
+                slot.remaining <= 0 && slot.itemId > 0 ? '该稀有种子已售罄' : '货架数据不完整，请刷新后重试');
         }
-        if (slot.limitCount > 0 && count > slot.limitCount) {
-            throw businessError('RARE_SHOP_LIMIT_EXCEEDED', `该稀有种子限购 ${slot.limitCount} 份`);
+        // 每次购买 1 颗种子，可买数量以「剩余库存」为准；限购总数只作上限兜底。
+        if (count > slot.remaining) {
+            throw businessError('RARE_SHOP_LIMIT_EXCEEDED', `该稀有种子仅剩 ${slot.remaining} 颗`);
+        }
+        if (slot.totalLimit > 0 && count > slot.totalLimit) {
+            throw businessError('RARE_SHOP_LIMIT_EXCEEDED', `该稀有种子限购 ${slot.totalLimit} 颗`);
         }
 
         const body = types.RefreshShopBuyRequest.encode(types.RefreshShopBuyRequest.create({
@@ -158,10 +164,10 @@ async function buySlot(indexInput: unknown, countInput: unknown, expected?: any)
             goods: {
                 index: toNum(reply?.goods?.index),
                 itemId: toNum(reply?.goods?.item_id),
-                count: toNum(reply?.goods?.item_count),
+                remaining: toNum(reply?.goods?.item_count),
+                totalLimit: toNum(reply?.goods?.bought_count),
                 priceId: toNum(reply?.goods?.price_id),
                 price: toNum(reply?.goods?.price),
-                limitCount: toNum(reply?.goods?.bought_count),
             },
             itemId: toNum(got.id),
             itemCount: toNum(got.count),
