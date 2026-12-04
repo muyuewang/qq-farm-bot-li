@@ -601,6 +601,50 @@ const ranchFeedStages = [
       </p>
     </SettingsSection>
 
+    <!-- ==================== 农场：稀有商店 ==================== -->
+    <SettingsSection
+      v-if="!inRanch"
+      id="auto-rare-shop"
+      :data-nav="nav ? '稀有商店' : undefined"
+      title="稀有商店"
+      subtitle="每天看一次广告换架，并购买新刷出的稀有种子"
+      icon="i-carbon-flash"
+      tone="green"
+    >
+      <div class="automation-grid">
+        <div class="automation-setting-item">
+          <BaseSwitch v-model="settings.automation.rare_shop_auto_refresh" label="每日自动刷新并购买" />
+        </div>
+        <div class="automation-setting-item">
+          <BaseSwitch
+            v-model="settings.automation.rare_shop_purchase_notify"
+            label="购买提醒"
+            :disabled="!settings.automation.rare_shop_auto_refresh"
+          />
+        </div>
+      </div>
+
+      <div v-if="settings.automation.rare_shop_auto_refresh" class="automation-subpanel">
+        <div class="text-sm text-gray-800 font-medium dark:text-gray-200">
+          允许使用的货币
+        </div>
+        <div class="automation-grid">
+          <div class="automation-setting-item">
+            <BaseSwitch v-model="settings.automation.rare_shop_allow_gold" label="金币" />
+          </div>
+          <div class="automation-setting-item">
+            <BaseSwitch v-model="settings.automation.rare_shop_allow_diamond" label="钻石" />
+          </div>
+        </div>
+        <p class="text-xs text-gray-500 dark:text-gray-400">
+          先买当前货架，再看广告刷新一架并买新种子；每个自然日只刷新一次。默认不动钻石位。
+        </p>
+      </div>
+      <p v-else class="mt-3 text-xs text-gray-500 dark:text-gray-400">
+        关闭后仍可在「商城 → 稀有」手动看广告刷新和购买。
+      </p>
+    </SettingsSection>
+
     <div v-if="!hideSave" class="flex justify-end">
       <BaseButton variant="primary" size="sm" :loading="saving" @click="emit('save')">
         保存自动控制

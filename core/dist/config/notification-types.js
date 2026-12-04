@@ -7,6 +7,7 @@ function normalizeNotificationTypes(input) {
         offline: input?.offline !== false,
         mysteryArrival: input?.mysteryArrival !== false,
         mysteryPurchase: input?.mysteryPurchase !== false,
+        rareShopPurchase: input?.rareShopPurchase !== false,
     };
 }
 //# sourceMappingURL=notification-types.js.map

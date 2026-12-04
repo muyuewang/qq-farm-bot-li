@@ -2,6 +2,7 @@ export interface NotificationTypes {
     offline: boolean;
     mysteryArrival: boolean;
     mysteryPurchase: boolean;
+    rareShopPurchase: boolean;
 }
 export interface PushNotification {
     type: keyof NotificationTypes;
