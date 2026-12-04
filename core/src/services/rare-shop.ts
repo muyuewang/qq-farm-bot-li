@@ -20,6 +20,10 @@ const IAA_SERVICE = 'gamepb.iaapb.IaaService';
 const RARE_SHOP_ID = 8;
 const AD_UNIT_ID = 10002;
 const BUY_SOURCE = 1;
+// 抓包（2026-12-04 13:33:44.278 -> 13:34:18.041）显示 RequestAd 到 ReportAd
+// 相隔 33763ms，服务端按观看时长校验；提前上报会返回「广告未观看完成，无法获得奖励」。
+// 留一点余量，按 35 秒等待；测试可传 watchMs: 0 跳过。
+const AD_WATCH_MS = 35000;
 
 let operationTail: Promise<void> = Promise.resolve();
 
@@ -96,10 +100,15 @@ function goodsSignature(shop: any): string {
 }
 
 /** 看完广告后重新读取货架；上报回包可能早于服务端换架，未变化时短暂等待再读一次。 */
-async function refreshWithAd(): Promise<any> {
+async function refreshWithAd(options?: { watchMs?: number }): Promise<any> {
+    const watchMs = options && Number.isFinite(options.watchMs)
+        ? Math.max(0, Number(options.watchMs))
+        : AD_WATCH_MS;
     return serialize(async () => {
         const before = await getShopInfo();
         const token = await requestAd();
+        if (watchMs > 0)
+            await sleep(watchMs);
         await reportAd(token);
         let after = await getShopInfo();
         if (goodsSignature(before) === goodsSignature(after)) {
@@ -172,6 +181,7 @@ module.exports = {
     GOLD_ITEM_ID: 1001,
     DIAMOND_ITEM_ID: 1004,
     BUY_SOURCE,
+    AD_WATCH_MS,
     decodeShop,
     getShopInfo,
     requestAd,
