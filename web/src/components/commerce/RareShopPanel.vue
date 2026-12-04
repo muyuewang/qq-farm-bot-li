@@ -60,12 +60,12 @@ function choose(slot: RareShopSlotDto) {
   if (!canBuy(slot))
     return
   selected.value = slot
-  count.value = 1
+  count.value = maxCount.value
 }
 
 async function confirmRefresh() {
-  refreshOpen.value = false
   const ok = await commerceStore.refreshRare(String(currentAccountId.value || ''))
+  refreshOpen.value = false
   if (ok)
     toast.success('已看完广告，稀有种子已刷新')
   else
@@ -186,6 +186,8 @@ onMounted(load)
     <NModal
       :show="refreshOpen"
       :auto-focus="false"
+      :mask-closable="!rareRefreshing"
+      :close-on-esc="!rareRefreshing"
       @update:show="show => refreshOpen = !!show"
     >
       <NCard
@@ -195,17 +197,21 @@ onMounted(load)
         title="广告刷新"
         size="medium"
         :bordered="false"
-        :closable="true"
+        :closable="!rareRefreshing"
         @close="refreshOpen = false"
       >
-        <p>本架还有未购买的稀有种子，刷新后将被替换。观看广告后刷新一架？</p>
+        <p v-if="!rareRefreshing">本架还有未购买的稀有种子，刷新后将被替换。观看广告后刷新一架？</p>
+        <div v-else class="rare-dialog__playing">
+          <span class="i-svg-spinners-90-ring-with-bg" />
+          <p>广告播放中，约需 35 秒。请保持页面打开，播放完成后货架才会刷新。</p>
+        </div>
         <template #footer>
           <div class="rare-dialog__actions">
-            <NButton secondary @click="refreshOpen = false">
+            <NButton secondary :disabled="rareRefreshing" @click="refreshOpen = false">
               取消
             </NButton>
             <NButton type="primary" :loading="rareRefreshing" @click="confirmRefresh">
-              看广告刷新
+              {{ rareRefreshing ? '广告播放中' : '看广告刷新' }}
             </NButton>
           </div>
         </template>
@@ -241,6 +247,7 @@ onMounted(load)
               <button type="button" aria-label="减少数量" :disabled="count <= 1" @click="count = Math.max(1, count - 1)">−</button>
               <input v-model.number="count" type="number" min="1" :max="maxCount" aria-label="购买数量">
               <button type="button" aria-label="增加数量" :disabled="count >= maxCount" @click="count = Math.min(maxCount, count + 1)">+</button>
+              <button type="button" class="rare-stepper__max" :disabled="count >= maxCount" @click="count = maxCount">最大</button>
             </div>
           </div>
           <p class="rare-dialog__total">
@@ -457,12 +464,27 @@ onMounted(load)
 }
 
 .rare-stepper button {
-  width: 34px;
+  min-width: 34px;
   height: 32px;
+  padding: 0 6px;
   border: 0;
   color: var(--ui-ink);
   background: var(--ui-surface-soft);
   cursor: pointer;
+}
+
+.rare-stepper__max {
+  border-left: 1px solid var(--ui-border) !important;
+  color: var(--ui-primary) !important;
+  font-size: 12px;
+}
+
+.rare-dialog__playing {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ui-primary);
+  font-size: 22px;
 }
 
 .rare-stepper button:disabled {

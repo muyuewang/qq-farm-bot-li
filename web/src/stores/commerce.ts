@@ -365,6 +365,8 @@ export const useCommerceStore = defineStore('commerce', () => {
       const response = await api.post('/api/rare-shop/refresh', {}, {
         headers: { 'x-account-id': id },
         skipErrorToast: true,
+        // 广告需播放约 35 秒服务端才确认，不能沿用全局 10 秒超时
+        timeout: 60000,
       } as any)
       if (!isCurrent(version, id))
         return false
