@@ -24,7 +24,15 @@ import "avatarframepb.proto";
 // ---------- 每周亲密值额度 ----------
 // frame136 回包 f2 = 490 → frame143 推送 {f2:20, f3:10, f6:480} → frame149 回包 f2 = 480
 // 490 - 10 = 480，说明 f2 是「本周剩余可获额度」；上限 500（游戏内显示），已获 = 500 - 剩余。
-message CheckIntimacyWeeklyLimitRequest {}
+//
+// 2026-12-05 11_32_49.har 解出**请求体**（此前一直按空请求发送，服务端回「非法的密友目标」）：
+//   明文 `08 f5effbc704 10 fb2e` = {1: 1224669173, 2: 6011}
+//   f1 = 目标密友 gid，f2 = 互动道具 id（6011 = 小兔子，与 CloseFriendIntimacyChangeNotify 的 f4 同义）。
+//   连续多次调用 f2 恒为 6011、回包 f2 从 490 递减，说明它是「用某道具与某密友互动」的额度校验。
+message CheckIntimacyWeeklyLimitRequest {
+    int64 gid = 1;      // 目标密友 gid；0 / 缺省会被服务端拒绝
+    int64 item_id = 2;  // 互动道具 id（抓包 6011）；0 表示不指定
+}
 
 message CheckIntimacyWeeklyLimitReply {
     int64 uid = 1;

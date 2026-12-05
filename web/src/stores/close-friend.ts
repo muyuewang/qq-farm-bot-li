@@ -123,6 +123,10 @@ export interface CloseFriendOverviewDto {
   weeklyLimit: number
   weekly: WeeklyIntimacyDto | null
   weeklyError: string | null
+  /** 每个密友各一份额度（额度按「密友 + 互动道具」维度查询） */
+  weeklies: Array<WeeklyIntimacyDto & { gid: string }>
+  /** weekly 属于哪个密友（额度按「密友 + 互动道具」维度查询，只在该密友行内展示） */
+  weeklyGid: string
   friends: CloseFriendListDto | null
   friendsError: string | null
   applications: CloseFriendApplicationListDto | null
