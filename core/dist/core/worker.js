@@ -1181,6 +1181,9 @@ async function handleApiCall(msg) {
                     case 'useSelfInteractionItemBatch':
                         result = await require('../services/friend-interaction-items').useSelfInteractionItemBatch(args[0], args[1], args[2] === true);
                         break;
+                    case 'useSelfFarmPlacementItem':
+                        result = await require('../services/friend-interaction-items').useSelfFarmPlacementItem(args[0], args[1] === true);
+                        break;
                     case 'doFriendOp':
                         result = await doFriendOperation(args[0], args[1], args[2] === true);
                         break;
@@ -1498,6 +1501,24 @@ async function handleApiCall(msg) {
                         break;
                     case 'getCloseFriendOverview':
                         result = await require('../services/close-friend').getCloseFriendOverview({ force: args[0] === true });
+                        break;
+                    case 'applyCloseFriend':
+                        result = await require('../services/close-friend').applyCloseFriend(args[0], args[1]);
+                        break;
+                    case 'acceptCloseFriend':
+                        result = await require('../services/close-friend').acceptCloseFriend(args[0]);
+                        break;
+                    case 'rejectCloseFriend':
+                        result = await require('../services/close-friend').rejectCloseFriend(args[0]);
+                        break;
+                    case 'dissolveCloseFriend':
+                        result = await require('../services/close-friend').dissolveCloseFriend(args[0]);
+                        break;
+                    case 'setCloseFriendRemark':
+                        result = await require('../services/close-friend').setCloseFriendRemark(args[0], args[1]);
+                        break;
+                    case 'markCloseFriendApplicationsViewed':
+                        result = await require('../services/close-friend').markApplicationsViewed(args[0]);
                         break;
                     case 'getMysteryShop':
                         result = await require('../services/commerce').getMysteryShop();

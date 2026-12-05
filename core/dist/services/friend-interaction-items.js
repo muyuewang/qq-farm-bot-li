@@ -16,7 +16,30 @@ const { getBag, getBagItems } = require('./warehouse');
 const SPECIAL_INTERACTION_TYPE = 'additemuseitem';
 const MAX_BATCH_LANDS = 48;
 const MAX_SIGNED_INT64 = 9223372036854775807n;
-const FRIEND_FARM_ITEM_IDS = new Set([5005]);
+/**
+ * 农场级放置道具（不需要选地块，只指定目标农场）。
+ * 2026-12-05 抓包确认：小兔子 6011 的 UseRequest 只有 item + target.host_gid，
+ * 且同一次会话里连放多只；这类道具在背包里 interaction_type 为空，
+ * 与「乌云 / 黄金虫 / 足球」那种带 additemuseitem 的地块级道具区分开。
+ * 判定跟随物品表，新出的同类道具无需改代码。
+ */
+function isFarmPlacementItemMetadata(info) {
+    if (!info || typeof info !== 'object')
+        return false;
+    if (Number(info.type) !== 23 || Number(info.can_use) <= 0)
+        return false;
+    if (String(info.interaction_type || '').trim())
+        return false;
+    const text = `${String(info.desc || '')} ${String(info.effectDesc || '')}`;
+    return /放置|放出/.test(text);
+}
+/** 自己农场也能放的农场级道具：描述里明确写了「自己农场」。 */
+function isSelfFarmPlacementItemMetadata(info) {
+    if (!isFarmPlacementItemMetadata(info))
+        return false;
+    const text = `${String(info.desc || '')} ${String(info.effectDesc || '')}`;
+    return /自己农场|我的农场/.test(text);
+}
 /**
  * 可以对自己农场使用的互动道具白名单。
  * 种草、黄金虫、足球一类只能作用于他人农场，官方客户端也不提供自用入口，
@@ -100,8 +123,7 @@ function isLandInteractionMetadata(info) {
         && String(info.interaction_type || '').trim().toLowerCase() === SPECIAL_INTERACTION_TYPE;
 }
 function isFriendFarmInteractionMetadata(info) {
-    const itemId = Number(info?.id) || 0;
-    return !!info && Number(info.type) === 23 && Number(info.can_use) > 0 && FRIEND_FARM_ITEM_IDS.has(itemId);
+    return isFarmPlacementItemMetadata(info);
 }
 function isSelfLandInteractionMetadata(info) {
     if (!isLandInteractionMetadata(info))
@@ -217,15 +239,24 @@ async function getFriendInteractionItems() {
     };
 }
 async function getSelfInteractionItems() {
-    const inventory = await collectInteractionInventory(isSelfLandInteractionMetadata, 'land');
-    const items = inventory.items.filter((item) => item.selfUsable);
+    const bagReply = await getBag();
+    const baseContext = await getSellConditionContext();
+    const bagItems = getBagItems(bagReply);
+    // 地块级（闪电变异瓶、七夕露水）与农场级（烟花桶、小兔子、发疯大葱）分开收集，
+    // 前端按 targetKind 决定要不要让用户选地块。
+    const landInventory = buildInteractionInventory(isSelfLandInteractionMetadata, 'land', bagItems, baseContext);
+    const farmInventory = buildInteractionInventory(isSelfFarmPlacementItemMetadata, 'farm', bagItems, baseContext);
+    const items = [
+        ...landInventory.items.filter((item) => item.selfUsable),
+        ...farmInventory.items,
+    ];
     return {
         items,
         count: items.length,
         serverValidationRequired: true,
         confirmationRequired: true,
         message: items.length > 0
-            ? '请选择自己农场中符合条件的土地使用'
+            ? '请选择自己农场中符合条件的土地使用，或直接放置农场级道具'
             : '背包中暂无可对自己农场使用的特殊互动道具',
     };
 }
@@ -573,6 +604,60 @@ async function performFriendFarmInteractionItem(friendGidInput, itemIdInput, pro
         await leaveFriendFarm(friendGidNumber);
     }
 }
+/** 在自己农场放置农场级道具（烟花桶 / 小兔子 / 发疯大葱）。 */
+async function performSelfFarmPlacementItem(itemIdInput, propagateErrors = false) {
+    const hostGid = currentAccountGid();
+    const itemId = safePositiveNumber(itemIdInput, 'INVALID_FRIEND_INTERACTION_ITEM_ID', 'itemId');
+    const info = getItemById(itemId);
+    if (!isSelfFarmPlacementItemMetadata(info)) {
+        throw businessError('SELF_FARM_PLACEMENT_UNSUPPORTED', '该道具不能放置在自己的农场');
+    }
+    const stacks = await resolveUsableStacks(itemId, info, 1);
+    const stack = currentStack(stacks);
+    const itemName = String(info.name || `物品${itemId}`);
+    if (!stack)
+        throw businessError('FRIEND_INTERACTION_ITEM_UNAVAILABLE', `${itemName}当前没有可用库存`);
+    try {
+        // 抓包结构：UseRequest{item{id,count,uid}, target{host_gid, use_config_id:0}}，
+        // 对好友农场时 host_gid 是对方；对自己农场时同构，host_gid 取本账号 GID。
+        await sendFriendFarmItemUse(itemId, stack, hostGid);
+    }
+    catch (error) {
+        if (propagateErrors)
+            throw error;
+        return {
+            hostGid,
+            ownerName: '我的农场',
+            isSelf: true,
+            itemId: String(itemId),
+            itemName,
+            targetKind: 'farm',
+            protocol: 'item-use',
+            successCount: 0,
+            failureCount: 1,
+            results: [interactionFailure(itemName, '', error)],
+            items: (await getSelfInteractionItems()).items,
+            message: String(error?.errorMessage || error?.message || `放置${itemName}失败`),
+        };
+    }
+    return {
+        hostGid,
+        ownerName: '我的农场',
+        isSelf: true,
+        itemId: String(itemId),
+        itemName,
+        targetKind: 'farm',
+        protocol: 'item-use',
+        requestedLandIds: [],
+        usedLandIds: [],
+        failedLandIds: [],
+        successCount: 1,
+        failureCount: 0,
+        results: [{ landId: '', ok: true, code: '', message: `已在我的农场放置${itemName}` }],
+        items: (await getSelfInteractionItems()).items,
+        message: `已在我的农场放置 1 个${itemName}`,
+    };
+}
 function currentAccountGid() {
     const state = getUserState() || {};
     return positiveDecimal(state.gid, 'SELF_INTERACTION_ACCOUNT_UNAVAILABLE', '当前账号 GID');
@@ -632,15 +717,21 @@ function useFriendFarmInteractionItem(friendGidInput, itemIdInput, propagateErro
 function useSelfInteractionItemBatch(itemIdInput, landIdsInput, propagateErrors = false) {
     return serializeMutation(() => performSelfInteractionItemBatch(itemIdInput, landIdsInput, propagateErrors));
 }
+function useSelfFarmPlacementItem(itemIdInput, propagateErrors = false) {
+    return serializeMutation(() => performSelfFarmPlacementItem(itemIdInput, propagateErrors));
+}
 module.exports = {
     MAX_BATCH_LANDS,
     SELF_USABLE_INTERACTION_ITEM_IDS,
     isFriendLandInteractionMetadata,
     isSelfLandInteractionMetadata,
+    isFarmPlacementItemMetadata,
+    isSelfFarmPlacementItemMetadata,
     getFriendInteractionItems,
     getSelfInteractionItems,
     useFriendInteractionItemBatch,
     useFriendFarmInteractionItem,
     useSelfInteractionItemBatch,
+    useSelfFarmPlacementItem,
 };
 //# sourceMappingURL=friend-interaction-items.js.map

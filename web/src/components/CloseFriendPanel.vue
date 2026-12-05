@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import type { CloseFriendDto } from '@/stores/close-friend'
 import { NButton } from 'naive-ui/es/button'
+import { NInput } from 'naive-ui/es/input'
+import { NModal } from 'naive-ui/es/modal'
+import { NPopconfirm } from 'naive-ui/es/popconfirm'
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
@@ -101,6 +104,68 @@ async function load(force = false) {
   await closeFriendStore.fetchOverview(currentAccountId.value, force)
   if (error.value)
     toast.error(error.value)
+}
+
+// ============ 写操作 ============
+// 协议已用 TSDK 还原：申请 / 接受 / 拒绝 / 解除都只发目标 GID，
+// 申请多一个关系类型，改称谓多一个字符串。
+const busyGid = ref('')
+const remarkModal = ref<{ open: boolean; gid: string; name: string; value: string }>({
+  open: false,
+  gid: '',
+  name: '',
+  value: '',
+})
+
+async function runAction(gid: string, action: () => Promise<void>, okText: string) {
+  if (busyGid.value)
+    return
+  busyGid.value = gid
+  try {
+    await action()
+    toast.success(okText)
+  }
+  catch (cause: any) {
+    toast.error(cause?.message || '操作失败')
+  }
+  finally {
+    busyGid.value = ''
+  }
+}
+
+function applyFriend(gid: string) {
+  return runAction(gid, () => closeFriendStore.apply(gid, 3), '已发送密友申请')
+}
+
+function acceptFriend(gid: string) {
+  return runAction(gid, () => closeFriendStore.accept(gid), '已接受密友申请')
+}
+
+function rejectFriend(gid: string) {
+  return runAction(gid, () => closeFriendStore.reject(gid), '已拒绝密友申请')
+}
+
+function dissolveFriend(gid: string) {
+  return runAction(gid, () => closeFriendStore.dissolve(gid), '已解除密友关系')
+}
+
+function openRemark(gid: string, name: string, current: string) {
+  if (busyGid.value)
+    return
+  remarkModal.value = { open: true, gid, name, value: current || '' }
+}
+
+function closeRemark() {
+  remarkModal.value = { ...remarkModal.value, open: false }
+}
+
+function saveRemark() {
+  const { gid, value } = remarkModal.value
+  const remark = String(value || '').trim()
+  if (!gid)
+    return
+  closeRemark()
+  return runAction(gid, () => closeFriendStore.setRemark(gid, remark), remark ? '称谓已更新' : '称谓已清除')
 }
 
 watch(currentAccountId, () => {
@@ -252,6 +317,20 @@ onBeforeUnmount(() => {
                   <dd>{{ friend.stats.itemInteractions }} 次</dd>
                 </div>
               </dl>
+
+              <div class="cf-actions">
+                <NButton size="tiny" secondary :disabled="!!busyGid" @click="openRemark(friend.gid, friend.name, friend.remark)">
+                  改称谓
+                </NButton>
+                <NPopconfirm @positive-click="dissolveFriend(friend.gid)">
+                  <template #trigger>
+                    <NButton size="tiny" secondary type="error" :loading="busyGid === friend.gid">
+                      解除关系
+                    </NButton>
+                  </template>
+                  解除与 {{ friend.name || `GID:${friend.gid}` }} 的密友关系？解除后亲密度和统计会保留在记录里，但关系需要重新申请。
+                </NPopconfirm>
+              </div>
             </div>
           </li>
         </ul>
@@ -296,6 +375,20 @@ onBeforeUnmount(() => {
                 想跟你成为<em>{{ relationLabel(app.relationType, app.relationTypeName) }}</em>的关系
                 <span class="cf-time">{{ formatTime(app.createdAt) }}</span>
               </p>
+
+              <div class="cf-actions">
+                <NButton size="tiny" type="primary" secondary :loading="busyGid === app.gid" :disabled="!!busyGid" @click="acceptFriend(app.gid)">
+                  接受
+                </NButton>
+                <NPopconfirm @positive-click="rejectFriend(app.gid)">
+                  <template #trigger>
+                    <NButton size="tiny" secondary :disabled="!!busyGid">
+                      拒绝
+                    </NButton>
+                  </template>
+                  拒绝 {{ app.name || `GID:${app.gid}` }} 的密友申请？
+                </NPopconfirm>
+              </div>
             </div>
           </li>
         </ul>
@@ -334,6 +427,12 @@ onBeforeUnmount(() => {
                 <span class="cf-heart i-carbon-favorite" />
                 <strong>{{ cand.intimacy }}</strong> 亲密度
               </p>
+
+              <div class="cf-actions">
+                <NButton size="tiny" secondary :loading="busyGid === cand.gid" :disabled="!!busyGid" @click="applyFriend(cand.gid)">
+                  建立兄弟关系
+                </NButton>
+              </div>
             </div>
           </li>
         </ul>
@@ -394,10 +493,28 @@ onBeforeUnmount(() => {
       </div>
 
       <p class="cf-footnote">
-        关系类型里只有「兄弟 = 3」有抓包实据；恋人 / 农友 / 姐妹 尚未抓到大号小号以外的样本，
-        所以显示为「类型 N」而不猜中文。申请、接受、领奖、改称谓的请求体在抓包里是 TSDK 密文，
-        本页只读，不提供这些写操作。
+        关系类型里只有「兄弟 = 3」有抓包实据；恋人 / 农友 / 姐妹 尚未抓到样本，
+        所以显示为「类型 N」而不猜中文。申请 / 接受 / 拒绝 / 解除 / 改称谓的请求体
+        已用内置 TSDK 解开，确认都只发目标 GID（申请多一个关系类型，改称谓多一个字符串）。
       </p>
+
+      <NModal
+        :show="remarkModal.open"
+        preset="card"
+        title="修改称谓"
+        class="cf-remark-modal"
+        :bordered="false"
+        @update:show="(value: boolean) => { if (!value) closeRemark() }"
+      >
+        <p class="cf-muted">给 {{ remarkModal.name || remarkModal.gid }} 设置一个只有你能看到的称谓，留空表示清除。</p>
+        <NInput v-model:value="remarkModal.value" maxlength="16" show-count placeholder="例如：老搭档" />
+        <template #footer>
+          <div class="cf-remark-actions">
+            <NButton size="small" secondary @click="closeRemark">取消</NButton>
+            <NButton size="small" type="primary" @click="saveRemark">保存</NButton>
+          </div>
+        </template>
+      </NModal>
     </template>
   </div>
 </template>
@@ -688,6 +805,23 @@ onBeforeUnmount(() => {
   margin: 10px 0 0;
   padding-top: 10px;
   border-top: 1px dashed color-mix(in srgb, var(--ui-border) 80%, transparent);
+}
+
+.cf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.cf-remark-modal {
+  width: min(420px, 92vw);
+}
+
+.cf-remark-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .cf-stats dt {

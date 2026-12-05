@@ -232,6 +232,71 @@ test('汇总命中缓存后不再打网关', async () => {
     assert.equal(captured.length, countAfterFirst * 2);
 });
 
+// ===== 写操作：请求体字节必须与抓包明文逐字节一致 =====
+// 抓包请求体经 TSDK 解密后（gate 帧 f2 头 + f3 密文拼接 → transform(decrypt)）：
+//   ApplyCloseFriend    frame465 → 08f5effbc7041003  {gid:1224669173, relation_type:3}
+//   DissolveCloseFriend frame842 → 08f5effbc704      {gid:1224669173}
+//   RejectCloseFriend   frame764 → 08f9d6ffc504      {gid:1220537209}
+//   SetCloseFriendRemark frame345 → 08f9d6ffc5041206e4b989e788b6  {gid, '义父'}
+//   （同一轮抓包还有 frame347 → e98086e5ad90 = '逆子'）
+//   MarkCloseFriendApplicationsViewed frame? → 0a05f9d6ffc504       {gids:[1220537209]}
+
+test('写操作：申请/解除/拒绝/改称谓/标记已读 的请求字节与抓包一致', async () => {
+    captured.length = 0;
+
+    replies.set('ApplyCloseFriend', '');
+    await closeFriend.applyCloseFriend('1224669173', 3);
+    assert.equal(captured.at(-1).method, 'ApplyCloseFriend');
+    assert.equal(captured.at(-1).body.toString('hex'), '08f5effbc7041003');
+
+    // 抓包回包 body = 1202 1001：f2 是 message，内含 code=1
+    replies.set('DissolveCloseFriend', '12021001');
+    await closeFriend.dissolveCloseFriend('1224669173');
+    assert.equal(captured.at(-1).method, 'DissolveCloseFriend');
+    assert.equal(captured.at(-1).body.toString('hex'), '08f5effbc704');
+
+    replies.set('RejectCloseFriend', '');
+    await closeFriend.rejectCloseFriend('1220537209');
+    assert.equal(captured.at(-1).body.toString('hex'), '08f9d6ffc504');
+
+    replies.set('SetCloseFriendRemark', '');
+    await closeFriend.setCloseFriendRemark('1220537209', '义父');
+    assert.equal(captured.at(-1).body.toString('hex'), '08f9d6ffc5041206e4b989e788b6');
+
+    replies.set('MarkCloseFriendApplicationsViewed', '');
+    await closeFriend.markApplicationsViewed(['1220537209']);
+    assert.equal(captured.at(-1).body.toString('hex'), '0a05f9d6ffc504');
+
+    replies.set('AcceptCloseFriend', FRIENDS_FEIXIAN);
+    await closeFriend.acceptCloseFriend('1220537209');
+    assert.equal(captured.at(-1).body.toString('hex'), '08f9d6ffc504');
+});
+
+test('写操作：非法 GID 与关系类型在本地就被拒绝，不发请求', async () => {
+    captured.length = 0;
+    await assert.rejects(() => closeFriend.applyCloseFriend('abc', 3), /有效的 GID/);
+    await assert.rejects(() => closeFriend.applyCloseFriend('1224669173', 9), /关系类型/);
+    await assert.rejects(() => closeFriend.rejectCloseFriend('0'), /有效的 GID/);
+    assert.equal(captured.length, 0, '本地校验失败不应产生任何请求');
+});
+
+test('写操作：成功后清空概览缓存', async () => {
+    replies.set('CheckIntimacyWeeklyLimit', '08d3a381d70410ea03188098b1d80620808dd6d8063001');
+    replies.set('GetCloseFriends', '');
+    replies.set('GetCloseFriendApplications', '');
+    replies.set('GetCloseFriendCandidates', '');
+    replies.set('GetCloseFriendInteractions', '');
+    replies.set('DissolveCloseFriend', '');
+
+    await closeFriend.getCloseFriendOverview({ force: true });
+    captured.length = 0;
+    await closeFriend.dissolveCloseFriend('1224669173');
+    // 写操作内部不会自动重读；缓存失效由 resetCloseFriendCache 完成，
+    // 这里验证下一次读会真正发请求（而不是命中 30s 缓存）。
+    await closeFriend.getCloseFriendOverview();
+    assert.ok(captured.some(entry => entry.method === 'GetCloseFriends'), '写操作后读接口应重新请求');
+});
+
 test('teardown: 还原 sendMsgAsync', () => {
     network.sendMsgAsync = originalSend;
     assert.equal(typeof network.sendMsgAsync, 'function');

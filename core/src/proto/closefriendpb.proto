@@ -171,8 +171,14 @@ message CloseFriendIntimacyChangeNotify {
     int64 weekly_remaining = 6; // 结算后本周剩余额度（抓包 480）
 }
 
-// ---------- 写操作（本轮只做协议登记，不提供调用入口） ----------
-// 请求体抓包里是密文，字段号未直接可见，这里只按最小业务集声明。
+// ---------- 写操作 ----------
+// 2026-12-05 用 TSDK 解开密文（gate 帧 f2 头 + f3 密文拼接后 transform）后确认明文结构：
+//   ApplyCloseFriend   {1: gid, 2: relation_type}        例 {1:1224669173, 2:3}
+//   AcceptCloseFriend  {1: gid}
+//   RejectCloseFriend  {1: gid}
+//   DissolveCloseFriend{1: gid}
+//   SetCloseFriendRemark {1: gid, 2: remark(UTF-8)}      2 为空表示清除称谓
+//   MarkCloseFriendApplicationsViewed {1: repeated gid(packed)}
 message ApplyCloseFriendRequest {
     int64 gid = 1;
     int64 relation_type = 2;
@@ -190,6 +196,27 @@ message AcceptCloseFriendReply {
     CloseFriend friend = 1;
 }
 
+// 拒绝收到的申请。抓包 frame764（非仙拒绝沐月）明文只有 {1: 1220537209}。
+message RejectCloseFriendRequest {
+    int64 gid = 1;
+}
+
+message RejectCloseFriendReply {}
+
+// 解除已建立的密友关系。抓包 frame842（沐月解除）明文只有 {1: 1224669173}。
+message DissolveCloseFriendRequest {
+    int64 gid = 1;
+}
+
+message DissolveCloseFriendReply {
+    // 回包 body = {2: {2: 1}}，当前按结果码保留原始结构。
+    CloseFriendResult result = 2;
+}
+
+message CloseFriendResult {
+    int32 code = 2;
+}
+
 message ClaimCloseFriendRewardRequest {
     int64 gid = 1;
 }
@@ -203,9 +230,17 @@ message SetCloseFriendRemarkRequest {
 
 message SetCloseFriendRemarkReply {}
 
-message MarkCloseFriendApplicationsViewedRequest {}
+message MarkCloseFriendApplicationsViewedRequest {
+    repeated int64 gids = 1 [packed = true];
+}
 
 message MarkCloseFriendApplicationsViewedReply {}
+
+message MarkCloseFriendCandidatesViewedRequest {
+    repeated int64 gids = 1 [packed = true];
+}
+
+message MarkCloseFriendCandidatesViewedReply {}
 
 message MarkCloseFriendInteractionsViewedRequest {}
 

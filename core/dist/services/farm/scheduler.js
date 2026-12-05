@@ -419,26 +419,31 @@ async function runFarmOperation(opType, targetLandIdInput = null, propagateError
             farmingLandIds = targetNeedsFarming || socialEventItemIds.length > 0 ? [targetLandId] : [];
         }
         else if (socialEventItemIds.length > 0 && farmingLandIds.length === 0) {
-            // 青蛙属于农场级事件，但 Farming 仍需携带一块有效作物地；官方单点抓包也是该结构。
+            // 农场级社交道具（青蛙 / 烟花桶 / 小兔子 / 发疯大葱）不绑地块，
+            // 但 Farming 仍需携带一块有效作物地；官方单点抓包也是该结构。
             const fallbackLandId = status.growing[0] || status.harvestable[0] || status.dead[0] || 0;
             if (fallbackLandId > 0)
                 farmingLandIds = [fallbackLandId];
         }
-        if (!skipOwnWeedBug && farmingLandIds.length > 0) {
+        // 跳过自家除草/除虫时仍要清理别人放的社交道具，否则道具会一直堆在农场里。
+        const shouldRunFarming = (!skipOwnWeedBug || socialEventItemIds.length > 0) && farmingLandIds.length > 0;
+        if (shouldRunFarming) {
             fertilizerSnapshot = undefined;
             try {
                 await farming(farmingLandIds, socialEventItemIds);
                 const parts = [];
-                if (status.needWeed.length)
-                    parts.push(`草${status.needWeed.length}`);
-                if (status.needBug.length)
-                    parts.push(`虫${status.needBug.length}`);
-                if (status.needWater.length)
-                    parts.push(`水${status.needWater.length}`);
-                if (status.needInteractionCleanup.length)
-                    parts.push(`道具${status.needInteractionCleanup.length}`);
+                if (!skipOwnWeedBug) {
+                    if (status.needWeed.length)
+                        parts.push(`草${status.needWeed.length}`);
+                    if (status.needBug.length)
+                        parts.push(`虫${status.needBug.length}`);
+                    if (status.needWater.length)
+                        parts.push(`水${status.needWater.length}`);
+                    if (status.needInteractionCleanup.length)
+                        parts.push(`道具${status.needInteractionCleanup.length}`);
+                }
                 if (socialEventItemIds.length)
-                    parts.push(`青蛙${socialEventItemIds.length}`);
+                    parts.push(`清理${socialEventItemIds.length}`);
                 actions.push(hasTargetLandId
                     ? `单点务农#${targetLandId}${parts.length ? `(${parts.join('/')})` : ''}`
                     : `一键务农${parts.join('/')}`);

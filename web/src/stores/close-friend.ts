@@ -189,11 +189,51 @@ export const useCloseFriendStore = defineStore('close-friend', () => {
     }
   }
 
+  /** 写操作统一走这里：成功后强制刷新概览，失败抛给调用方弹 toast。 */
+  async function mutate(url: string, body: Record<string, any>): Promise<void> {
+    const acc = String(accountId.value || '').trim()
+    if (!acc)
+      throw new Error('当前没有选中的账号')
+    const response = await api.post(url, body, {
+      headers: { 'x-account-id': acc },
+      skipErrorToast: true,
+      timeout: 20000,
+    } as any)
+    if (!response.data?.ok)
+      throw new Error(getApiErrorMessage(response.data, '密友操作失败'))
+    await fetchOverview(acc, true)
+  }
+
+  function apply(gid: string, relationType = 3) {
+    return mutate('/api/close-friend/apply', { gid, relationType })
+  }
+
+  function accept(gid: string) {
+    return mutate('/api/close-friend/accept', { gid })
+  }
+
+  function reject(gid: string) {
+    return mutate('/api/close-friend/reject', { gid })
+  }
+
+  function dissolve(gid: string) {
+    return mutate('/api/close-friend/dissolve', { gid })
+  }
+
+  function setRemark(gid: string, remark: string) {
+    return mutate('/api/close-friend/remark', { gid, remark })
+  }
+
   return {
     overview,
     loading,
     error,
     fetchOverview,
     reset,
+    apply,
+    accept,
+    reject,
+    dissolve,
+    setRemark,
   }
 })
