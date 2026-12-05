@@ -38,3 +38,27 @@ test('阶段贴图：压缩后仍是合法 PNG，且尺寸未被改动', () => {
     const height = png.readUInt32BE(20);
     assert.ok(width > 0 && height > 0, `尺寸异常 ${width}x${height}`);
 });
+
+test('阶段贴图：web/dist 也带一份镜像，只部署网页端时无需再下载', () => {
+    // web/scripts/copy-plant-images.mjs 在 vite build 后把 src/gameConfig/plant_images
+    // 同步到 web/dist/game-config/plant_images（URL 与内置目录一致）。
+    const distRoot = path.resolve(__dirname, '../../web/dist');
+    if (!fs.existsSync(path.join(distRoot, 'index.html'))) return; // 未构建前端时跳过
+    const distImageDir = path.join(distRoot, 'game-config', 'plant_images');
+
+    assert.ok(fs.existsSync(distImageDir), 'web/dist 缺少 game-config/plant_images 镜像');
+
+    const countPng = (dir) => {
+        let total = 0;
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+            const full = path.join(dir, entry.name);
+            if (entry.isDirectory()) total += countPng(full);
+            else if (entry.name.toLowerCase().endsWith('.png')) total += 1;
+        }
+        return total;
+    };
+    assert.equal(countPng(distImageDir), countPng(IMAGE_DIR));
+
+    const png = fs.readFileSync(path.join(distImageDir, 'Crop_307', '1.png'));
+    assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+});

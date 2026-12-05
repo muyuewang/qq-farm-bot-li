@@ -9,7 +9,7 @@ export {};
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { getResourcePath, getGameConfigOverlayDir, resolveGameConfigFile } = require('./runtime-paths');
+const { getResourcePath, getGameConfigOverlayDir, resolveGameConfigFile, getWebRootInfo } = require('./runtime-paths');
 const { isSellConditionSatisfied } = require('./sell-conditions');
 
 interface RoleLevelItem {
@@ -189,6 +189,26 @@ let invalidSeedIds = new Set<number>();
 // ============ 变异来源与概率（MutantGroupSource / MutantPublicity） ============
 const mutantGroupSourceMap = new Map<number, string[]>();
 const mutantPublicityMap = new Map<number, Array<{ rarity: number | null; percent: number }>>();
+
+/**
+ * 阶段贴图是否真的存在：覆盖层（热同步）> 服务端内置目录 > 网页构建产物。
+ * 第三条覆盖「只部署 web/dist」的场景——图片由 web/scripts/copy-plant-images.mjs
+ * 同步进 web/dist/game-config/plant_images，前端 URL 与服务端内置目录完全一致。
+ */
+function plantPhaseImageExists(configDir: string, overlayDir: string, key: string, phase: number): boolean {
+    if (fs.existsSync(path.join(overlayDir, 'plant_images', key, `${phase}.png`))) return true;
+    if (fs.existsSync(path.join(configDir, 'plant_images', key, `${phase}.png`))) return true;
+    try {
+        const { webRoot, fallbackRoots } = getWebRootInfo();
+        for (const dir of [webRoot, ...((fallbackRoots as string[]) || [])]) {
+            if (!dir) continue;
+            if (fs.existsSync(path.join(dir, 'game-config', 'plant_images', key, `${phase}.png`))) return true;
+        }
+    } catch {
+        // 运行目录尚未初始化时忽略，按缺图处理
+    }
+    return false;
+}
 
 // ============ 作物生长阶段贴图（plant_images/manifest.json：Crop_<编号> → 阶段 → URL） ============
 const plantPhaseImageMap = new Map<number, Map<number, string>>();
@@ -536,8 +556,7 @@ function loadConfigs(): void {
                     // 阶段贴图约 31MB，默认不随仓库分发。本地缺图时不要下发 URL，
                     // 否则前端拿到 404 破图；跳过该阶段后由前端回落到种子图。
                     // 覆盖层与内置目录任意一处有图即可（热同步补的就是覆盖层）。
-                    if (!fs.existsSync(path.join(overlayDir, 'plant_images', key, `${phase}.png`))
-                        && !fs.existsSync(path.join(configDir, 'plant_images', key, `${phase}.png`))) {
+                    if (!plantPhaseImageExists(configDir, overlayDir, key, phase)) {
                         missingPhaseImages += 1;
                         continue;
                     }
