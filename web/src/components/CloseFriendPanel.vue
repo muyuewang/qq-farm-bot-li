@@ -6,6 +6,7 @@ import { NModal } from 'naive-ui/es/modal'
 import { NPopconfirm } from 'naive-ui/es/popconfirm'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, watch } from 'vue'
+import ConfirmModal from '@/components/ConfirmModal.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import { useAccountStore } from '@/stores/account'
 import { useCloseFriendStore } from '@/stores/close-friend'
@@ -20,7 +21,6 @@ const currentAccountRunning = computed(() => !!currentAccount.value?.running)
 const { overview, loading, error } = storeToRefs(closeFriendStore)
 
 const avatarErrors = ref<Set<string>>(new Set())
-const showRaw = ref<Record<string, boolean>>({})
 
 const friends = computed(() => overview.value?.friends?.friends ?? [])
 const applications = computed(() => overview.value?.applications?.applications ?? [])
@@ -36,29 +36,29 @@ function weeklyFor(gid: string) {
   return weeklies.value.find(item => String(item.gid) === target) || null
 }
 
-function weeklyPercentOf(gid: string) {
-  const w = weeklyFor(gid)
-  if (!w || w.limit <= 0)
-    return 0
-  return Math.max(0, Math.min(100, Math.round((w.gained / w.limit) * 100)))
-}
-
-function weeklyText(gid: string) {
-  const w = weeklyFor(gid)
-  return w ? `本周还能 ${w.remaining} / ${w.limit}` : ''
-}
-
 function weeklyDepleted(gid: string) {
   const w = weeklyFor(gid)
   return !!w && w.remaining <= 0
 }
 
-/** 亲密度进度：intimacyNext 抓包恒为 400，缺失时按 0 处理，不画假进度条。 */
+/**
+ * 亲密度进度：抓包里 intimacyNext 会小于当前亲密度（例如 370/130），
+ * 直接相除会越界成 100%+ 的假进度，这里用两者较大值作分母，进度条永不超过 100%。
+ */
+function intimacyTotal(friend: CloseFriendDto) {
+  return Math.max(Number(friend.intimacyNext) || 0, Number(friend.intimacy) || 0)
+}
+
 function intimacyPercent(friend: CloseFriendDto) {
-  const next = Number(friend.intimacyNext) || 0
-  if (next <= 0)
+  const total = intimacyTotal(friend)
+  if (total <= 0)
     return 0
-  return Math.max(0, Math.min(100, Math.round((friend.intimacy / next) * 100)))
+  return Math.max(0, Math.min(100, Math.round((friend.intimacy / total) * 100)))
+}
+
+/** 当前亲密度已越过 next 时不展示 "/ next"，避免出现 370 / 130 这种看不懂的分数。 */
+function showIntimacyNext(friend: CloseFriendDto) {
+  return (Number(friend.intimacyNext) || 0) > (Number(friend.intimacy) || 0)
 }
 
 function formatTime(seconds: number) {
@@ -94,10 +94,6 @@ function canShowAvatar(key: string, url: string) {
 
 function onAvatarError(key: string) {
   avatarErrors.value = new Set([...avatarErrors.value, key])
-}
-
-function toggleRaw(key: string) {
-  showRaw.value = { ...showRaw.value, [key]: !showRaw.value[key] }
 }
 
 async function load(force = false) {
@@ -148,6 +144,22 @@ function rejectFriend(gid: string) {
   return runAction(gid, () => closeFriendStore.reject(gid), '已拒绝密友申请')
 }
 
+const dissolveTarget = ref<{ gid: string; name: string } | null>(null)
+
+function askDissolve(gid: string, name: string) {
+  if (busyGid.value)
+    return
+  dissolveTarget.value = { gid, name }
+}
+
+async function confirmDissolve() {
+  const target = dissolveTarget.value
+  if (!target)
+    return
+  await dissolveFriend(target.gid)
+  dissolveTarget.value = null
+}
+
 function dissolveFriend(gid: string) {
   return runAction(gid, () => closeFriendStore.dissolve(gid), '已解除密友关系')
 }
@@ -172,7 +184,6 @@ function saveRemark() {
 }
 
 watch(currentAccountId, () => {
-  showRaw.value = {}
   load(false)
 })
 
@@ -256,57 +267,57 @@ onMounted(() => {
             <div class="cf-friend__intimacy">
               <div class="cf-intimacy-line">
                 <span class="cf-heart i-carbon-favorite" />
-                <strong>{{ friend.intimacy }}</strong>
-                <span v-if="friend.intimacyNext > 0" class="cf-intimacy__next">/ {{ friend.intimacyNext }}</span>
-                <span v-if="weeklyFor(friend.gid)" class="cf-weekly">
-                  {{ weeklyText(friend.gid) }}
+                <strong>{{ formatNumber(friend.intimacy) }}</strong>
+                <span class="cf-intimacy__meta">
+                  <template v-if="friend.relationLevel > 0">{{ friend.relationLevel }} 级</template>
+                  <template v-if="showIntimacyNext(friend)">{{ formatNumber(friend.intimacyNext) }}</template>
                 </span>
               </div>
-              <div class="cf-meter__bar">
+              <div class="cf-meter" :title="`亲密度 ${formatNumber(friend.intimacy)} / ${formatNumber(intimacyTotal(friend))}`">
                 <div class="cf-meter__fill" :style="{ width: `${intimacyPercent(friend)}%` }" />
               </div>
-              <div v-if="weeklyFor(friend.gid)" class="cf-meter__sub">
-                <div class="cf-meter__bar cf-meter__bar--thin">
-                  <div
-                    class="cf-meter__fill cf-meter__fill--weekly"
-                    :class="{ 'is-full': weeklyDepleted(friend.gid) }"
-                    :style="{ width: `${weeklyPercentOf(friend.gid)}%` }"
-                  />
-                </div>
+              <div
+                v-if="weeklyFor(friend.gid)"
+                class="cf-intimacy__foot"
+                :class="{ 'is-depleted': weeklyDepleted(friend.gid) }"
+              >
+                本周剩余 {{ formatNumber(weeklyFor(friend.gid)!.remaining) }} / {{ formatNumber(weeklyFor(friend.gid)!.limit) }}
               </div>
             </div>
 
-            <dl class="cf-friend__stats">
+            <div class="cf-friend__stats">
               <div class="cf-stat">
-                <dt>密友天数</dt>
-                <dd>{{ formatNumber(friend.stats.days) }}</dd>
+                <span class="cf-stat__label">天数</span>
+                <span class="cf-stat__value">{{ formatNumber(friend.stats.days) }}</span>
               </div>
               <div class="cf-stat">
-                <dt>道具互动</dt>
-                <dd>{{ formatNumber(friend.stats.itemInteractions) }}</dd>
+                <span class="cf-stat__label">道具互动</span>
+                <span class="cf-stat__value">{{ formatNumber(friend.stats.itemInteractions) }}</span>
               </div>
               <div class="cf-stat">
-                <dt>摘取作物</dt>
-                <dd>{{ formatNumber(friend.stats.stolenCrops) }}</dd>
+                <span class="cf-stat__label">摘取</span>
+                <span class="cf-stat__value">{{ formatNumber(friend.stats.stolenCrops) }}</span>
               </div>
               <div class="cf-stat">
-                <dt>打理农场</dt>
-                <dd>{{ formatNumber(friend.stats.farmTended) }}</dd>
+                <span class="cf-stat__label">打理</span>
+                <span class="cf-stat__value">{{ formatNumber(friend.stats.farmTended) }}</span>
               </div>
-            </dl>
+            </div>
 
             <div class="cf-friend__ops">
-              <NButton size="tiny" quaternary :disabled="!!busyGid" @click="openRemark(friend.gid, friend.name, friend.remark)">
+              <NButton size="small" secondary :disabled="!!busyGid" @click="openRemark(friend.gid, friend.name, friend.remark)">
                 改称谓
               </NButton>
-              <NPopconfirm @positive-click="dissolveFriend(friend.gid)">
-                <template #trigger>
-                  <NButton size="tiny" quaternary type="error" :loading="busyGid === friend.gid">
-                    解除
-                  </NButton>
-                </template>
-                解除与 {{ friend.name || `GID:${friend.gid}` }} 的密友关系？
-              </NPopconfirm>
+              <NButton
+                size="small"
+                secondary
+                type="error"
+                :loading="busyGid === friend.gid"
+                :disabled="!!busyGid && busyGid !== friend.gid"
+                @click="askDissolve(friend.gid, friend.name)"
+              >
+                解除
+              </NButton>
             </div>
           </li>
         </ul>
@@ -442,18 +453,6 @@ onMounted(() => {
         </ul>
       </section>
 
-      <div class="cf-raw">
-        <button type="button" class="cf-raw__toggle" @click="toggleRaw('all')">
-          <span class="i-carbon-code" />
-          {{ showRaw.all ? '收起原始报文' : '查看原始报文（排查用）' }}
-        </button>
-        <div v-if="showRaw.all" class="cf-raw__body">
-          <p v-for="(label, key) in { friends: 'GetCloseFriends', applications: 'GetCloseFriendApplications', candidates: 'GetCloseFriendCandidates', interactions: 'GetCloseFriendInteractions', weekly: 'CheckIntimacyWeeklyLimit' }" :key="key" class="cf-raw__line">
-            <strong>{{ label }}：</strong>
-            <code>{{ (overview as any)?.[key]?.rawHex || '（空回包 / 请求失败）' }}</code>
-          </p>
-        </div>
-      </div>
 
       <NModal
         :show="remarkModal.open"
@@ -472,6 +471,17 @@ onMounted(() => {
           </div>
         </template>
       </NModal>
+
+      <ConfirmModal
+        :show="!!dissolveTarget"
+        title="解除密友关系"
+        type="danger"
+        confirm-text="解除"
+        :loading="!!dissolveTarget && busyGid === dissolveTarget.gid"
+        :message="`确定要解除与 ${dissolveTarget?.name || `GID:${dissolveTarget?.gid}`} 的密友关系吗？\n解除后亲密度与互助记录会一并失效，需要重新申请并对方同意才能恢复。`"
+        @confirm="confirmDissolve"
+        @cancel="dissolveTarget = null"
+      />
     </template>
   </div>
 </template>
@@ -592,7 +602,7 @@ onMounted(() => {
 
 .cf-friend {
   display: grid;
-  grid-template-columns: 46px minmax(140px, 1fr) minmax(160px, 1.25fr) repeat(4, minmax(52px, auto)) auto;
+  grid-template-columns: 46px minmax(110px, 0.85fr) minmax(170px, 1fr) auto auto;
   align-items: center;
   gap: 8px 14px;
   padding: 12px 4px;
@@ -667,22 +677,27 @@ onMounted(() => {
 }
 
 .cf-friend__intimacy {
+  width: 100%;
   min-width: 0;
+  max-width: 300px;
+  justify-self: start;
 }
 
 .cf-intimacy-line {
   display: flex;
-  align-items: baseline;
-  gap: 5px;
-  margin-bottom: 5px;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
   color: var(--ui-text);
-  font-size: 13px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
 .cf-intimacy-line strong {
-  font-size: 15px;
+  color: var(--ui-text);
+  font-size: 14px;
   font-weight: 600;
+  letter-spacing: 0.2px;
 }
 
 .cf-heart {
@@ -690,74 +705,94 @@ onMounted(() => {
   font-size: 13px;
 }
 
-.cf-intimacy__next {
-  color: var(--ui-muted);
-  font-size: 11px;
-}
-
-.cf-weekly {
+.cf-intimacy__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin-left: auto;
   color: var(--ui-muted);
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.cf-meter__bar {
-  height: 6px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--ui-muted) 18%, transparent);
+/* 本周额度脚注：贴在进度条下方，和参考图一致。 */
+.cf-intimacy__foot {
+  margin-top: 6px;
+  color: var(--ui-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.cf-meter__bar--thin {
-  height: 3px;
-  margin-top: 4px;
+.cf-intimacy__foot.is-depleted {
+  color: var(--ui-warning);
+}
+
+.cf-meter {
+  position: relative;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-muted) 14%, transparent);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.08);
 }
 
 .cf-meter__fill {
   height: 100%;
+  min-width: 2px;
   border-radius: 999px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--ui-accent) 75%, transparent), var(--ui-accent));
-  transition: width 0.3s ease;
-}
-
-.cf-meter__fill--weekly {
-  background: color-mix(in srgb, var(--ui-muted) 55%, transparent);
-}
-
-.cf-meter__fill--weekly.is-full {
-  background: var(--ui-warning);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--ui-accent) 55%, transparent),
+    var(--ui-accent)
+  );
+  box-shadow: 0 0 6px color-mix(in srgb, var(--ui-accent) 30%, transparent);
+  transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .cf-friend__stats {
-  display: contents;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(64px, auto));
+  align-items: center;
+  padding: 8px 2px;
+  border: 1px solid color-mix(in srgb, var(--ui-border) 85%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ui-muted) 6%, transparent);
 }
 
 .cf-stat {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-  min-width: 52px;
+  align-items: center;
+  gap: 4px;
+  min-width: 64px;
+  padding: 0 12px;
 }
 
-.cf-stat dt {
+.cf-stat + .cf-stat {
+  border-left: 1px solid color-mix(in srgb, var(--ui-border) 70%, transparent);
+}
+
+.cf-stat__label {
   color: var(--ui-muted);
-  font-size: 10px;
+  font-size: 11px;
+  line-height: 1.2;
   white-space: nowrap;
 }
 
-.cf-stat dd {
-  margin: 0;
+.cf-stat__value {
   color: var(--ui-text);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  letter-spacing: 0.2px;
+  line-height: 1.2;
 }
 
 .cf-friend__ops {
   display: flex;
-  gap: 2px;
+  gap: 6px;
   justify-content: flex-end;
 }
 
@@ -877,57 +912,6 @@ onMounted(() => {
   line-height: 1.6;
 }
 
-/* ---- 原始报文 ---- */
-.cf-raw__toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  align-self: flex-start;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ui-muted);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.cf-raw__toggle:hover {
-  color: var(--ui-accent);
-  text-decoration: underline;
-}
-
-.cf-raw__body {
-  margin-top: 8px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--ui-muted) 10%, transparent);
-}
-
-.cf-raw__line {
-  display: flex;
-  gap: 6px;
-  margin: 0 0 6px;
-  color: var(--ui-muted);
-  font-size: 11px;
-  line-height: 1.6;
-}
-
-.cf-raw__line:last-child {
-  margin-bottom: 0;
-}
-
-.cf-raw__line strong {
-  flex: 0 0 auto;
-  color: var(--ui-text);
-  font-weight: 500;
-}
-
-.cf-raw__line code {
-  min-width: 0;
-  word-break: break-all;
-  font-family: var(--ui-font-mono, ui-monospace, monospace);
-}
-
 /* ---- 窄屏：行式布局折成两行 ---- */
 @media (max-width: 1100px) {
   .cf-friend {
@@ -944,14 +928,12 @@ onMounted(() => {
   .cf-friend__intimacy { grid-area: intimacy; }
   .cf-friend__stats {
     grid-area: stats;
-    display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 6px 10px;
-    padding-top: 8px;
-    border-top: 1px dashed color-mix(in srgb, var(--ui-border) 80%, transparent);
+    width: 100%;
+    padding: 8px 2px;
   }
-  .cf-stat {
-    align-items: flex-start;
+  .cf-friend__intimacy {
+    max-width: none;
   }
   .cf-friend__ops { grid-area: ops; }
 }

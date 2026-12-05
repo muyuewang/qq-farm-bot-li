@@ -927,7 +927,8 @@ async function handleBatchAddKnownFriendGids() {
       </NTab>
     </PageTabs>
 
-    <div class="page-toolbar panel-sticky panel-sticky--page">
+    <!-- 密友页签自带概览条与刷新按钮，这里不再渲染空操作栏，否则页签和内容之间会留出整行空白。 -->
+    <div v-if="activeTab !== 'closefriends'" class="page-toolbar panel-sticky panel-sticky--page">
       <span class="text-sm text-gray-500">
         <template v-if="activeTab === 'friends'">共 {{ filteredFriends.length }}/{{ friends.length }} 名好友</template>
         <template v-else-if="activeTab === 'blacklist'">共 {{ blacklist.length }} 人</template>
