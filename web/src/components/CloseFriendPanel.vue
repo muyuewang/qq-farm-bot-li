@@ -602,9 +602,11 @@ onMounted(() => {
 
 .cf-friend {
   display: grid;
-  grid-template-columns: 46px minmax(110px, 0.85fr) minmax(170px, 1fr) auto auto;
+  /* 名字列只占内容宽度，亲密度列吃掉全部剩余空间：
+     顶栏不再出现「名字后面一大片空」和「进度条右边一大片空」两处空隙。 */
+  grid-template-columns: 46px max-content minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 8px 14px;
+  gap: 8px 16px;
   padding: 12px 4px;
   border-top: 1px solid color-mix(in srgb, var(--ui-border) 70%, transparent);
 }
@@ -645,6 +647,7 @@ onMounted(() => {
 
 .cf-friend__identity {
   min-width: 0;
+  max-width: 200px;
 }
 
 .cf-friend__name {
@@ -657,7 +660,11 @@ onMounted(() => {
 }
 
 .cf-friend__name strong {
+  min-width: 0;
+  overflow: hidden;
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cf-friend__gid {
@@ -679,8 +686,6 @@ onMounted(() => {
 .cf-friend__intimacy {
   width: 100%;
   min-width: 0;
-  max-width: 300px;
-  justify-self: start;
 }
 
 .cf-intimacy-line {
@@ -753,9 +758,10 @@ onMounted(() => {
 
 .cf-friend__stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(64px, auto));
+  grid-template-columns: repeat(4, minmax(56px, auto));
   align-items: center;
-  padding: 8px 2px;
+  justify-self: end;
+  padding: 6px 2px;
   border: 1px solid color-mix(in srgb, var(--ui-border) 85%, transparent);
   border-radius: 10px;
   background: color-mix(in srgb, var(--ui-muted) 6%, transparent);
@@ -765,9 +771,9 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  min-width: 64px;
-  padding: 0 12px;
+  gap: 3px;
+  min-width: 56px;
+  padding: 0 10px;
 }
 
 .cf-stat + .cf-stat {
