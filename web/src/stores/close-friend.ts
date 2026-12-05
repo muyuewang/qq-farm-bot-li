@@ -279,6 +279,11 @@ export const useCloseFriendStore = defineStore('close-friend', () => {
     return mutate('/api/close-friend/claim-reward', { gid, eventType })
   }
 
+  /** 把互动记录标记已读（服务端按页标记，抓包 f1=1）。 */
+  function markInteractionsViewed(page = 1) {
+    return mutate('/api/close-friend/interactions/viewed', { page })
+  }
+
   return {
     overview,
     options,
@@ -293,5 +298,6 @@ export const useCloseFriendStore = defineStore('close-friend', () => {
     dissolve,
     setRemark,
     claimReward,
+    markInteractionsViewed,
   }
 })

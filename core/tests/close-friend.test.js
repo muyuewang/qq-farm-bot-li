@@ -340,6 +340,22 @@ test('领奖：请求体为 gid + 事件类型，f2 默认 0 被省略，非法 
     await assert.rejects(() => closeFriend.claimCloseFriendReward(''), /有效的 GID/);
 });
 
+test('互动记录已读：请求体按页标记（抓包 08 01），页码非法时兜底为 1', async () => {
+    replies.set('MarkCloseFriendInteractionsViewed', '');
+    captured.length = 0;
+    const result = await closeFriend.markInteractionsViewed(1);
+    assert.equal(captured.at(-1).service, 'gamepb.closefriendpb.CloseFriendService');
+    assert.equal(captured.at(-1).method, 'MarkCloseFriendInteractionsViewed');
+    assert.equal(captured.at(-1).body.toString('hex'), '0801');
+    assert.equal(result.ok, true);
+    assert.equal(result.page, 1);
+    // 不传 / 传 0 时兜底为第 1 页，与抓包一致
+    await closeFriend.markInteractionsViewed();
+    assert.equal(captured.at(-1).body.toString('hex'), '0801');
+    await closeFriend.markInteractionsViewed(0);
+    assert.equal(captured.at(-1).body.toString('hex'), '0801');
+});
+
 test('写操作：非法 GID 与关系类型在本地就被拒绝，不发请求', async () => {    captured.length = 0;
     await assert.rejects(() => closeFriend.applyCloseFriend('abc', 3), /有效的 GID/);
     await assert.rejects(() => closeFriend.applyCloseFriend('1224669173', 9), /关系类型/);
