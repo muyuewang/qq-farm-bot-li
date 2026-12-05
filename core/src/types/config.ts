@@ -44,6 +44,12 @@ export interface AutomationConfig extends RanchAutomationConfig {
   rare_shop_allow_gold: boolean;
   rare_shop_allow_diamond: boolean;
   rare_shop_purchase_notify: boolean;
+  /** 每日执行时刻 "HH:MM"，空串表示随轮询立即执行。 */
+  rare_shop_execute_time: string;
+  /** 错峰分钟数：实际执行时间 = 时刻 + 按账号派生的 0..N 分钟偏移。 */
+  rare_shop_stagger_minutes: number;
+  /** 只买图鉴未解锁的种子。 */
+  rare_shop_only_missing_illustrated: boolean;
   sell: boolean;
   fertilizer: FertilizerMode;
   fertilizer_multi_season: boolean;
