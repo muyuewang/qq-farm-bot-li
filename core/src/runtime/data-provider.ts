@@ -346,6 +346,9 @@ function createDataProvider(options: DataProviderOptions) {
         claimCloseFriendReward: (accountRef: string, gid: unknown, eventType: unknown) => (
             callWorkerApi(resolveAccountRefId(accountRef), 'claimCloseFriendReward', gid, eventType)
         ),
+        markCloseFriendInteractionsViewed: (accountRef: string, page: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'markCloseFriendInteractionsViewed', page)
+        ),
         markCloseFriendApplicationsViewed: (accountRef: string, gids: unknown) => (
             callWorkerApi(resolveAccountRefId(accountRef), 'markCloseFriendApplicationsViewed', gids)
         ),

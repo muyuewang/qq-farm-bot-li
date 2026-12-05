@@ -102,6 +102,19 @@ function mountCloseFriendRoutes(app, ctx) {
             return handleApiError(res, error);
         }
     });
+    // 把互动记录标记已读（抓包 {1: 1} = 页码）。
+    app.post('/api/close-friend/interactions/viewed', async (req, res) => {
+        const id = getAccId(ctx, req);
+        if (!id)
+            return res.status(400).json({ ok: false, error: 'Missing x-account-id' });
+        try {
+            const data = await ctx.provider.markCloseFriendInteractionsViewed(id, req.body?.page);
+            return res.json({ ok: true, data });
+        }
+        catch (error) {
+            return handleApiError(res, error);
+        }
+    });
     app.post('/api/close-friend/applications/viewed', async (req, res) => {
         const id = getAccId(ctx, req);
         if (!id)

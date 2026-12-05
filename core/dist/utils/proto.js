@@ -190,6 +190,8 @@ async function loadProto() {
         'MarkCloseFriendApplicationsViewedReply',
         'MarkCloseFriendCandidatesViewedRequest',
         'MarkCloseFriendCandidatesViewedReply',
+        'MarkCloseFriendInteractionsViewedRequest',
+        'MarkCloseFriendInteractionsViewedReply',
     ]) {
         types[name] = root.lookupType(`gamepb.closefriendpb.${name}`);
     }

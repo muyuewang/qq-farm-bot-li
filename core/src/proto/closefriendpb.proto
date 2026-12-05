@@ -259,6 +259,11 @@ message MarkCloseFriendCandidatesViewedRequest {
 
 message MarkCloseFriendCandidatesViewedReply {}
 
-message MarkCloseFriendInteractionsViewedRequest {}
+// 互动记录标记已读。抓包两次请求均为 `08 01`（2 字节）：f1 = 1，按页标记，
+// 与 GetCloseFriendInteractionsReply.page 同源。回包为空 body。
+// 原定义是空消息 `{}`，发出去服务端不知道标哪一页，与抓包不符，故补 page 字段。
+message MarkCloseFriendInteractionsViewedRequest {
+    int64 page = 1;
+}
 
 message MarkCloseFriendInteractionsViewedReply {}

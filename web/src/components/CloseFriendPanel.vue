@@ -102,6 +102,26 @@ function onAvatarError(key: string) {
   avatarErrors.value = new Set([...avatarErrors.value, key])
 }
 
+/**
+ * 互动记录已读：服务端只按页标记（抓包 `08 01`），进页面时有未读就自动标一次，
+ * 让「互助记录」那个一直挂着的未读徽章归零。每个账号只自动标一次，失败静默不打扰。
+ */
+const autoMarkedUnread = ref<Set<string>>(new Set())
+
+async function markInteractionsViewedIfNeeded() {
+  const acc = String(currentAccountId.value || '')
+  const unread = Number(overview.value?.interactions?.unread) || 0
+  if (!acc || unread <= 0 || autoMarkedUnread.value.has(acc))
+    return
+  autoMarkedUnread.value = new Set(autoMarkedUnread.value).add(acc)
+  try {
+    await closeFriendStore.markInteractionsViewed(Number(overview.value?.interactions?.page) || 1)
+  }
+  catch {
+    // 已读标记是锦上添花，失败不弹错；标记后概览会强制刷新，unread 归零即不再触发。
+  }
+}
+
 async function load(force = false) {
   if (!currentAccountId.value)
     return
@@ -111,6 +131,7 @@ async function load(force = false) {
   await closeFriendStore.fetchOverview(currentAccountId.value, force)
   if (error.value)
     toast.error(error.value)
+  void markInteractionsViewedIfNeeded()
 }
 
 // ============ 写操作 ============

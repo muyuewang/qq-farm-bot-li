@@ -390,6 +390,26 @@ function claimCloseFriendReward(gidInput: unknown, eventTypeInput: unknown = 1):
     });
 }
 
+/**
+ * 把互动记录标记为已读。
+ *
+ * 抓包两次请求都是 `08 01`（f1 = 1，页码），对应 GetCloseFriendInteractions 的 page。
+ * proto 里原本是空消息，发空包服务端无从知道标哪一页，这里按抓包补上 page。
+ * 回包为空 body；成功后清概览缓存，让 unread 徽章重新拉取后归零。
+ */
+function markInteractionsViewed(pageInput: unknown = 1): Promise<any> {
+    return serializeMutation(async () => {
+        const page = Math.max(1, Number(pageInput) || 1);
+        const result = await callWithPayload(
+            'MarkCloseFriendInteractionsViewed',
+            'MarkCloseFriendInteractionsViewedRequest',
+            'MarkCloseFriendInteractionsViewedReply',
+            { page },
+        );
+        return { ok: true, page, hex: result.hex };
+    });
+}
+
 /** 把收到的申请标记为已读（抓包 f1 = packed gid 列表）。 */
 function markApplicationsViewed(gidsInput: unknown): Promise<any> {
     return serializeMutation(async () => {
@@ -581,6 +601,7 @@ module.exports = {
     dissolveCloseFriend,
     setCloseFriendRemark,
     claimCloseFriendReward,
+    markInteractionsViewed,
     markApplicationsViewed,
     resetCloseFriendCache,
 };
