@@ -158,19 +158,22 @@ const remarkSelectOptions = computed(() =>
   remarkOptionsOf(remarkModal.value.relationType).map(value => ({ label: value, value })),
 )
 
-/** 选项接口失败时的兜底（顺序与客户端「选择关系」面板一致）。 */
+/**
+ * 选项接口失败时的兜底。顺序与映射来自客户端配置表 FriendIntimacyRelation：
+ * 1 恋人 / 2 姐妹 / 3 兄弟 / 4 农友（恋人上限 1 人，其余各 5 人）。
+ */
 const FALLBACK_RELATIONS: CloseFriendRelationOptionDto[] = [
-  { type: 1, name: '恋人', verified: false },
-  { type: 2, name: '农友', verified: false },
-  { type: 3, name: '兄弟', verified: true },
-  { type: 4, name: '姐妹', verified: false },
+  { type: 1, name: '恋人', verified: true, maxCount: 1, minIntimacy: 100 },
+  { type: 2, name: '姐妹', verified: true, maxCount: 5, minIntimacy: 100 },
+  { type: 3, name: '兄弟', verified: true, maxCount: 5, minIntimacy: 100 },
+  { type: 4, name: '农友', verified: true, maxCount: 5, minIntimacy: 100 },
 ]
 
 const relationOptions = computed<CloseFriendRelationOptionDto[]>(() =>
   options.value?.relations?.length ? options.value.relations : FALLBACK_RELATIONS,
 )
 
-/** 称谓按关系类型取：服务端只确证了兄弟关系的五项，其它关系返回空数组。 */
+/** 称谓按关系类型取；4 种关系各 8 项，由 FriendIntimacyRemark 配置表下发。 */
 function remarkOptionsOf(relationType: number): string[] {
   const group = options.value?.remarks?.find(item => Number(item.relationType) === Number(relationType))
   return group?.options ?? []
@@ -641,11 +644,11 @@ onMounted(() => {
           >
             <span class="cf-relation-option__name">{{ option.name }}</span>
             <span class="cf-relation-option__meta">
-              类型 {{ option.type }}<template v-if="!option.verified"> · 待验证</template>
+              最多 {{ option.maxCount }} 位 · 需亲密度 {{ option.minIntimacy }}
             </span>
           </button>
         </div>
-        <p class="cf-tip">标「待验证」的取值按客户端面板顺序推断，尚未被抓包确证。</p>
+        <p class="cf-tip">四种关系均需亲密度达到门槛才可建立，人数上限取自客户端配置表。</p>
         <template #footer>
           <div class="cf-remark-actions">
             <NButton size="small" secondary @click="closeRelation">取消</NButton>

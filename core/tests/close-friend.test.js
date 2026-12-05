@@ -187,23 +187,30 @@ test('服务层：服务端省略 f10 时关系等级按默认 1 级处理', asy
 
 test('选项：关系类型与称谓由后端配置下发，前端不再写死', () => {
     // 服务端没有下发列表的接口，两组文案统一收在 config/closeFriendOptions，
-    // 通过 GET /api/close-friend/options 给前端。3=兄弟 抓包确证，1/2/4 按面板顺序推断。
-    assert.equal(closeFriend.RELATION_TYPE_CONFIRMED[3], '兄弟');
+    // 通过 GET /api/close-friend/options 给前端。
+    // 映射已由解包得到的 FriendIntimacyRelation 配置表确证：1 恋人 / 2 姐妹 / 3 兄弟 / 4 农友。
     assert.equal(closeFriend.RELATION_TYPE_CONFIRMED[1], '恋人');
-    assert.equal(closeFriend.RELATION_TYPE_CONFIRMED[2], '农友');
-    assert.equal(closeFriend.RELATION_TYPE_CONFIRMED[4], '姐妹');
+    assert.equal(closeFriend.RELATION_TYPE_CONFIRMED[2], '姐妹');
+    assert.equal(closeFriend.RELATION_TYPE_CONFIRMED[3], '兄弟');
+    assert.equal(closeFriend.RELATION_TYPE_CONFIRMED[4], '农友');
 
     const options = closeFriend.getCloseFriendOptions();
     assert.deepEqual(options.relations.map((item) => item.type), [1, 2, 3, 4]);
-    assert.deepEqual(options.relations.map((item) => item.name), ['恋人', '农友', '兄弟', '姐妹']);
-    assert.equal(options.relations.filter((item) => item.verified).length, 1);
-    assert.equal(options.relations.find((item) => item.type === 3).verified, true);
+    assert.deepEqual(options.relations.map((item) => item.name), ['恋人', '姐妹', '兄弟', '农友']);
+    assert.equal(options.relations.filter((item) => item.verified).length, 4);
+    // 人数上限与门槛来自 FriendIntimacyRelation：恋人 1 人，其余各 5 人，全部满 100。
+    assert.deepEqual(options.relations.map((item) => item.maxCount), [1, 5, 5, 5]);
+    assert.deepEqual(options.relations.map((item) => item.minIntimacy), [100, 100, 100, 100]);
 
+    // 称谓来自 FriendIntimacyRemark：4 种关系各 8 项，共 32 项。
+    assert.equal(options.remarks.length, 4);
+    assert.deepEqual(options.remarks.map((item) => item.options.length), [8, 8, 8, 8]);
     const brotherRemarks = options.remarks.find((item) => item.relationType === 3);
     assert.equal(brotherRemarks.relationName, '兄弟');
-    assert.deepEqual(brotherRemarks.options, ['兄弟', '老弟', '好厚米', '义父', '逆子']);
-    // 未确证的关系类型没有称谓选项，前端会显示「暂无可用称谓」。
-    assert.equal(options.remarks.find((item) => item.relationType === 1), undefined);
+    assert.deepEqual(brotherRemarks.options, ['兄弟', '老弟', '好厚米', '义父', '逆子', '哥儿们', '老铁', '狐朋狗友']);
+    // 等级表来自 FriendIntimacyLevel：100 / 400 / 700 / 1000，Lv4 解锁帮收帮种。
+    assert.deepEqual(options.levels.map((item) => item.intimacyNeed), [100, 400, 700, 1000]);
+    assert.ok(options.levels[3].unlockDesc.includes('帮收'));
 });
 
 test('服务层：互动记录事件文案', async () => {
@@ -284,7 +291,7 @@ test('写操作：申请/解除/拒绝/改称谓/标记已读 的请求字节与
     assert.equal(captured.at(-1).method, 'ApplyCloseFriend');
     assert.equal(captured.at(-1).body.toString('hex'), '08f5effbc7041003');
 
-    // 四种关系类型都只改 f2 的值：1 恋人 / 2 农友 / 3 兄弟 / 4 姐妹。
+    // 四种关系类型都只改 f2 的值：1 恋人 / 2 姐妹 / 3 兄弟 / 4 农友。
     for (const relationType of [1, 2, 4]) {
         await closeFriend.applyCloseFriend('1224669173', relationType);
         assert.equal(
