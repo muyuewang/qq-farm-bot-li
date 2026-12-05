@@ -89,6 +89,19 @@ function mountCloseFriendRoutes(app, ctx) {
             return handleApiError(res, error);
         }
     });
+    // 领取互动记录里的密友奖励（htbag：{gid, eventType}，eventType 默认 1=等级提升）。
+    app.post('/api/close-friend/claim-reward', async (req, res) => {
+        const id = getAccId(ctx, req);
+        if (!id)
+            return res.status(400).json({ ok: false, error: 'Missing x-account-id' });
+        try {
+            const data = await ctx.provider.claimCloseFriendReward(id, req.body?.gid, req.body?.eventType);
+            return res.json({ ok: true, data });
+        }
+        catch (error) {
+            return handleApiError(res, error);
+        }
+    });
     app.post('/api/close-friend/applications/viewed', async (req, res) => {
         const id = getAccId(ctx, req);
         if (!id)

@@ -274,6 +274,11 @@ export const useCloseFriendStore = defineStore('close-friend', () => {
     return mutate('/api/close-friend/remark', { gid, remark })
   }
 
+  /** 领取互动记录里的密友奖励；eventType 与记录的 eventType 一致（1=等级提升）。 */
+  function claimReward(gid: string, eventType = 1) {
+    return mutate('/api/close-friend/claim-reward', { gid, eventType })
+  }
+
   return {
     overview,
     options,
@@ -287,5 +292,6 @@ export const useCloseFriendStore = defineStore('close-friend', () => {
     reject,
     dissolve,
     setRemark,
+    claimReward,
   }
 })

@@ -203,6 +203,7 @@ function createDataProvider(options) {
         rejectCloseFriend: (accountRef, gid) => (callWorkerApi(resolveAccountRefId(accountRef), 'rejectCloseFriend', gid)),
         dissolveCloseFriend: (accountRef, gid) => (callWorkerApi(resolveAccountRefId(accountRef), 'dissolveCloseFriend', gid)),
         setCloseFriendRemark: (accountRef, gid, remark) => (callWorkerApi(resolveAccountRefId(accountRef), 'setCloseFriendRemark', gid, remark)),
+        claimCloseFriendReward: (accountRef, gid, eventType) => (callWorkerApi(resolveAccountRefId(accountRef), 'claimCloseFriendReward', gid, eventType)),
         markCloseFriendApplicationsViewed: (accountRef, gids) => (callWorkerApi(resolveAccountRefId(accountRef), 'markCloseFriendApplicationsViewed', gids)),
         getMysteryShop: (accountRef) => callWorkerApi(resolveAccountRefId(accountRef), 'getMysteryShop'),
         purchaseMysteryOffer: (accountRef, npcId) => (callWorkerApi(resolveAccountRefId(accountRef), 'purchaseMysteryOffer', npcId)),

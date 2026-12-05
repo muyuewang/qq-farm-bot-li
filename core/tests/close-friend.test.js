@@ -311,13 +311,36 @@ test('写操作：申请/解除/拒绝/改称谓/标记已读 的请求字节与
     await closeFriend.markApplicationsViewed(['1220537209']);
     assert.equal(captured.at(-1).body.toString('hex'), '0a05f9d6ffc504');
 
+    // 领奖：与抓包明文逐字节一致（08f5effbc704 1000 1801 = gid + f2=0 + event_type=1）
+    replies.set('ClaimCloseFriendReward', '');
+    await closeFriend.claimCloseFriendReward('1224669173');
+    assert.equal(captured.at(-1).method, 'ClaimCloseFriendReward');
+    assert.equal(captured.at(-1).body.toString('hex'), '08f5effbc70410001801');
+
     replies.set('AcceptCloseFriend', FRIENDS_FEIXIAN);
     await closeFriend.acceptCloseFriend('1220537209');
     assert.equal(captured.at(-1).body.toString('hex'), '08f9d6ffc504');
 });
 
-test('写操作：非法 GID 与关系类型在本地就被拒绝，不发请求', async () => {
+test('领奖：请求体为 gid + 事件类型，f2 默认 0 被省略，非法 GID 本地拒绝', async () => {
+    replies.set('ClaimCloseFriendReward', '');
     captured.length = 0;
+    const result = await closeFriend.claimCloseFriendReward('1224669173', 1);
+    const sent = captured.at(-1);
+    assert.equal(sent.service, 'gamepb.closefriendpb.CloseFriendService');
+    assert.equal(sent.method, 'ClaimCloseFriendReward');
+    // 抓包两例：08f5effbc704 1000 1801 / 08f9d6ffc504 1000 1801，逐字节对齐。
+    assert.equal(sent.body.toString('hex'), '08f5effbc70410001801');
+    assert.equal(result.ok, true);
+    assert.equal(result.gid, '1224669173');
+    assert.equal(result.eventType, 1);
+    // 不传事件类型时默认 1（等级提升）
+    await closeFriend.claimCloseFriendReward('1220537209');
+    assert.equal(captured.at(-1).body.toString('hex'), '08f9d6ffc50410001801');
+    await assert.rejects(() => closeFriend.claimCloseFriendReward(''), /有效的 GID/);
+});
+
+test('写操作：非法 GID 与关系类型在本地就被拒绝，不发请求', async () => {    captured.length = 0;
     await assert.rejects(() => closeFriend.applyCloseFriend('abc', 3), /有效的 GID/);
     await assert.rejects(() => closeFriend.applyCloseFriend('1224669173', 9), /关系类型/);
     await assert.rejects(() => closeFriend.rejectCloseFriend('0'), /有效的 GID/);
