@@ -16,7 +16,7 @@ const gameDate = () => dailyShare.getState().dateKey;
 const RETRY_MS = 10 * 60 * 1000;
 const taskCheckMs = () => getAutomation().ranch_check_minutes * 60 * 1000;
 function emptyState() {
-    return { dateKey: gameDate(), doneToday: false, lastAt: 0, nextCheckAt: 0, result: '', lastError: '' };
+    return { dateKey: gameDate(), doneToday: false, lastAt: 0, nextCheckAt: 0, result: '', lastError: '', attempts: 0, reason: '' };
 }
 let share = emptyState();
 let tasks = emptyState();
@@ -102,18 +102,37 @@ async function claimTasks() {
         log('牧场', `牧场任务奖励领取失败：${tasks.lastError}`, { module: 'ranch', event: 'ranch_task_claim', result: 'error' });
     }
 }
+/** 「暂不可领」的单日复查上限；到期后当日放弃，避免整天空转。 */
+const MAX_NONE_ATTEMPTS = 6;
 async function claimBenefit() {
     benefit = today(benefit);
     const now = Date.now();
     try {
         const outcome = await dailyBenefit.claim();
-        benefit = { ...benefit, doneToday: true, lastAt: outcome.claimed && !outcome.skipped ? now : 0, nextCheckAt: 0, result: outcome.claimed ? 'ok' : 'none', lastError: '' };
+        if (outcome.skipped && !outcome.claimed) {
+            // 暂不可领：打出原因并按 10 分钟间隔复查，单日最多 MAX_NONE_ATTEMPTS 次。
+            const attempts = (benefit.attempts || 0) + 1;
+            const exhausted = attempts >= MAX_NONE_ATTEMPTS;
+            benefit = {
+                ...benefit,
+                doneToday: exhausted,
+                lastAt: now,
+                nextCheckAt: exhausted ? 0 : now + RETRY_MS,
+                result: 'none',
+                lastError: '',
+                attempts,
+                reason: String(outcome.reason || '原因未知'),
+            };
+            log('牧场', `每日福利暂不可领（第 ${attempts}/${MAX_NONE_ATTEMPTS} 次检查）：${benefit.reason}${exhausted ? '，今日不再重试' : `，${Math.round(RETRY_MS / 60000)} 分钟后复查`}`, { module: 'ranch', event: 'ranch_daily_benefit', result: 'none' });
+            return;
+        }
+        benefit = { ...benefit, doneToday: true, lastAt: outcome.claimed && !outcome.skipped ? now : 0, nextCheckAt: 0, result: outcome.claimed ? 'ok' : 'none', lastError: '', reason: '' };
         if (!outcome.skipped)
             log('牧场', `每日福利已领取：${rewardText(outcome.rewards)}`, { module: 'ranch', event: 'ranch_daily_benefit', result: 'ok' });
     }
     catch (error) {
         const unknown = isUnknown(error);
-        benefit = { ...benefit, doneToday: unknown, lastAt: now, nextCheckAt: unknown ? 0 : now + RETRY_MS, result: 'error', lastError: String(error?.message || error) };
+        benefit = { ...benefit, doneToday: unknown, lastAt: now, nextCheckAt: unknown ? 0 : now + RETRY_MS, result: 'error', lastError: String(error?.message || error), reason: '' };
         log('牧场', `每日福利领取失败：${benefit.lastError}`, { module: 'ranch', event: 'ranch_daily_benefit', result: 'error' });
     }
 }
@@ -139,7 +158,7 @@ function getOverview(taskEnabled, shareEnabled = true, benefitEnabled = true) {
     return {
         unlocked,
         gifts: [
-            { key: 'mall_free_gifts', label: '每日福利', enabled: benefitEnabled, doneToday: !!dailyBenefit.getCachedState()?.claimed || benefit.doneToday && benefit.result !== 'error', lastAt: benefit.lastAt, result: ['error', 'none'].includes(benefit.result) ? benefit.result : '', lastError: benefit.lastError },
+            { key: 'mall_free_gifts', label: '每日福利', enabled: benefitEnabled, doneToday: !!dailyBenefit.getCachedState()?.claimed || benefit.doneToday && benefit.result !== 'error', lastAt: benefit.lastAt, result: ['error', 'none'].includes(benefit.result) ? benefit.result : '', lastError: benefit.lastError, reason: benefit.reason || '' },
             { key: 'task_claim', label: '每日任务', enabled: taskEnabled, lastAt: tasks.lastAt, result: tasks.result === 'error' ? 'error' : '', lastError: tasks.lastError },
             { key: 'daily_share', label: '分享礼包', enabled: shareEnabled, mode: 'auto_claim', doneToday: shareClaimed() || (share.doneToday && !['error', 'locked'].includes(share.result)), lastAt: share.lastAt,
                 result: share.result === 'error' ? 'error' : '', lastError: share.lastError },
