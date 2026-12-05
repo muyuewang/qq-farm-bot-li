@@ -522,7 +522,7 @@ onMounted(() => {
 }
 
 .cf-summary__item strong {
-  color: var(--ui-text);
+  color: var(--ui-ink);
   font-size: 14px;
   font-weight: 600;
 }
@@ -561,21 +561,21 @@ onMounted(() => {
   flex: 1;
   min-width: 0;
   margin: 0;
-  color: var(--ui-text);
+  color: var(--ui-ink);
   font-size: 14px;
   font-weight: 600;
 }
 
 .cf-card__icon {
-  color: var(--ui-accent);
+  color: var(--ui-primary);
   font-size: 16px;
 }
 
 .cf-badge {
   padding: 1px 8px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--ui-accent) 14%, transparent);
-  color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-primary) 14%, transparent);
+  color: var(--ui-primary);
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -602,11 +602,11 @@ onMounted(() => {
 
 .cf-friend {
   display: grid;
-  /* 名字列只占内容宽度，亲密度列吃掉全部剩余空间：
-     顶栏不再出现「名字后面一大片空」和「进度条右边一大片空」两处空隙。 */
-  grid-template-columns: 46px max-content minmax(0, 1fr) auto auto;
+  /* 名字列只占内容宽度；亲密条封顶 540px（宽屏下不再一条拉到底），
+     其余宽度全给统计卡，四格随之变宽，不再挤成一团。 */
+  grid-template-columns: 46px max-content minmax(150px, 540px) minmax(300px, 1fr) auto;
   align-items: center;
-  gap: 8px 16px;
+  gap: 8px 14px;
   padding: 12px 4px;
   border-top: 1px solid color-mix(in srgb, var(--ui-border) 70%, transparent);
 }
@@ -655,7 +655,7 @@ onMounted(() => {
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-  color: var(--ui-text);
+  color: var(--ui-ink);
   font-size: 13px;
 }
 
@@ -693,13 +693,13 @@ onMounted(() => {
   align-items: center;
   gap: 6px;
   margin-bottom: 6px;
-  color: var(--ui-text);
+  color: var(--ui-ink);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
 .cf-intimacy-line strong {
-  color: var(--ui-text);
+  color: var(--ui-ink);
   font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.2px;
@@ -749,19 +749,22 @@ onMounted(() => {
   border-radius: 999px;
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--ui-accent) 55%, transparent),
-    var(--ui-accent)
+    color-mix(in srgb, var(--ui-primary) 55%, transparent),
+    var(--ui-primary)
   );
-  box-shadow: 0 0 6px color-mix(in srgb, var(--ui-accent) 30%, transparent);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--ui-primary) 30%, transparent);
   transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .cf-friend__stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(56px, auto));
-  align-items: center;
-  justify-self: end;
-  padding: 6px 2px;
+  /* 四个统计块等分整列宽度：不给内容宽度上限，窗口越宽格子越松，
+     不再出现四个数字挤在一小条里的情况。 */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
+  justify-self: stretch;
+  width: 100%;
+  padding: 4px 0;
   border: 1px solid color-mix(in srgb, var(--ui-border) 85%, transparent);
   border-radius: 10px;
   background: color-mix(in srgb, var(--ui-muted) 6%, transparent);
@@ -771,9 +774,10 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
-  min-width: 56px;
-  padding: 0 10px;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px 8px;
 }
 
 .cf-stat + .cf-stat {
@@ -782,18 +786,19 @@ onMounted(() => {
 
 .cf-stat__label {
   color: var(--ui-muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.2;
   white-space: nowrap;
 }
 
 .cf-stat__value {
-  color: var(--ui-text);
-  font-size: 14px;
+  color: var(--ui-ink);
+  font-size: 15px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.2px;
   line-height: 1.2;
+  white-space: nowrap;
 }
 
 .cf-friend__ops {
@@ -853,8 +858,8 @@ onMounted(() => {
 .cf-relation {
   padding: 0 6px;
   border-radius: 6px;
-  background: color-mix(in srgb, var(--ui-accent) 14%, transparent);
-  color: var(--ui-accent);
+  background: color-mix(in srgb, var(--ui-primary) 14%, transparent);
+  color: var(--ui-primary);
   font-size: 11px;
   font-weight: 600;
 }
@@ -885,7 +890,7 @@ onMounted(() => {
 }
 
 .cf-line em {
-  color: var(--ui-accent);
+  color: var(--ui-primary);
   font-style: normal;
   font-weight: 600;
 }
@@ -937,9 +942,6 @@ onMounted(() => {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     width: 100%;
     padding: 8px 2px;
-  }
-  .cf-friend__intimacy {
-    max-width: none;
   }
   .cf-friend__ops { grid-area: ops; }
 }
