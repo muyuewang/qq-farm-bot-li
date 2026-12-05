@@ -14,7 +14,7 @@
     },
     "qq-farm-bot-web#build": {
       "dependsOn": ["prepare:dist"],
-      "inputs": ["src/**", "public/**", "index.html", "vite.config.ts", "uno.config.ts", "tsconfig*.json", ".env", ".env.local", ".env.production", ".env.production.local"],
+      "inputs": ["src/**", "public/**", "scripts/**", "index.html", "vite.config.ts", "uno.config.ts", "tsconfig*.json", ".env", ".env.local", ".env.production", ".env.production.local", "$TURBO_ROOT$/core/src/gameConfig/plant_images/**"],
       "outputs": ["dist/**"]
     },
     "qq-farm-bot#host-fingerprint": {

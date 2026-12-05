@@ -1,0 +1,466 @@
+"use strict";
+/**
+ * 密友（CloseFriendService）数据与写操作。
+ *
+ * 字段语义来自 2026-12-05 三份抓包（大号 沐月 1220537209 / 小号 非仙 1224669173
+ * 实测建立「兄弟」关系、发申请、接受申请、拒绝、解除、领奖、改称谓），并与游戏内截图逐项对拍：
+ *   CloseFriend.stats 四个字段 == 亲密详情页的「密友天数 / 摘取作物 / 打理农场 / 道具互动」。
+ *
+ * 写操作请求体在抓包里是 TSDK 密文，但已用内置 TSDK 还原（f2 头 + f3 密文拼接后解密），
+ * 明文结构确认如下，均为「目标 gid（+ 关系类型 / 称谓）」：
+ *   ApplyCloseFriend    {1: gid, 2: relation_type}
+ *   AcceptCloseFriend   {1: gid}
+ *   RejectCloseFriend   {1: gid}
+ *   DissolveCloseFriend {1: gid}
+ *   SetCloseFriendRemark{1: gid, 2: remark}
+ */
+Object.defineProperty(exports, "__esModule", { value: true });
+const Long = require('long');
+const { sendMsgAsync, networkEvents } = require('../utils/network');
+const { types } = require('../utils/proto');
+const { toNum, logWarn } = require('../utils/utils');
+/** 游戏内显示的每周亲密值上限；抓包回包 f5 未出现，先用常量。 */
+const WEEKLY_INTIMACY_LIMIT = 500;
+/**
+ * 关系类型。抓包里「兄弟」= 3 已确证；
+ * 截图「选择关系」面板只有恋人/农友/兄弟/姐妹四种，其余值按顺序预留但未经抓包验证，
+ * 所以这里只回中文名给已确认的 3，其余交给前端显示原始数字，避免误导。
+ */
+const RELATION_TYPE_CONFIRMED = {
+    3: '兄弟',
+};
+/** 互动事件类型；抓包只出现 1，对应截图「与好友的亲密度提升至1级」。 */
+const INTERACTION_EVENT_LABELS = {
+    1: '亲密度等级提升',
+};
+const OVERVIEW_TTL_MS = 30_000;
+let overviewCache = null;
+let overviewInFlight = null;
+// ============ protobuf wire 通用解析（仅用于未知字段兜底排查） ============
+function readVarint(buffer, start) {
+    let value = 0;
+    let shift = 0;
+    let cursor = start;
+    while (cursor < buffer.length) {
+        const byte = buffer[cursor];
+        cursor += 1;
+        value += (byte & 0x7f) * (2 ** shift);
+        if ((byte & 0x80) === 0)
+            return { value, next: cursor };
+        shift += 7;
+        if (shift > 63)
+            return null;
+    }
+    return null;
+}
+function asPrintable(bytes) {
+    if (bytes.length === 0)
+        return '';
+    for (const byte of bytes) {
+        if (byte < 0x20 || byte > 0x7e)
+            return null;
+    }
+    return bytes.toString('latin1');
+}
+function describeWire(bytes, depth = 0) {
+    if (depth > 6)
+        return [];
+    const fields = [];
+    let cursor = 0;
+    while (cursor < bytes.length) {
+        const tag = readVarint(bytes, cursor);
+        if (!tag)
+            break;
+        cursor = tag.next;
+        const fieldNo = Math.floor(tag.value / 8);
+        const wire = tag.value & 7;
+        if (wire === 0) {
+            const val = readVarint(bytes, cursor);
+            if (!val)
+                break;
+            cursor = val.next;
+            fields.push({ field: fieldNo, type: 'varint', value: val.value });
+        }
+        else if (wire === 1) {
+            if (cursor + 8 > bytes.length)
+                break;
+            fields.push({ field: fieldNo, type: 'fixed64', hex: bytes.subarray(cursor, cursor + 8).toString('hex') });
+            cursor += 8;
+        }
+        else if (wire === 5) {
+            if (cursor + 4 > bytes.length)
+                break;
+            fields.push({ field: fieldNo, type: 'fixed32', hex: bytes.subarray(cursor, cursor + 4).toString('hex') });
+            cursor += 4;
+        }
+        else if (wire === 2) {
+            const len = readVarint(bytes, cursor);
+            if (!len)
+                break;
+            const start = len.next;
+            const size = len.value;
+            if (size < 0 || start + size > bytes.length)
+                break;
+            const chunk = bytes.subarray(start, start + size);
+            cursor = start + size;
+            const text = asPrintable(chunk);
+            if (text !== null && text.length > 0) {
+                fields.push({ field: fieldNo, type: 'string', value: text });
+                continue;
+            }
+            const nested = describeWire(chunk, depth + 1);
+            if (nested.length > 0)
+                fields.push({ field: fieldNo, type: 'message', fields: nested });
+            else
+                fields.push({ field: fieldNo, type: 'bytes', hex: chunk.toString('hex') });
+        }
+        else {
+            break;
+        }
+    }
+    return fields;
+}
+// ============ 映射 ============
+function num(value) {
+    const n = toNum(value);
+    return Number.isFinite(n) ? n : 0;
+}
+function avatarFrames(frames) {
+    return (Array.isArray(frames) ? frames : []).map((frame) => ({
+        frameId: num(frame.frame_id),
+        status: num(frame.status),
+        equipped: num(frame.equipped),
+        expireTime: num(frame.expire_time),
+    }));
+}
+function relationName(type) {
+    return RELATION_TYPE_CONFIRMED[type] || '';
+}
+function mapFriend(raw) {
+    const relationType = num(raw.relation_type);
+    const stats = raw.stats || {};
+    return {
+        gid: String(num(raw.gid) || ''),
+        name: String(raw.name || ''),
+        avatarUrl: String(raw.avatar_url || ''),
+        level: num(raw.level),
+        relationType,
+        relationTypeName: relationName(relationType),
+        relationLevel: num(raw.relation_level),
+        intimacy: num(raw.intimacy),
+        /** 抓包恒为 400，疑似下一级所需亲密度，界面无对应项。 */
+        intimacyNext: num(raw.intimacy_next),
+        remark: String(raw.remark || ''),
+        stats: {
+            days: num(stats.days),
+            stolenCrops: num(stats.stolen_crops),
+            farmTended: num(stats.farm_tended),
+            itemInteractions: num(stats.item_interactions),
+        },
+        avatarFrames: avatarFrames(raw.equip_avatar_frames),
+    };
+}
+function mapApplication(raw) {
+    const relationType = num(raw.relation_type);
+    return {
+        gid: String(num(raw.gid) || ''),
+        name: String(raw.name || ''),
+        avatarUrl: String(raw.avatar_url || ''),
+        level: num(raw.level),
+        relationType,
+        relationTypeName: relationName(relationType),
+        status: num(raw.status),
+        unread: num(raw.unread) > 0,
+        createdAt: num(raw.created_at),
+        avatarFrames: avatarFrames(raw.equip_avatar_frames),
+    };
+}
+function mapCandidate(raw) {
+    return {
+        gid: String(num(raw.gid) || ''),
+        name: String(raw.name || ''),
+        avatarUrl: String(raw.avatar_url || ''),
+        level: num(raw.level),
+        intimacy: num(raw.intimacy),
+        avatarFrames: avatarFrames(raw.equip_avatar_frames),
+    };
+}
+function mapInteraction(raw) {
+    const friend = raw.friend || {};
+    const relation = friend.relation || {};
+    const relationType = num(relation.relation_type);
+    const eventType = num(raw.event_type);
+    return {
+        gid: String(num(friend.gid) || ''),
+        name: String(friend.name || ''),
+        avatarUrl: String(friend.avatar_url || ''),
+        level: num(friend.level),
+        relationType,
+        relationTypeName: relationName(relationType),
+        relationLevel: num(relation.relation_level),
+        intimacy: num(relation.intimacy),
+        eventType,
+        eventLabel: INTERACTION_EVENT_LABELS[eventType] || '',
+        createdAt: num(raw.created_at),
+        avatarFrames: avatarFrames(friend.equip_avatar_frames),
+    };
+}
+// ============ 单接口读取 ============
+function requireType(name) {
+    const type = types[name];
+    if (!type)
+        throw new Error(`密友协议类型未加载：${name}`);
+    return type;
+}
+function encodeEmpty(typeName, payload = {}) {
+    const type = requireType(typeName);
+    return Buffer.from(type.encode(type.create(payload)).finish());
+}
+async function call(method, requestType, replyType) {
+    const body = encodeEmpty(requestType);
+    const { body: replyBody } = await sendMsgAsync('gamepb.closefriendpb.CloseFriendService', method, body);
+    return {
+        reply: requireType(replyType).decode(replyBody),
+        hex: Buffer.from(replyBody).toString('hex'),
+    };
+}
+// ============ 写操作 ============
+// 抓包明文（TSDK 解密后）确认：所有写操作只带目标 gid（申请多一个 relation_type，
+// 改称谓多一个 remark 字符串）。服务端拒绝时走网关错误码，直接抛给上层。
+/** 关系类型取值范围：截图面板只给 4 种，兄弟=3 已确证。 */
+const RELATION_TYPES = new Set([1, 2, 3, 4]);
+let mutationTail = Promise.resolve();
+function serializeMutation(operation) {
+    const run = mutationTail.then(operation, operation);
+    mutationTail = run.then(() => undefined, () => undefined);
+    return run;
+}
+function toGidLong(value) {
+    const text = String(value ?? '').trim();
+    if (!/^[1-9]\d*$/.test(text))
+        throw new Error('密友操作需要有效的 GID');
+    return Long.fromString(text, false);
+}
+async function callWithPayload(method, requestType, replyType, payload) {
+    const type = requireType(requestType);
+    const body = Buffer.from(type.encode(type.create(payload)).finish());
+    const { body: replyBody } = await sendMsgAsync('gamepb.closefriendpb.CloseFriendService', method, body);
+    const reply = requireType(replyType).decode(replyBody);
+    // 关系/申请/候选任一变化，概览缓存都必须失效，否则页面还显示旧数据。
+    resetCloseFriendCache();
+    return { reply, hex: Buffer.from(replyBody).toString('hex') };
+}
+/** 发送建立关系申请。relation_type：1 恋人 / 2 农友 / 3 兄弟 / 4 姐妹（仅 3 有抓包实证）。 */
+function applyCloseFriend(gidInput, relationTypeInput = 3) {
+    return serializeMutation(async () => {
+        const gid = toGidLong(gidInput);
+        const relationType = Number(relationTypeInput) || 3;
+        if (!RELATION_TYPES.has(relationType))
+            throw new Error('关系类型只能是 1~4');
+        const result = await callWithPayload('ApplyCloseFriend', 'ApplyCloseFriendRequest', 'ApplyCloseFriendReply', { gid, relation_type: relationType });
+        return { ok: true, gid: String(gid), relationType, hex: result.hex };
+    });
+}
+/** 接受收到的密友申请。 */
+function acceptCloseFriend(gidInput) {
+    return serializeMutation(async () => {
+        const gid = toGidLong(gidInput);
+        const result = await callWithPayload('AcceptCloseFriend', 'AcceptCloseFriendRequest', 'AcceptCloseFriendReply', { gid });
+        return { ok: true, gid: String(gid), hex: result.hex };
+    });
+}
+/** 拒绝收到的密友申请。 */
+function rejectCloseFriend(gidInput) {
+    return serializeMutation(async () => {
+        const gid = toGidLong(gidInput);
+        const result = await callWithPayload('RejectCloseFriend', 'RejectCloseFriendRequest', 'RejectCloseFriendReply', { gid });
+        return { ok: true, gid: String(gid), hex: result.hex };
+    });
+}
+/** 解除已建立的密友关系。 */
+function dissolveCloseFriend(gidInput) {
+    return serializeMutation(async () => {
+        const gid = toGidLong(gidInput);
+        const result = await callWithPayload('DissolveCloseFriend', 'DissolveCloseFriendRequest', 'DissolveCloseFriendReply', { gid });
+        return { ok: true, gid: String(gid), hex: result.hex };
+    });
+}
+/** 修改称谓；传空字符串即清除。 */
+function setCloseFriendRemark(gidInput, remarkInput) {
+    return serializeMutation(async () => {
+        const gid = toGidLong(gidInput);
+        const remark = String(remarkInput ?? '').slice(0, 32);
+        const result = await callWithPayload('SetCloseFriendRemark', 'SetCloseFriendRemarkRequest', 'SetCloseFriendRemarkReply', { gid, remark });
+        return { ok: true, gid: String(gid), remark, hex: result.hex };
+    });
+}
+/** 把收到的申请标记为已读（抓包 f1 = packed gid 列表）。 */
+function markApplicationsViewed(gidsInput) {
+    return serializeMutation(async () => {
+        const list = Array.isArray(gidsInput) ? gidsInput : [gidsInput];
+        if (list.length === 0)
+            throw new Error('需要至少一个 GID');
+        const gids = list.map(toGidLong);
+        const result = await callWithPayload('MarkCloseFriendApplicationsViewed', 'MarkCloseFriendApplicationsViewedRequest', 'MarkCloseFriendApplicationsViewedReply', { gids });
+        return { ok: true, gids: gids.map((gid) => String(gid)), hex: result.hex };
+    });
+}
+/**
+ * 每周亲密度额度。
+ *
+ * 2026-12-05 11_32_49.har 解出请求体 `08 f5effbc704 10 fb2e` = {1: 1224669173, 2: 6011}：
+ * f1 是目标密友 gid，f2 是互动道具 id。此前发空请求，服务端直接回「非法的密友目标」，
+ * 前端那张「每周亲密额度」卡因此只剩红字。
+ */
+async function fetchWeeklyIntimacy(targetGid = 0, itemId = 0) {
+    const gid = toGidLong(targetGid);
+    const { body: replyBody } = await sendMsgAsync('gamepb.closefriendpb.CloseFriendService', 'CheckIntimacyWeeklyLimit', (() => {
+        const type = requireType('CheckIntimacyWeeklyLimitRequest');
+        return Buffer.from(type.encode(type.create({
+            gid,
+            item_id: Math.max(0, Number(itemId) || 0),
+        })).finish());
+    })());
+    const reply = requireType('CheckIntimacyWeeklyLimitReply').decode(replyBody);
+    const hex = Buffer.from(replyBody).toString('hex');
+    const remaining = num(reply.remaining);
+    const limit = num(reply.limit) > 0 ? num(reply.limit) : WEEKLY_INTIMACY_LIMIT;
+    return {
+        uid: String(num(reply.uid) || ''),
+        remaining,
+        limit,
+        gained: Math.max(0, limit - remaining),
+        periodStart: num(reply.period_start),
+        periodEnd: num(reply.period_end),
+        flag: num(reply.flag),
+        rawHex: hex,
+    };
+}
+async function fetchFriends() {
+    const { reply, hex } = await call('GetCloseFriends', 'GetCloseFriendsRequest', 'GetCloseFriendsReply');
+    const list = (reply.friends || []).map(mapFriend);
+    return { count: list.length, friends: list, page: num(reply.page), total: num(reply.total), rawHex: hex };
+}
+async function fetchApplications() {
+    const { reply, hex } = await call('GetCloseFriendApplications', 'GetCloseFriendApplicationsRequest', 'GetCloseFriendApplicationsReply');
+    const list = (reply.applications || []).map(mapApplication);
+    return {
+        count: list.length,
+        applications: list,
+        unreadCount: list.filter((item) => item.unread).length,
+        page: num(reply.page),
+        total: num(reply.total),
+        rawHex: hex,
+    };
+}
+async function fetchCandidates() {
+    const { reply, hex } = await call('GetCloseFriendCandidates', 'GetCloseFriendCandidatesRequest', 'GetCloseFriendCandidatesReply');
+    const list = (reply.candidates || []).map(mapCandidate);
+    return { count: list.length, candidates: list, rawHex: hex };
+}
+async function fetchInteractions() {
+    const { reply, hex } = await call('GetCloseFriendInteractions', 'GetCloseFriendInteractionsRequest', 'GetCloseFriendInteractionsReply');
+    const list = (reply.interactions || []).map(mapInteraction);
+    return {
+        count: list.length,
+        interactions: list,
+        page: num(reply.page),
+        unread: num(reply.unread),
+        rawHex: hex,
+    };
+}
+// ============ 汇总 ============
+/**
+ * 五个只读接口并行拉取。任一失败不影响其他项：
+ * 失败项单独返回 error，前端只标红那一块，不整体报错。
+ */
+async function getCloseFriendOverview(options = {}) {
+    const now = Date.now();
+    if (!options.force && overviewCache && now - overviewCache.at < OVERVIEW_TTL_MS) {
+        return { ...overviewCache.value, cached: true };
+    }
+    if (overviewInFlight)
+        return overviewInFlight;
+    overviewInFlight = (async () => {
+        const settle = async (name, task) => {
+            try {
+                return { name, ok: true, data: await task };
+            }
+            catch (error) {
+                const message = String(error?.errorMessage || error?.message || '请求失败');
+                logWarn('密友', `${name} 读取失败：${message}`, { module: 'close-friend', event: name, result: 'error' });
+                return { name, ok: false, error: message };
+            }
+        };
+        const [friends, applications, candidates, interactions] = await Promise.all([
+            settle('friends', fetchFriends()),
+            settle('applications', fetchApplications()),
+            settle('candidates', fetchCandidates()),
+            settle('interactions', fetchInteractions()),
+        ]);
+        // 额度是「与某个密友 + 某个互动道具」维度的（抓包 {1: gid, 2: 6011}），
+        // 没有密友就没有查询目标，直接跳过，别再把「非法的密友目标」糊在页面上。
+        // 每个密友各查一次，前端在对应行里展示「本周还能 X / 500」。
+        const friendList = friends.ok ? (friends.data?.friends || []) : [];
+        const weeklyResults = await Promise.all(friendList.slice(0, 8).map(async (friend) => {
+            const res = await settle('weekly', fetchWeeklyIntimacy(friend.gid));
+            return { gid: String(friend.gid), ...res };
+        }));
+        const weekly = weeklyResults[0] || { name: 'weekly', ok: true, data: null };
+        const weeklies = weeklyResults
+            .filter(item => item.ok && item.data)
+            .map(item => ({ gid: item.gid, ...item.data }));
+        // 所有密友都查不到时不报错，只是不显示额度行（例如服务端要求指定互动道具）。
+        const weeklyError = weeklyResults.length > 0 && weeklies.length === 0
+            ? (weeklyResults.find(item => !item.ok)?.error || null)
+            : null;
+        const pick = (item) => item.data ?? null;
+        const err = (item) => (item.ok ? null : item.error);
+        const value = {
+            weeklyLimit: WEEKLY_INTIMACY_LIMIT,
+            weekly: pick(weekly), weeklyError,
+            weeklies,
+            // 额度属于哪个密友，前端只在该密友行内展示，避免张冠李戴。
+            weeklyGid: weeklyResults[0]?.gid ? String(weeklyResults[0].gid) : '',
+            friends: pick(friends), friendsError: err(friends),
+            applications: pick(applications), applicationsError: err(applications),
+            candidates: pick(candidates), candidatesError: err(candidates),
+            interactions: pick(interactions), interactionsError: err(interactions),
+            fetchedAt: now,
+            cached: false,
+        };
+        overviewCache = { at: now, value };
+        return value;
+    })();
+    try {
+        return await overviewInFlight;
+    }
+    finally {
+        overviewInFlight = null;
+    }
+}
+/** 断开连接后要清缓存，否则重连后仍显示上一局的额度。 */
+function resetCloseFriendCache() {
+    overviewCache = null;
+    overviewInFlight = null;
+}
+networkEvents.on('disconnected', resetCloseFriendCache);
+module.exports = {
+    WEEKLY_INTIMACY_LIMIT,
+    RELATION_TYPE_CONFIRMED,
+    describeWire,
+    fetchWeeklyIntimacy,
+    fetchFriends,
+    fetchApplications,
+    fetchCandidates,
+    fetchInteractions,
+    getCloseFriendOverview,
+    applyCloseFriend,
+    acceptCloseFriend,
+    rejectCloseFriend,
+    dissolveCloseFriend,
+    setCloseFriendRemark,
+    markApplicationsViewed,
+    resetCloseFriendCache,
+};
+//# sourceMappingURL=close-friend.js.map
