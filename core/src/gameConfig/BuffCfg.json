@@ -397,5 +397,47 @@
     "source_param": 2026111801,
     "attr_id": "活动收获经验加成",
     "attr_value": 2000
+  },
+  {
+    "id": 26,
+    "source_type": "超变升级",
+    "source_param": 26,
+    "attr_id": "收获经验加成",
+    "attr_value": 600
+  },
+  {
+    "id": 27,
+    "source_type": "超变升级",
+    "source_param": 27,
+    "attr_id": "偷菜额外翻倍",
+    "attr_value": 1100
+  },
+  {
+    "id": 28,
+    "source_type": "超变升级",
+    "source_param": 28,
+    "attr_id": "收获经验加成",
+    "attr_value": 650
+  },
+  {
+    "id": 29,
+    "source_type": "超变升级",
+    "source_param": 29,
+    "attr_id": "偷菜额外翻倍",
+    "attr_value": 1200
+  },
+  {
+    "id": 30,
+    "source_type": "超变升级",
+    "source_param": 30,
+    "attr_id": "黄金产量固增",
+    "attr_value": 4
+  },
+  {
+    "id": 10023,
+    "source_type": "藏品属性",
+    "source_param": 23,
+    "attr_id": "蓝晶土地经验提升",
+    "attr_value": 250
   }
 ]
