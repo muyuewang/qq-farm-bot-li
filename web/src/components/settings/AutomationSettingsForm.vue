@@ -65,6 +65,18 @@ const sellTimeOptions = computed(() => {
   return options
 })
 
+// 稀有商店执行时段：每 30 分钟一档，留空表示随轮询立即执行。
+const rareExecuteTimeOptions = computed(() => {
+  const options: Array<{ label: string, value: string }> = [
+    { label: '不限时段（轮询到就执行）', value: '' },
+  ]
+  for (let minutes = 0; minutes < 24 * 60; minutes += 30) {
+    const label = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+    options.push({ label, value: label })
+  }
+  return options
+})
+
 const ripeningOnly = computed(() => ['normal_ripen', 'organic_ripen'].includes(settings.value.automation.fertilizer ?? 'none'))
 const ripeningEnabled = computed(() => ripeningOnly.value || settings.value.automation.fertilizer === 'smart')
 const ripeningFertilizerLabel = computed(() => settings.value.automation.fertilizer === 'normal_ripen' ? '普通化肥' : '有机化肥')
@@ -607,7 +619,7 @@ const ranchFeedStages = [
       id="auto-rare-shop"
       :data-nav="nav ? '稀有商店' : undefined"
       title="稀有商店"
-      subtitle="每天看一次广告换架，并购买新刷出的稀有种子"
+      subtitle="每周一、周五 00:00 刷新，看广告换架后按开关购买稀有种子"
       icon="i-carbon-flash"
       tone="green"
     >
@@ -625,6 +637,24 @@ const ranchFeedStages = [
       </div>
 
       <div v-if="settings.automation.rare_shop_auto_refresh" class="automation-subpanel">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <BaseSelect
+            v-model="settings.automation.rare_shop_execute_time"
+            label="执行时段"
+            :options="rareExecuteTimeOptions"
+          />
+          <BaseInput
+            v-model.number="settings.automation.rare_shop_stagger_minutes"
+            label="错峰（分钟）"
+            type="number"
+            min="0"
+            max="59"
+          />
+        </div>
+        <BaseSwitch
+          v-model="settings.automation.rare_shop_only_missing_illustrated"
+          label="仅购买图鉴未解锁的种子"
+        />
         <div class="text-sm text-gray-800 font-medium dark:text-gray-200">
           允许使用的货币
         </div>
@@ -637,7 +667,7 @@ const ranchFeedStages = [
           </div>
         </div>
         <p class="text-xs text-gray-500 dark:text-gray-400">
-          先买当前货架，再看广告刷新一架并买新种子；每个自然日只刷新一次。默认不动钻石位。
+          到点后每 30 分钟轮询一次：先买当前货架，再看广告换一架并买新种子，每个自然日只做一次。错峰会按账号固定偏移 0~N 分钟，避免多账号同分钟撞服务端。看广告刷新本身需要手机端完成，自动流程大概率失败，失败不影响后续读取。
         </p>
       </div>
       <p v-else class="mt-3 text-xs text-gray-500 dark:text-gray-400">
