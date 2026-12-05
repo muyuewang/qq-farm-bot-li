@@ -297,6 +297,32 @@ test('写操作：成功后清空概览缓存', async () => {
     assert.ok(captured.some(entry => entry.method === 'GetCloseFriends'), '写操作后读接口应重新请求');
 });
 
+test('每周额度请求体：抓包 {1: 密友gid, 2: 道具id} = 08f5effbc70410fb2e', async () => {
+    captured.length = 0;
+    replies.set('CheckIntimacyWeeklyLimit', WEEKLY_490);
+    const result = await closeFriend.fetchWeeklyIntimacy('1224669173', 6011);
+    const sent = captured.find(entry => entry.method === 'CheckIntimacyWeeklyLimit');
+    assert.ok(sent, '应发出 CheckIntimacyWeeklyLimit');
+    // 11_32_49.har 原始明文：f1 = 目标密友 gid，f2 = 互动道具 6011。
+    assert.equal(sent.body.toString('hex'), '08f5effbc70410fb2e');
+    assert.equal(result.remaining, 490);
+    assert.equal(result.gained, 10);
+});
+
+test('每周额度：没有密友时不发请求，也不再产出「非法的密友目标」', async () => {
+    replies.set('GetCloseFriends', '');
+    replies.set('GetCloseFriendApplications', '');
+    replies.set('GetCloseFriendCandidates', '');
+    replies.set('GetCloseFriendInteractions', '');
+    captured.length = 0;
+    const overview = await closeFriend.getCloseFriendOverview({ force: true });
+    assert.equal(overview.friends.friends.length, 0);
+    assert.equal(overview.weekly, null);
+    assert.equal(overview.weeklyError, null);
+    assert.equal(overview.weeklyGid, '');
+    assert.ok(!captured.some(entry => entry.method === 'CheckIntimacyWeeklyLimit'), '无密友时不应发额度请求');
+});
+
 test('teardown: 还原 sendMsgAsync', () => {
     network.sendMsgAsync = originalSend;
     assert.equal(typeof network.sendMsgAsync, 'function');

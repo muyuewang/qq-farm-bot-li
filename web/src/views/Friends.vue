@@ -931,8 +931,7 @@ async function handleBatchAddKnownFriendGids() {
       <span class="text-sm text-gray-500">
         <template v-if="activeTab === 'friends'">共 {{ filteredFriends.length }}/{{ friends.length }} 名好友</template>
         <template v-else-if="activeTab === 'blacklist'">共 {{ blacklist.length }} 人</template>
-        <template v-else-if="activeTab === 'closefriends'">密友数据只读，不会代为申请或投放互动道具</template>
-        <template v-else>共 {{ filteredInteractRecords.length }}/{{ interactRecords.length }} 条记录</template>
+        <template v-else-if="activeTab === 'visitors'">共 {{ filteredInteractRecords.length }}/{{ interactRecords.length }} 条记录</template>
       </span>
       <div v-if="activeTab === 'friends'" class="page-toolbar__actions friends-toolbar">
         <BaseInput

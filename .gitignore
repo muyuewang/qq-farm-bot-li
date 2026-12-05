@@ -65,9 +65,9 @@ protocol-captures/
 /packages/*/dist/
 .turbo/
 
-# 作物阶段贴图约 31MB，按需本地放置；manifest.json 与来源清单仍随仓库分发
-/core/src/gameConfig/plant_images/*/*.png
-/core/src/gameConfig/plant_images/*/*/*.png
+# 作物阶段贴图：2026-12-05 起量化压缩到 256 色后随仓库分发（9.1MB → 7.9MB），
+# 否则部署服务器没有图，农场页只能显示一张种子图，看不到生长阶段。
+# 原始 RGBA 版留在 tools/img/plant_images_orig（已忽略），需要时用于重新生成。
 
 # 本地素材包与工作区数据（体积大，不入库）
 /tools/img/

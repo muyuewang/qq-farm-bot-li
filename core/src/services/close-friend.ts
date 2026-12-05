@@ -355,9 +355,28 @@ function markApplicationsViewed(gidsInput: unknown): Promise<any> {
     });
 }
 
-/** 每周亲密度额度：回包字段已在抓包中确认。 */
-async function fetchWeeklyIntimacy(): Promise<any> {
-    const { reply, hex } = await call('CheckIntimacyWeeklyLimit', 'CheckIntimacyWeeklyLimitRequest', 'CheckIntimacyWeeklyLimitReply');
+/**
+ * 每周亲密度额度。
+ *
+ * 2026-12-05 11_32_49.har 解出请求体 `08 f5effbc704 10 fb2e` = {1: 1224669173, 2: 6011}：
+ * f1 是目标密友 gid，f2 是互动道具 id。此前发空请求，服务端直接回「非法的密友目标」，
+ * 前端那张「每周亲密额度」卡因此只剩红字。
+ */
+async function fetchWeeklyIntimacy(targetGid: unknown = 0, itemId: unknown = 0): Promise<any> {
+    const gid = toGidLong(targetGid);
+    const { body: replyBody } = await sendMsgAsync(
+        'gamepb.closefriendpb.CloseFriendService',
+        'CheckIntimacyWeeklyLimit',
+        (() => {
+            const type = requireType('CheckIntimacyWeeklyLimitRequest');
+            return Buffer.from(type.encode(type.create({
+                gid,
+                item_id: Math.max(0, Number(itemId) || 0),
+            })).finish());
+        })(),
+    );
+    const reply = requireType('CheckIntimacyWeeklyLimitReply').decode(replyBody);
+    const hex = Buffer.from(replyBody).toString('hex');
     const remaining = num(reply.remaining);
     const limit = num(reply.limit) > 0 ? num(reply.limit) : WEEKLY_INTIMACY_LIMIT;
     return {
@@ -433,20 +452,39 @@ async function getCloseFriendOverview(options: { force?: boolean } = {}): Promis
             }
         };
 
-        const [weekly, friends, applications, candidates, interactions] = await Promise.all([
-            settle('weekly', fetchWeeklyIntimacy()),
+        const [friends, applications, candidates, interactions] = await Promise.all([
             settle('friends', fetchFriends()),
             settle('applications', fetchApplications()),
             settle('candidates', fetchCandidates()),
             settle('interactions', fetchInteractions()),
         ]);
 
+        // 额度是「与某个密友 + 某个互动道具」维度的（抓包 {1: gid, 2: 6011}），
+        // 没有密友就没有查询目标，直接跳过，别再把「非法的密友目标」糊在页面上。
+        // 每个密友各查一次，前端在对应行里展示「本周还能 X / 500」。
+        const friendList: any[] = friends.ok ? (friends.data?.friends || []) : [];
+        const weeklyResults = await Promise.all(friendList.slice(0, 8).map(async (friend: any) => {
+            const res = await settle('weekly', fetchWeeklyIntimacy(friend.gid));
+            return { gid: String(friend.gid), ...res };
+        }));
+        const weekly = weeklyResults[0] || { name: 'weekly', ok: true, data: null };
+        const weeklies = weeklyResults
+            .filter(item => item.ok && item.data)
+            .map(item => ({ gid: item.gid, ...item.data }));
+        // 所有密友都查不到时不报错，只是不显示额度行（例如服务端要求指定互动道具）。
+        const weeklyError = weeklyResults.length > 0 && weeklies.length === 0
+            ? (weeklyResults.find(item => !item.ok)?.error || null)
+            : null;
+
         const pick = (item: any) => item.data ?? null;
         const err = (item: any) => (item.ok ? null : item.error);
 
         const value = {
             weeklyLimit: WEEKLY_INTIMACY_LIMIT,
-            weekly: pick(weekly), weeklyError: err(weekly),
+            weekly: pick(weekly), weeklyError,
+            weeklies,
+            // 额度属于哪个密友，前端只在该密友行内展示，避免张冠李戴。
+            weeklyGid: weeklyResults[0]?.gid ? String(weeklyResults[0].gid) : '',
             friends: pick(friends), friendsError: err(friends),
             applications: pick(applications), applicationsError: err(applications),
             candidates: pick(candidates), candidatesError: err(candidates),
