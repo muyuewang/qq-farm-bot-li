@@ -90,8 +90,13 @@ function relationLabel(type: number, name: string) {
 
 /** 密友列表与互动记录共用：「兄弟 1 级」；设置过称谓时用称谓替代关系名，与游戏内一致。 */
 function relationText(item: { relationType: number; relationTypeName: string; relationLevel: number; remark?: string }) {
-  const base = item.remark || relationLabel(item.relationType, item.relationTypeName)
+  const base = relationBase(item)
   return item.relationLevel > 0 ? `${base} ${item.relationLevel} 级` : base
+}
+
+/** 只取称谓 / 关系名：列表里等级由亲密度旁的胶囊单独显示，不在同一行写两遍。 */
+function relationBase(item: { relationType: number; relationTypeName: string; remark?: string }) {
+  return item.remark || relationLabel(item.relationType, item.relationTypeName)
 }
 
 function canShowAvatar(key: string, url: string) {
@@ -172,6 +177,19 @@ const FALLBACK_RELATIONS: CloseFriendRelationOptionDto[] = [
 const relationOptions = computed<CloseFriendRelationOptionDto[]>(() =>
   options.value?.relations?.length ? options.value.relations : FALLBACK_RELATIONS,
 )
+
+/**
+ * 关系图标取自游戏内密友面板贴图（gui/texture/friendintimacy）。
+ * 只有恋人 / 姐妹有独立插画，兄弟 / 农友沿用首字圆形兜底，保证四个选项视觉对齐。
+ */
+const RELATION_ICONS: Record<number, string> = {
+  1: '/friend-assets/relation-lover.png',
+  2: '/friend-assets/relation-sister.png',
+}
+
+function relationIcon(type: number) {
+  return RELATION_ICONS[Number(type)] || ''
+}
 
 /** 称谓按关系类型取；4 种关系各 8 项，由 FriendIntimacyRemark 配置表下发。 */
 function remarkOptionsOf(relationType: number): string[] {
@@ -317,6 +335,7 @@ onMounted(() => {
 <template>
   <div class="close-friend">
     <div class="cf-summary">
+      <img class="cf-summary__emblem" src="/friend-assets/badge-heart.png" alt="" width="32" height="25">
       <span class="cf-summary__item">
         <span class="cf-summary__icon i-carbon-friendship" />
         <strong>{{ friends.length }}</strong> 密友
@@ -353,7 +372,7 @@ onMounted(() => {
       <!-- 密友关系 -->
       <section class="cf-card">
         <header class="cf-card__head">
-          <span class="cf-card__icon i-carbon-friendship" />
+          <img class="cf-card__icon" src="/friend-assets/icon-relation.png" alt="" width="26" height="26">
           <h3>密友关系</h3>
           <span class="cf-badge" :class="{ 'cf-badge--muted': friends.length === 0 }">{{ friends.length }} 人</span>
         </header>
@@ -381,13 +400,13 @@ onMounted(() => {
               </div>
               <div class="cf-friend__gid">GID {{ friend.gid }}</div>
               <div class="cf-friend__tags">
-                <span class="cf-relation">{{ relationText(friend) }}</span>
+                <span class="cf-relation" :class="`cf-relation--${friend.relationType}`">{{ relationBase(friend) }}</span>
               </div>
             </div>
 
             <div class="cf-friend__intimacy">
               <div class="cf-intimacy-line">
-                <span class="cf-heart i-carbon-favorite" />
+                <img class="cf-heart" src="/friend-assets/icon-heart.png" alt="" width="16" height="13">
                 <strong>{{ formatNumber(friend.intimacy) }}</strong>
                 <span v-if="friend.relationLevel > 0" class="cf-level cf-level--relation">{{ friend.relationLevel }} 级</span>
                 <span class="cf-intimacy__meta">
@@ -395,7 +414,9 @@ onMounted(() => {
                 </span>
               </div>
               <div class="cf-meter" :title="`亲密度 ${formatNumber(friend.intimacy)} / ${formatNumber(intimacyTotal(friend))}`">
-                <div class="cf-meter__fill" :style="{ width: `${intimacyPercent(friend)}%` }" />
+                <div class="cf-meter__fill" :style="{ width: `${intimacyPercent(friend)}%` }">
+                  <span class="cf-meter__shine" />
+                </div>
               </div>
               <div
                 v-if="weeklyFor(friend.gid)"
@@ -452,7 +473,7 @@ onMounted(() => {
       <!-- 收到的申请 -->
       <section class="cf-card">
         <header class="cf-card__head">
-          <span class="cf-card__icon i-carbon-user-follow" />
+          <img class="cf-card__icon" src="/friend-assets/icon-apply.png" alt="" width="26" height="26">
           <h3>收到的密友申请</h3>
           <span v-if="unreadApplications" class="cf-badge cf-badge--warn">{{ unreadApplications }} 条未读</span>
           <span class="cf-badge" :class="{ 'cf-badge--muted': applications.length === 0 }">{{ applications.length }} 条</span>
@@ -502,7 +523,7 @@ onMounted(() => {
       <!-- 可建立关系 -->
       <section class="cf-card">
         <header class="cf-card__head">
-          <span class="cf-card__icon i-carbon-user-multiple" />
+          <img class="cf-card__icon" src="/friend-assets/icon-add.png" alt="" width="26" height="26">
           <h3>可建立关系的好友</h3>
           <span class="cf-badge" :class="{ 'cf-badge--muted': candidates.length === 0 }">{{ candidates.length }} 人</span>
         </header>
@@ -528,7 +549,7 @@ onMounted(() => {
                 <span v-if="cand.level > 0" class="cf-level">Lv.{{ cand.level }}</span>
               </div>
               <p class="cf-line">
-                <span class="cf-heart i-carbon-favorite" />
+                <img class="cf-heart" src="/friend-assets/icon-heart.png" alt="" width="16" height="13">
                 亲密度 <strong>{{ cand.intimacy }}</strong>
               </p>
             </div>
@@ -544,7 +565,7 @@ onMounted(() => {
       <!-- 互助记录 -->
       <section class="cf-card">
         <header class="cf-card__head">
-          <span class="cf-card__icon i-carbon-chat" />
+          <img class="cf-card__icon" src="/friend-assets/icon-share.png" alt="" width="26" height="26">
           <h3>互助记录</h3>
           <span class="cf-badge" :class="{ 'cf-badge--muted': interactions.length === 0 }">{{ interactions.length }} 条</span>
         </header>
@@ -567,7 +588,7 @@ onMounted(() => {
             <div class="cf-row__main">
               <div class="cf-friend__name">
                 <strong>{{ item.name || `GID:${item.gid}` }}</strong>
-                <span class="cf-relation">{{ relationText(item) }}</span>
+                <span class="cf-relation" :class="`cf-relation--${item.relationType}`">{{ relationText(item) }}</span>
               </div>
               <p class="cf-line">
                 {{ item.eventLabel || `事件 ${item.eventType}` }}
@@ -584,6 +605,9 @@ onMounted(() => {
               :disabled="isClaimed(item) || (!!claimingKey && claimingKey !== interactionKey(item))"
               @click="claimReward(item)"
             >
+              <template #icon>
+                <img src="/friend-assets/icon-heart.png" alt="" width="13" height="11">
+              </template>
               {{ isClaimed(item) ? '已领取' : '领奖' }}
             </NButton>
           </li>
@@ -642,9 +666,18 @@ onMounted(() => {
             :class="{ 'is-active': relationModal.type === option.type }"
             @click="relationModal.type = option.type"
           >
-            <span class="cf-relation-option__name">{{ option.name }}</span>
-            <span class="cf-relation-option__meta">
-              最多 {{ option.maxCount }} 位 · 需亲密度 {{ option.minIntimacy }}
+            <img
+              v-if="relationIcon(option.type)"
+              class="cf-relation-option__ico"
+              :src="relationIcon(option.type)"
+              alt=""
+            >
+            <span v-else class="cf-relation-option__ico cf-relation-option__ico--text">{{ option.name.slice(0, 1) }}</span>
+            <span class="cf-relation-option__text">
+              <span class="cf-relation-option__name">{{ option.name }}</span>
+              <span class="cf-relation-option__meta">
+                最多 {{ option.maxCount }} 位 · 需亲密度 {{ option.minIntimacy }}
+              </span>
             </span>
           </button>
         </div>
@@ -672,23 +705,58 @@ onMounted(() => {
 </template>
 
 <style scoped>
+/*
+ * 配色来自游戏内密友面板贴图（gui/texture/friendintimacy 图集）：
+ * 粉 #e8749a、橘 #f0a875、奶油 #fff7ee。只作用于密友区域，
+ * 不覆盖全局 --ui-primary，避免整站变粉。
+ */
 .close-friend {
+  --cf-pink: #e8749a;
+  --cf-pink-deep: #cf5d80;
+  --cf-pink-soft: rgba(232, 116, 154, 0.1);
+  --cf-peach: #f0a875;
+  --cf-cream: #fff8f0;
+  --cf-line: rgba(206, 148, 118, 0.18);
+  --cf-glow: rgba(244, 176, 160, 0.3);
   display: flex;
   min-width: 0;
   flex-direction: column;
   gap: 12px;
 }
 
+.dark .close-friend {
+  --cf-pink: #f090b0;
+  --cf-pink-deep: #f7b3c8;
+  --cf-pink-soft: rgba(240, 144, 176, 0.14);
+  --cf-peach: #eaa87c;
+  --cf-cream: rgba(240, 144, 176, 0.07);
+  --cf-line: rgba(240, 144, 176, 0.16);
+  --cf-glow: rgba(240, 144, 176, 0.2);
+}
+
 /* ---- 顶部概览条 ---- */
 .cf-summary {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  padding: 8px 12px;
-  border: 1px solid var(--ui-border);
+  padding: 8px 14px 8px 12px;
+  border: 1px solid var(--cf-line);
   border-radius: var(--ui-radius-card);
-  background: var(--ui-surface);
+  /* 左侧一团淡粉暖光，让概览条和下面的白卡片拉开层次。 */
+  background:
+    radial-gradient(120% 180% at 0% 50%, var(--cf-glow) 0%, transparent 62%),
+    var(--ui-surface);
+}
+
+/* 游戏内密友贴图（粉心 + 星光），纯装饰。 */
+.cf-summary__emblem {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 25px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 3px var(--cf-glow));
 }
 
 .cf-summary__item {
@@ -718,7 +786,7 @@ onMounted(() => {
 
 .cf-summary__icon {
   align-self: center;
-  color: var(--ui-muted);
+  color: var(--cf-pink);
   font-size: 13px;
 }
 
@@ -729,9 +797,9 @@ onMounted(() => {
 /* ---- 卡片 ---- */
 .cf-card {
   padding: 14px 16px;
-  border: 1px solid var(--ui-border);
+  border: 1px solid var(--cf-line);
   border-radius: var(--ui-radius-card);
-  background: var(--ui-surface);
+  background: linear-gradient(180deg, var(--cf-cream) 0, var(--ui-surface) 88px);
   box-shadow: var(--ui-shadow-sm);
 }
 
@@ -740,6 +808,8 @@ onMounted(() => {
   align-items: center;
   gap: 8px;
   margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--cf-line);
 }
 
 .cf-card__head h3 {
@@ -752,15 +822,18 @@ onMounted(() => {
 }
 
 .cf-card__icon {
-  color: var(--ui-primary);
-  font-size: 16px;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 2px rgba(96, 56, 44, 0.14));
 }
 
 .cf-badge {
   padding: 1px 8px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--ui-primary) 14%, transparent);
-  color: var(--ui-primary);
+  background: var(--cf-pink-soft);
+  color: var(--cf-pink-deep);
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -792,8 +865,14 @@ onMounted(() => {
   grid-template-columns: 46px max-content minmax(150px, 540px) minmax(300px, 1fr) auto;
   align-items: center;
   gap: 8px 14px;
-  padding: 12px 4px;
-  border-top: 1px solid color-mix(in srgb, var(--ui-border) 70%, transparent);
+  padding: 12px 6px;
+  border-top: 1px solid var(--cf-line);
+  border-radius: 10px;
+  transition: background 0.15s ease;
+}
+
+.cf-friend:hover {
+  background: color-mix(in srgb, var(--cf-pink) 5%, transparent);
 }
 
 .cf-friend:first-child {
@@ -801,32 +880,40 @@ onMounted(() => {
   padding-top: 2px;
 }
 
+/* 头像外圈是粉→橘渐变描边，贴近游戏内密友头像框的观感。 */
 .cf-avatar {
   flex: 0 0 auto;
   width: 46px;
   height: 46px;
-  overflow: hidden;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--ui-muted) 18%, transparent);
+  padding: 2px;
+  border-radius: 14px;
+  background: linear-gradient(145deg, var(--cf-pink), var(--cf-peach));
+  box-shadow: 0 2px 7px var(--cf-glow);
 }
 
 .cf-avatar--sm {
   width: 38px;
   height: 38px;
-  border-radius: 10px;
+  border-radius: 12px;
 }
 
 .cf-avatar img {
   width: 100%;
   height: 100%;
+  border-radius: 12px;
+  background: var(--ui-surface-solid, #fff);
   object-fit: cover;
+}
+
+.cf-avatar--sm img {
+  border-radius: 10px;
 }
 
 .cf-avatar.is-empty {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--ui-muted);
+  color: #fff;
   font-size: 18px;
 }
 
@@ -884,15 +971,17 @@ onMounted(() => {
 }
 
 .cf-intimacy-line strong {
-  color: var(--ui-ink);
-  font-size: 14px;
+  color: var(--cf-pink-deep);
+  font-size: 15px;
   font-weight: 600;
   letter-spacing: 0.2px;
 }
 
 .cf-heart {
-  color: var(--ui-danger, #e5484d);
-  font-size: 13px;
+  flex: 0 0 auto;
+  width: 16px;
+  height: 13px;
+  object-fit: contain;
 }
 
 .cf-intimacy__meta {
@@ -924,21 +1013,30 @@ onMounted(() => {
   height: 8px;
   overflow: hidden;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--ui-muted) 14%, transparent);
-  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.08);
+  background: color-mix(in srgb, var(--cf-pink) 13%, transparent);
+  box-shadow: inset 0 1px 2px rgba(120, 60, 60, 0.1);
 }
 
+/* 粉→橘果冻条：游戏内亲密度条的配色，末端加深，条内再加一层反光。 */
 .cf-meter__fill {
+  position: relative;
   height: 100%;
-  min-width: 2px;
+  min-width: 3px;
+  overflow: hidden;
   border-radius: 999px;
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--ui-primary) 55%, transparent),
-    var(--ui-primary)
-  );
-  box-shadow: 0 0 6px color-mix(in srgb, var(--ui-primary) 30%, transparent);
+  background: linear-gradient(90deg, var(--cf-peach), var(--cf-pink) 58%, var(--cf-pink-deep));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--cf-pink) 45%, transparent);
   transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.cf-meter__shine {
+  position: absolute;
+  top: 1px;
+  right: 6px;
+  left: 4px;
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.04));
 }
 
 .cf-friend__stats {
@@ -950,9 +1048,13 @@ onMounted(() => {
   justify-self: stretch;
   width: 100%;
   padding: 4px 0;
-  border: 1px solid color-mix(in srgb, var(--ui-border) 85%, transparent);
+  border: 1px solid var(--cf-line);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--ui-muted) 6%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--cf-pink) 5%, transparent),
+    color-mix(in srgb, var(--cf-peach) 5%, transparent)
+  );
 }
 
 .cf-stat {
@@ -1036,6 +1138,12 @@ onMounted(() => {
   flex: 0 0 auto;
 }
 
+.cf-claim :deep(.n-button__icon) {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 3px;
+}
+
 .cf-level {
   padding: 0 6px;
   border-radius: 6px;
@@ -1045,23 +1153,40 @@ onMounted(() => {
   font-variant-numeric: tabular-nums;
 }
 
-/* 关系等级：跟在亲密度后面，用主色胶囊和「玩家 Lv.」区分开。 */
+/* 关系等级：奶油胶囊 + 粉字，和「玩家 Lv.」的灰胶囊区分开。 */
 .cf-level--relation {
-  padding: 1px 7px;
-  background: color-mix(in srgb, var(--ui-primary) 16%, transparent);
-  color: var(--ui-primary);
+  padding: 1px 8px;
+  border: 1px solid color-mix(in srgb, var(--cf-peach) 46%, transparent);
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--ui-surface-solid, #fff), var(--cf-cream));
+  color: var(--cf-pink-deep);
   font-weight: 600;
-  line-height: 1.5;
+  line-height: 1.55;
+  box-shadow: 0 1px 2px var(--cf-glow);
 }
 
+/* 关系标签按类型上色：恋人粉、姐妹紫、兄弟蓝、农友绿，扫一眼就能区分。 */
 .cf-relation {
-  padding: 0 6px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--ui-primary) 14%, transparent);
-  color: var(--ui-primary);
+  --cf-tag: var(--cf-pink);
+  --cf-tag-ink: var(--cf-pink-deep);
+  padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--cf-tag) 26%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--cf-tag) 12%, transparent);
+  color: var(--cf-tag-ink);
   font-size: 11px;
   font-weight: 600;
 }
+
+.cf-relation--1 { --cf-tag: #e8749a; --cf-tag-ink: #c9527a; }
+.cf-relation--2 { --cf-tag: #b06abd; --cf-tag-ink: #8f4d9c; }
+.cf-relation--3 { --cf-tag: #5b8fc9; --cf-tag-ink: #3f72a8; }
+.cf-relation--4 { --cf-tag: #4f9b6a; --cf-tag-ink: #377a51; }
+
+.dark .cf-relation--1 { --cf-tag: #f090b0; --cf-tag-ink: #f7b3c8; }
+.dark .cf-relation--2 { --cf-tag: #c99ad6; --cf-tag-ink: #dcb6e6; }
+.dark .cf-relation--3 { --cf-tag: #82b6d6; --cf-tag-ink: #a8cde4; }
+.dark .cf-relation--4 { --cf-tag: #6cc2a1; --cf-tag-ink: #96d6bd; }
 
 .cf-dot {
   width: 7px;
@@ -1081,7 +1206,7 @@ onMounted(() => {
 }
 
 .cf-line em {
-  color: var(--ui-primary);
+  color: var(--cf-pink-deep);
   font-style: normal;
   font-weight: 600;
 }
@@ -1109,25 +1234,52 @@ onMounted(() => {
 
 .cf-relation-option {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 10px;
   padding: 8px 10px;
-  border: 1px solid var(--ui-border);
-  border-radius: 10px;
+  border: 1px solid var(--cf-line);
+  border-radius: 12px;
   background: var(--ui-surface-solid, #fff);
   color: inherit;
   cursor: pointer;
   text-align: left;
-  transition: border-color 0.15s, background 0.15s;
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
 }
 
 .cf-relation-option:hover {
-  border-color: color-mix(in srgb, var(--ui-primary) 40%, transparent);
+  border-color: color-mix(in srgb, var(--cf-pink) 42%, transparent);
 }
 
 .cf-relation-option.is-active {
-  border-color: var(--ui-primary);
-  background: color-mix(in srgb, var(--ui-primary) 10%, transparent);
+  border-color: var(--cf-pink);
+  background: color-mix(in srgb, var(--cf-pink) 8%, transparent);
+  box-shadow: 0 2px 8px var(--cf-glow);
+}
+
+/* 恋人 / 姐妹用游戏内插画，兄弟 / 农友用首字圆形兜底，四格高度一致。 */
+.cf-relation-option__ico {
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+}
+
+.cf-relation-option__ico--text {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--cf-pink-soft);
+  color: var(--cf-pink-deep);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.cf-relation-option__text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .cf-relation-option__name {
