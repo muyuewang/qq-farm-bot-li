@@ -1533,6 +1533,9 @@ async function handleApiCall(msg: any): Promise<void> {
                 case 'setCloseFriendRemark':
                     result = await require('../services/close-friend').setCloseFriendRemark(args[0], args[1]);
                     break;
+                case 'claimCloseFriendReward':
+                    result = await require('../services/close-friend').claimCloseFriendReward(args[0], args[1]);
+                    break;
                 case 'markCloseFriendApplicationsViewed':
                     result = await require('../services/close-friend').markApplicationsViewed(args[0]);
                     break;

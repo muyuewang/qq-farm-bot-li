@@ -171,6 +171,41 @@ async function runAction(gid: string, action: () => Promise<void>, okText: strin
   }
 }
 
+/**
+ * 互动记录领奖。
+ *
+ * ClaimCloseFriendReward 回包是空 body，服务端也不下发「已领取」标记，
+ * 所以用「gid + 记录时间戳」在本地记住已领过的记录，避免同一按钮被连点重复请求。
+ */
+const claimedKeys = ref<Set<string>>(new Set())
+const claimingKey = ref('')
+
+function interactionKey(item: { gid: string; createdAt: number }) {
+  return `${item.gid}-${item.createdAt}`
+}
+
+function isClaimed(item: { gid: string; createdAt: number }) {
+  return claimedKeys.value.has(interactionKey(item))
+}
+
+async function claimReward(item: { gid: string; createdAt: number; eventType: number }) {
+  const key = interactionKey(item)
+  if (claimingKey.value || claimedKeys.value.has(key))
+    return
+  claimingKey.value = key
+  try {
+    await closeFriendStore.claimReward(item.gid, item.eventType || 1)
+    claimedKeys.value = new Set(claimedKeys.value).add(key)
+    toast.success('奖励已领取')
+  }
+  catch (cause: any) {
+    toast.error(cause?.message || '领奖失败')
+  }
+  finally {
+    claimingKey.value = ''
+  }
+}
+
 function applyFriend(gid: string, relationType: number) {
   const name = relationOptions.value.find(item => item.type === relationType)?.name || `类型 ${relationType}`
   return runAction(gid, () => closeFriendStore.apply(gid, relationType), `已发送「${name}」关系申请`)
@@ -516,6 +551,17 @@ onMounted(() => {
               </p>
             </div>
             <span class="cf-row__time">{{ formatTime(item.createdAt) }}</span>
+            <NButton
+              size="tiny"
+              secondary
+              class="cf-claim"
+              :type="isClaimed(item) ? 'default' : 'primary'"
+              :loading="claimingKey === interactionKey(item)"
+              :disabled="isClaimed(item) || (!!claimingKey && claimingKey !== interactionKey(item))"
+              @click="claimReward(item)"
+            >
+              {{ isClaimed(item) ? '已领取' : '领奖' }}
+            </NButton>
           </li>
         </ul>
       </section>
@@ -959,6 +1005,11 @@ onMounted(() => {
   color: var(--ui-muted);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+}
+
+/* 领奖按钮固定在行尾，不参与收缩，长昵称先省略。 */
+.cf-claim {
+  flex: 0 0 auto;
 }
 
 .cf-level {
