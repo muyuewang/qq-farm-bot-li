@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import type { CloseFriendDto } from '@/stores/close-friend'
+import type { CloseFriendDto, CloseFriendRelationOptionDto } from '@/stores/close-friend'
 import { NButton } from 'naive-ui/es/button'
-import { NInput } from 'naive-ui/es/input'
 import { NModal } from 'naive-ui/es/modal'
 import { NPopconfirm } from 'naive-ui/es/popconfirm'
+import { NSelect } from 'naive-ui/es/select'
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, watch } from 'vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
@@ -18,7 +18,7 @@ const toast = useToastStore()
 
 const { currentAccountId, currentAccount } = storeToRefs(accountStore)
 const currentAccountRunning = computed(() => !!currentAccount.value?.running)
-const { overview, loading, error } = storeToRefs(closeFriendStore)
+const { overview, loading, error, options } = storeToRefs(closeFriendStore)
 
 const avatarErrors = ref<Set<string>>(new Set())
 
@@ -42,11 +42,16 @@ function weeklyDepleted(gid: string) {
 }
 
 /**
- * 亲密度进度：抓包里 intimacyNext 会小于当前亲密度（例如 370/130），
- * 直接相除会越界成 100%+ 的假进度，这里用两者较大值作分母，进度条永不超过 100%。
+ * 亲密度进度：抓包里 f7(已获) + f8(还差) 三个样本恒为 500
+ * （100+400、230+270、370+130），所以 f8 是「本级还差」，分母必须是两者之和。
+ * 旧写法取 max(intimacy, next) 会把 370/130 算成 100%。
  */
 function intimacyTotal(friend: CloseFriendDto) {
-  return Math.max(Number(friend.intimacyNext) || 0, Number(friend.intimacy) || 0)
+  const intimacy = Number(friend.intimacy) || 0
+  const next = Number(friend.intimacyNext) || 0
+  if (next <= 0)
+    return intimacy
+  return intimacy + next
 }
 
 function intimacyPercent(friend: CloseFriendDto) {
@@ -56,9 +61,9 @@ function intimacyPercent(friend: CloseFriendDto) {
   return Math.max(0, Math.min(100, Math.round((friend.intimacy / total) * 100)))
 }
 
-/** 当前亲密度已越过 next 时不展示 "/ next"，避免出现 370 / 130 这种看不懂的分数。 */
+/** f8 是「本级还差多少」，只要大于 0 就值得展示。 */
 function showIntimacyNext(friend: CloseFriendDto) {
-  return (Number(friend.intimacyNext) || 0) > (Number(friend.intimacy) || 0)
+  return (Number(friend.intimacyNext) || 0) > 0
 }
 
 function formatTime(seconds: number) {
@@ -76,16 +81,17 @@ function formatNumber(value: number) {
   return Number(value || 0).toLocaleString('zh-CN')
 }
 
-/** 关系类型只有 3=兄弟 经抓包确证，其它值显示原始数字，不猜中文。 */
+/** 关系类型名由服务端下发（后端 closeFriendOptions），这里只做兜底显示。 */
 function relationLabel(type: number, name: string) {
   if (name)
     return name
   return type > 0 ? `类型 ${type}` : '未知关系'
 }
 
-function relationText(friend: CloseFriendDto) {
-  const base = relationLabel(friend.relationType, friend.relationTypeName)
-  return friend.relationLevel > 0 ? `${base} ${friend.relationLevel} 级` : base
+/** 密友列表与互动记录共用：「兄弟 1 级」；设置过称谓时用称谓替代关系名，与游戏内一致。 */
+function relationText(item: { relationType: number; relationTypeName: string; relationLevel: number; remark?: string }) {
+  const base = item.remark || relationLabel(item.relationType, item.relationTypeName)
+  return item.relationLevel > 0 ? `${base} ${item.relationLevel} 级` : base
 }
 
 function canShowAvatar(key: string, url: string) {
@@ -100,6 +106,8 @@ async function load(force = false) {
   if (!currentAccountId.value)
     return
   avatarErrors.value = new Set()
+  // 选项是全局配置，取一次即可（内部已做幂等）。
+  closeFriendStore.fetchOptions()
   await closeFriendStore.fetchOverview(currentAccountId.value, force)
   if (error.value)
     toast.error(error.value)
@@ -109,12 +117,43 @@ async function load(force = false) {
 // 协议已用 TSDK 还原：申请 / 接受 / 拒绝 / 解除都只发目标 GID，
 // 申请多一个关系类型，改称谓多一个字符串。
 const busyGid = ref('')
-const remarkModal = ref<{ open: boolean; gid: string; name: string; value: string }>({
+const remarkModal = ref<{ open: boolean; gid: string; name: string; value: string; relationType: number }>({
   open: false,
   gid: '',
   name: '',
   value: '',
+  relationType: 3,
 })
+
+/** 建立关系弹窗：关系类型来自服务端下发的选项，默认兄弟（唯一确证值）。 */
+const relationModal = ref<{ open: boolean; gid: string; name: string; type: number }>({
+  open: false,
+  gid: '',
+  name: '',
+  type: 3,
+})
+
+const remarkSelectOptions = computed(() =>
+  remarkOptionsOf(remarkModal.value.relationType).map(value => ({ label: value, value })),
+)
+
+/** 选项接口失败时的兜底（顺序与客户端「选择关系」面板一致）。 */
+const FALLBACK_RELATIONS: CloseFriendRelationOptionDto[] = [
+  { type: 1, name: '恋人', verified: false },
+  { type: 2, name: '农友', verified: false },
+  { type: 3, name: '兄弟', verified: true },
+  { type: 4, name: '姐妹', verified: false },
+]
+
+const relationOptions = computed<CloseFriendRelationOptionDto[]>(() =>
+  options.value?.relations?.length ? options.value.relations : FALLBACK_RELATIONS,
+)
+
+/** 称谓按关系类型取：服务端只确证了兄弟关系的五项，其它关系返回空数组。 */
+function remarkOptionsOf(relationType: number): string[] {
+  const group = options.value?.remarks?.find(item => Number(item.relationType) === Number(relationType))
+  return group?.options ?? []
+}
 
 async function runAction(gid: string, action: () => Promise<void>, okText: string) {
   if (busyGid.value)
@@ -132,8 +171,25 @@ async function runAction(gid: string, action: () => Promise<void>, okText: strin
   }
 }
 
-function applyFriend(gid: string) {
-  return runAction(gid, () => closeFriendStore.apply(gid, 3), '已发送密友申请')
+function applyFriend(gid: string, relationType: number) {
+  const name = relationOptions.value.find(item => item.type === relationType)?.name || `类型 ${relationType}`
+  return runAction(gid, () => closeFriendStore.apply(gid, relationType), `已发送「${name}」关系申请`)
+}
+
+function openRelation(gid: string, name: string) {
+  if (busyGid.value)
+    return
+  relationModal.value = { open: true, gid, name, type: 3 }
+}
+
+function closeRelation() {
+  relationModal.value = { ...relationModal.value, open: false }
+}
+
+async function confirmRelation() {
+  const { gid, type } = relationModal.value
+  closeRelation()
+  await applyFriend(gid, type)
 }
 
 function acceptFriend(gid: string) {
@@ -164,10 +220,13 @@ function dissolveFriend(gid: string) {
   return runAction(gid, () => closeFriendStore.dissolve(gid), '已解除密友关系')
 }
 
-function openRemark(gid: string, name: string, current: string) {
+function openRemark(gid: string, name: string, current: string, relationType: number) {
   if (busyGid.value)
     return
-  remarkModal.value = { open: true, gid, name, value: current || '' }
+  // 称谓必须是服务端下发选项里的某一个，旧值不在列表内就回落到第一项。
+  const allowed = remarkOptionsOf(relationType)
+  const value = allowed.includes(current) ? current : (allowed[0] ?? '')
+  remarkModal.value = { open: true, gid, name, value, relationType }
 }
 
 function closeRemark() {
@@ -175,12 +234,16 @@ function closeRemark() {
 }
 
 function saveRemark() {
-  const { gid, value } = remarkModal.value
+  const { gid, value, relationType } = remarkModal.value
   const remark = String(value || '').trim()
   if (!gid)
     return
+  if (!remarkOptionsOf(relationType).includes(remark)) {
+    toast.error('请从服务端下发的称谓选项里选择')
+    return
+  }
   closeRemark()
-  return runAction(gid, () => closeFriendStore.setRemark(gid, remark), remark ? '称谓已更新' : '称谓已清除')
+  return runAction(gid, () => closeFriendStore.setRemark(gid, remark), `称谓已改为「${remark}」`)
 }
 
 watch(currentAccountId, () => {
@@ -260,7 +323,6 @@ onMounted(() => {
               <div class="cf-friend__gid">GID {{ friend.gid }}</div>
               <div class="cf-friend__tags">
                 <span class="cf-relation">{{ relationText(friend) }}</span>
-                <span v-if="friend.remark" class="cf-remark">{{ friend.remark }}</span>
               </div>
             </div>
 
@@ -268,9 +330,9 @@ onMounted(() => {
               <div class="cf-intimacy-line">
                 <span class="cf-heart i-carbon-favorite" />
                 <strong>{{ formatNumber(friend.intimacy) }}</strong>
+                <span v-if="friend.relationLevel > 0" class="cf-level cf-level--relation">{{ friend.relationLevel }} 级</span>
                 <span class="cf-intimacy__meta">
-                  <template v-if="friend.relationLevel > 0">{{ friend.relationLevel }} 级</template>
-                  <template v-if="showIntimacyNext(friend)">{{ formatNumber(friend.intimacyNext) }}</template>
+                  <template v-if="showIntimacyNext(friend)">本级 · 还差 {{ formatNumber(friend.intimacyNext) }}</template>
                 </span>
               </div>
               <div class="cf-meter" :title="`亲密度 ${formatNumber(friend.intimacy)} / ${formatNumber(intimacyTotal(friend))}`">
@@ -305,7 +367,12 @@ onMounted(() => {
             </div>
 
             <div class="cf-friend__ops">
-              <NButton size="small" secondary :disabled="!!busyGid" @click="openRemark(friend.gid, friend.name, friend.remark)">
+              <NButton
+                size="small"
+                secondary
+                :disabled="!!busyGid"
+                @click="openRemark(friend.gid, friend.name, friend.remark, friend.relationType)"
+              >
                 改称谓
               </NButton>
               <NButton
@@ -407,8 +474,8 @@ onMounted(() => {
               </p>
             </div>
             <div class="cf-row__ops">
-              <NButton size="tiny" secondary :loading="busyGid === cand.gid" :disabled="!!busyGid" @click="applyFriend(cand.gid)">
-                建立兄弟关系
+              <NButton size="tiny" secondary :loading="busyGid === cand.gid" :disabled="!!busyGid" @click="openRelation(cand.gid, cand.name)">
+                建立关系
               </NButton>
             </div>
           </li>
@@ -441,7 +508,7 @@ onMounted(() => {
             <div class="cf-row__main">
               <div class="cf-friend__name">
                 <strong>{{ item.name || `GID:${item.gid}` }}</strong>
-                <span class="cf-relation">{{ relationLabel(item.relationType, item.relationTypeName) }} {{ item.relationLevel }} 级</span>
+                <span class="cf-relation">{{ relationText(item) }}</span>
               </div>
               <p class="cf-line">
                 {{ item.eventLabel || `事件 ${item.eventType}` }}
@@ -462,12 +529,60 @@ onMounted(() => {
         :bordered="false"
         @update:show="(value: boolean) => { if (!value) closeRemark() }"
       >
-        <p class="cf-muted">给 {{ remarkModal.name || remarkModal.gid }} 设置一个只有你能看到的称谓，留空表示清除。</p>
-        <NInput v-model:value="remarkModal.value" maxlength="16" show-count placeholder="例如：老搭档" />
+        <p class="cf-muted">
+          称谓是固定选项（与游戏内「选择称谓」一致），选项由服务端下发，不能自由填写。
+          当前对象：{{ remarkModal.name || remarkModal.gid }}
+        </p>
+        <NSelect
+          v-model:value="remarkModal.value"
+          :options="remarkSelectOptions"
+          :style="{ width: '100%' }"
+          :disabled="remarkSelectOptions.length === 0"
+          placeholder="选择一个称谓"
+        />
+        <p v-if="remarkSelectOptions.length" class="cf-tip">
+          可选：{{ remarkSelectOptions.map(item => item.label).join(' / ') }}
+        </p>
+        <p v-else class="cf-tip">该关系类型暂时没有可用的称谓选项。</p>
         <template #footer>
           <div class="cf-remark-actions">
             <NButton size="small" secondary @click="closeRemark">取消</NButton>
-            <NButton size="small" type="primary" @click="saveRemark">保存</NButton>
+            <NButton size="small" type="primary" :disabled="remarkSelectOptions.length === 0" @click="saveRemark">保存</NButton>
+          </div>
+        </template>
+      </NModal>
+
+      <NModal
+        :show="relationModal.open"
+        preset="card"
+        title="建立关系"
+        :style="{ width: '440px', maxWidth: '92vw' }"
+        :bordered="false"
+        @update:show="(value: boolean) => { if (!value) closeRelation() }"
+      >
+        <p class="cf-muted">
+          选择要与 {{ relationModal.name || relationModal.gid }} 建立的关系，选项由服务端下发。
+        </p>
+        <div class="cf-relation-picker">
+          <button
+            v-for="option in relationOptions"
+            :key="option.type"
+            type="button"
+            class="cf-relation-option"
+            :class="{ 'is-active': relationModal.type === option.type }"
+            @click="relationModal.type = option.type"
+          >
+            <span class="cf-relation-option__name">{{ option.name }}</span>
+            <span class="cf-relation-option__meta">
+              类型 {{ option.type }}<template v-if="!option.verified"> · 待验证</template>
+            </span>
+          </button>
+        </div>
+        <p class="cf-tip">标「待验证」的取值按客户端面板顺序推断，尚未被抓包确证。</p>
+        <template #footer>
+          <div class="cf-remark-actions">
+            <NButton size="small" secondary @click="closeRelation">取消</NButton>
+            <NButton size="small" type="primary" @click="confirmRelation">发送申请</NButton>
           </div>
         </template>
       </NModal>
@@ -855,6 +970,15 @@ onMounted(() => {
   font-variant-numeric: tabular-nums;
 }
 
+/* 关系等级：跟在亲密度后面，用主色胶囊和「玩家 Lv.」区分开。 */
+.cf-level--relation {
+  padding: 1px 7px;
+  background: color-mix(in srgb, var(--ui-primary) 16%, transparent);
+  color: var(--ui-primary);
+  font-weight: 600;
+  line-height: 1.5;
+}
+
 .cf-relation {
   padding: 0 6px;
   border-radius: 6px;
@@ -862,14 +986,6 @@ onMounted(() => {
   color: var(--ui-primary);
   font-size: 11px;
   font-weight: 600;
-}
-
-.cf-remark {
-  padding: 0 6px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--ui-warning) 14%, transparent);
-  color: var(--ui-warning);
-  font-size: 11px;
 }
 
 .cf-dot {
@@ -908,12 +1024,62 @@ onMounted(() => {
   gap: 8px;
 }
 
+/* ---- 建立关系：关系类型选择 ---- */
+.cf-relation-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.cf-relation-option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  background: var(--ui-surface-solid, #fff);
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.cf-relation-option:hover {
+  border-color: color-mix(in srgb, var(--ui-primary) 40%, transparent);
+}
+
+.cf-relation-option.is-active {
+  border-color: var(--ui-primary);
+  background: color-mix(in srgb, var(--ui-primary) 10%, transparent);
+}
+
+.cf-relation-option__name {
+  color: var(--ui-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cf-relation-option__meta {
+  color: var(--ui-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---- 空态与错误 ---- */
 .cf-muted {
   margin: 0;
   color: var(--ui-muted);
   font-size: 12px;
   line-height: 1.7;
+}
+
+.cf-tip {
+  margin: 8px 0 0;
+  color: var(--ui-subtle, var(--ui-muted));
+  font-size: 11px;
+  line-height: 1.6;
 }
 
 .cf-error {

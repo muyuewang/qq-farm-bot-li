@@ -11,8 +11,15 @@ export {};
  */
 
 const { getAccId, handleApiError } = require('./middleware');
+const { getCloseFriendOptions } = require('../../config/closeFriendOptions');
 
 function mountCloseFriendRoutes(app: Application, ctx: AdminContext): void {
+    // 关系类型与称谓选项：服务端没有下发列表的接口，统一由后端配置出，
+    // 前端建关系 / 改称谓都从这里取，避免把文案写死在页面里。
+    app.get('/api/close-friend/options', (_req: Request, res: Response) => {
+        return res.json({ ok: true, data: getCloseFriendOptions() });
+    });
+
     app.get('/api/close-friend', async (req: Request, res: Response) => {
         const id = getAccId(ctx, req);
         if (!id) return res.status(400).json({ ok: false, error: 'Missing x-account-id' });

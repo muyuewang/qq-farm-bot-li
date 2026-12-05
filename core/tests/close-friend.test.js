@@ -27,6 +27,11 @@ test.before(async () => { await loadProto(); });
 const FRIENDS_MUYUE = '0a8c0108f5effbc70410031a06e99d9ee4bb99224e68747470733a2f2f746869726471712e716c6f676f2e636e2f71716170702f313131323338363032392f38413039343134343430383042413433413936414434333436453436413142452f3130303001386440900350015a09080110acb50818d0316092016a0708ed10100120116a0808ebbc18100220047a001801';
 /** 非仙 → 沐月（frame 310，AcceptCloseFriend 回包） */
 const FRIENDS_FEIXIAN = '0a8e0108f9d6ffc50410031a06e6b290e69c88224e68747470733a2f2f746869726471712e716c6f676f2e636e2f71716170702f313131323338363032392f33333541384131303434433335313044323139444538383436364135453833462f3130303001386440900350015a0b08011086d80918f72a200a609e016a0808eabc18100220036a0708ed10100120117a00';
+/**
+ * 同一密友涨到 230 / 270 之后的回包：服务端不再下发 f10（关系等级）。
+ * 抓包里 100+400、230+270 都等于 500，说明等级没变，缺字段只是省略了默认值 1。
+ */
+const FRIENDS_FEIXIAN_NO_LEVEL = '0a8d0108f5effbc70410031a06e99d9ee4bb99224e68747470733a2f2f746869726471712e716c6f676f2e636e2f71716170702f313131323338363032392f38413039343134343430383042413433413936414434333436453436413142452f313030300138e601408e025a0b080110acb50818d031200a6092016a0708ed10100120116a0808ebbc18100220047a001801';
 /** 沐月 申请 非仙 建立兄弟关系（frame 298） */
 const APPLICATIONS = '0a800108f9d6ffc5041206e6b290e69c881a4e68747470733a2f2f746869726471712e716c6f676f2e636e2f71716170702f313131323338363032392f33333541384131303434433335313044323139444538383436364135453833462f3130302001280330f0f0cdd8063801409e014a0808eabc18100220034a0708ed1010012011';
 /** 建立关系候选好友（frame 262） */
@@ -163,12 +168,42 @@ test('服务层：密友列表映射成带中文关系名与统计的 DTO', asyn
     assert.equal(friend.avatarFrames.length, 2);
 });
 
-test('服务层：未确认的关系类型不硬翻中文，避免误导', () => {
-    // 只有确证过的 3=兄弟 才给中文名，其它值一律空字符串交给前端显示数字。
+test('服务层：服务端省略 f10 时关系等级按默认 1 级处理', async () => {
+    // 230 / 270 的回包里没有 f10，若当 0 处理，前端 v-if 会把「兄弟 1 级」整块藏掉。
+    closeFriend.resetCloseFriendCache();
+    captured.length = 0;
+    failures.clear();
+    replies.clear();
+    replies.set('GetCloseFriends', FRIENDS_FEIXIAN_NO_LEVEL);
+
+    const data = await closeFriend.fetchFriends();
+    const friend = data.friends[0];
+    assert.equal(friend.intimacy, 230);
+    assert.equal(friend.intimacyNext, 270);
+    assert.equal(friend.intimacy + friend.intimacyNext, 500);
+    assert.equal(friend.relationLevel, 1);
+    assert.equal(friend.relationTypeName, '兄弟');
+});
+
+test('选项：关系类型与称谓由后端配置下发，前端不再写死', () => {
+    // 服务端没有下发列表的接口，两组文案统一收在 config/closeFriendOptions，
+    // 通过 GET /api/close-friend/options 给前端。3=兄弟 抓包确证，1/2/4 按面板顺序推断。
     assert.equal(closeFriend.RELATION_TYPE_CONFIRMED[3], '兄弟');
-    assert.equal(closeFriend.RELATION_TYPE_CONFIRMED[1], undefined);
-    assert.equal(closeFriend.RELATION_TYPE_CONFIRMED[2], undefined);
-    assert.equal(closeFriend.RELATION_TYPE_CONFIRMED[4], undefined);
+    assert.equal(closeFriend.RELATION_TYPE_CONFIRMED[1], '恋人');
+    assert.equal(closeFriend.RELATION_TYPE_CONFIRMED[2], '农友');
+    assert.equal(closeFriend.RELATION_TYPE_CONFIRMED[4], '姐妹');
+
+    const options = closeFriend.getCloseFriendOptions();
+    assert.deepEqual(options.relations.map((item) => item.type), [1, 2, 3, 4]);
+    assert.deepEqual(options.relations.map((item) => item.name), ['恋人', '农友', '兄弟', '姐妹']);
+    assert.equal(options.relations.filter((item) => item.verified).length, 1);
+    assert.equal(options.relations.find((item) => item.type === 3).verified, true);
+
+    const brotherRemarks = options.remarks.find((item) => item.relationType === 3);
+    assert.equal(brotherRemarks.relationName, '兄弟');
+    assert.deepEqual(brotherRemarks.options, ['兄弟', '老弟', '好厚米', '义父', '逆子']);
+    // 未确证的关系类型没有称谓选项，前端会显示「暂无可用称谓」。
+    assert.equal(options.remarks.find((item) => item.relationType === 1), undefined);
 });
 
 test('服务层：互动记录事件文案', async () => {
@@ -248,6 +283,15 @@ test('写操作：申请/解除/拒绝/改称谓/标记已读 的请求字节与
     await closeFriend.applyCloseFriend('1224669173', 3);
     assert.equal(captured.at(-1).method, 'ApplyCloseFriend');
     assert.equal(captured.at(-1).body.toString('hex'), '08f5effbc7041003');
+
+    // 四种关系类型都只改 f2 的值：1 恋人 / 2 农友 / 3 兄弟 / 4 姐妹。
+    for (const relationType of [1, 2, 4]) {
+        await closeFriend.applyCloseFriend('1224669173', relationType);
+        assert.equal(
+            captured.at(-1).body.toString('hex'),
+            `08f5effbc70410${relationType.toString(16).padStart(2, '0')}`,
+        );
+    }
 
     // 抓包回包 body = 1202 1001：f2 是 message，内含 code=1
     replies.set('DissolveCloseFriend', '12021001');

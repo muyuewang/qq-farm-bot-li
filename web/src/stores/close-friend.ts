@@ -139,18 +139,64 @@ export interface CloseFriendOverviewDto {
   cached: boolean
 }
 
+export interface CloseFriendRelationOptionDto {
+  type: number
+  name: string
+  /** 是否已被抓包确证；false 表示按客户端面板顺序推断 */
+  verified: boolean
+}
+
+export interface CloseFriendRemarkGroupDto {
+  relationType: number
+  relationName: string
+  options: string[]
+}
+
+/** 由服务端下发的「关系类型 / 称谓」选项，页面不再写死文案。 */
+export interface CloseFriendOptionsDto {
+  relations: CloseFriendRelationOptionDto[]
+  remarks: CloseFriendRemarkGroupDto[]
+}
+
 export const useCloseFriendStore = defineStore('close-friend', () => {
   const overview = ref<CloseFriendOverviewDto | null>(null)
+  const options = ref<CloseFriendOptionsDto | null>(null)
   const loading = ref(false)
   const error = ref('')
   const accountId = ref('')
   let requestVersion = 0
+  let optionsInFlight: Promise<void> | null = null
 
   function reset() {
     overview.value = null
     error.value = ''
     loading.value = false
     accountId.value = ''
+  }
+
+  /** 选项是全局静态配置，取到一次就够；失败静默，页面用兜底文案。 */
+  async function fetchOptions(): Promise<void> {
+    if (options.value)
+      return
+    if (optionsInFlight)
+      return optionsInFlight
+    optionsInFlight = (async () => {
+      try {
+        const response = await api.get('/api/close-friend/options', {
+          skipErrorToast: true,
+          timeout: 8000,
+        } as any)
+        if (response.data?.ok)
+          options.value = response.data.data as CloseFriendOptionsDto
+      }
+      catch {
+        // 静默失败：接口异常时页面仍可用兜底选项渲染
+      }
+      finally {
+        optionsInFlight = null
+      }
+    })()
+    return optionsInFlight
   }
 
   function isCurrent(version: number, id: string) {
@@ -208,7 +254,7 @@ export const useCloseFriendStore = defineStore('close-friend', () => {
     await fetchOverview(acc, true)
   }
 
-  function apply(gid: string, relationType = 3) {
+  function apply(gid: string, relationType: number) {
     return mutate('/api/close-friend/apply', { gid, relationType })
   }
 
@@ -230,9 +276,11 @@ export const useCloseFriendStore = defineStore('close-friend', () => {
 
   return {
     overview,
+    options,
     loading,
     error,
     fetchOverview,
+    fetchOptions,
     reset,
     apply,
     accept,
