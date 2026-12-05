@@ -294,7 +294,7 @@ async function callWithPayload(
     return { reply, hex: Buffer.from(replyBody).toString('hex') };
 }
 
-/** 发送建立关系申请。relation_type：1 恋人 / 2 农友 / 3 兄弟 / 4 姐妹（仅 3 有抓包实证）。 */
+/** 发送建立关系申请。relation_type：1 恋人 / 2 姐妹 / 3 兄弟 / 4 农友（客户端配置表 FriendIntimacyRelation 确证）。 */
 function applyCloseFriend(gidInput: unknown, relationTypeInput: unknown = 3): Promise<any> {
     return serializeMutation(async () => {
         const gid = toGidLong(gidInput);

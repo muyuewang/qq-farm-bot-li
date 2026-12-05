@@ -142,8 +142,12 @@ export interface CloseFriendOverviewDto {
 export interface CloseFriendRelationOptionDto {
   type: number
   name: string
-  /** 是否已被抓包确证；false 表示按客户端面板顺序推断 */
+  /** 是否已确证（抓包或客户端配置表）；当前 4 种均为 true */
   verified: boolean
+  /** 该关系最多可建立的人数（FriendIntimacyRelation.max_count） */
+  maxCount?: number
+  /** 建立关系所需最低亲密度（FriendIntimacyRelation.min_intimacy） */
+  minIntimacy?: number
 }
 
 export interface CloseFriendRemarkGroupDto {
