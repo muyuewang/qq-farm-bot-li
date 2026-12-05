@@ -82,6 +82,43 @@ test('互动道具分类：农场级不要求选地块，地块级保持原样',
     assert.equal(items.isSelfFarmPlacementItemMetadata(getItemById(5005)), false, '青蛙只能放好友农场');
 });
 
+// 2026-12-05 11_32_56.har（自己农场放烟花）实测：
+//   放置成功 → 再放第 2 个 → RECV meta.error_code=1033011 / 「互动道具同时存在数量已达上限」
+//   农场主发 Farming{2:host_gid, 5:[6001]} 点燃后，下一次放置立刻成功。
+// 结论：这是「同类道具同时在场上限」，不是物品失效；必须先清理/点燃。
+test('抓包：自己农场连放烟花的上限错误码是 1033011', () => {
+    const items = require('../dist/services/friend-interaction-items');
+    assert.equal(items.INTERACTION_LIMIT_ERROR_CODE, 1033011);
+    assert.equal(items.isInteractionLimitError({ code: '1033011', errorMessage: '互动道具同时存在数量已达上限' }), true);
+    assert.equal(items.isInteractionLimitError({ errorMessage: '互动道具同时存在数量已达上限' }), true);
+    assert.equal(items.isInteractionLimitError({ code: '1001065', errorMessage: '地块状态不符' }), false);
+    assert.equal(items.isInteractionLimitError({ code: '1003008' }), true);
+});
+
+test('抓包：自己农场放烟花的 UseRequest 只有 item + target.host_gid', async () => {
+    const { loadProto, types } = require('../dist/utils/proto');
+    await loadProto();
+    const raw = Buffer.from('0a0908f12e10013098a501120808f9d6ffc5041800', 'hex');
+    const decoded = types.UseRequest.decode(raw);
+    assert.equal(Number(decoded.item.id), 6001);
+    assert.equal(Number(decoded.item.count), 1);
+    assert.equal(Number(decoded.item.uid), 21144);
+    assert.equal(String(decoded.target.host_gid), '1220537209');
+    assert.equal(Number(decoded.target.use_config_id), 0);
+    assert.equal(Number(decoded.target.land_ids?.length || 0), 0);
+});
+
+test('抓包：点燃烟花 = Farming 只带 social_event_item_ids', async () => {
+    const { loadProto, types } = require('../dist/utils/proto');
+    await loadProto();
+    const raw = Buffer.from('10f5effbc704180020002a02f12e', 'hex');
+    const decoded = types.FarmingRequest.decode(raw);
+    // 小号 1224669173 点燃大号放在自己农场的烟花，随后大号就能继续放。
+    assert.equal(String(decoded.host_gid), '1224669173');
+    assert.deepEqual((decoded.social_event_item_ids || []).map(String), ['6001']);
+    assert.equal(Number(decoded.land_ids?.length || 0), 0);
+});
+
 test('互动道具：小兔子 / 烟花 会出现在「可对好友农场使用」列表', async () => {
     const items = require('../dist/services/friend-interaction-items');
     // 直接跑判定链路，不依赖真实背包：模拟 items 的过滤语义

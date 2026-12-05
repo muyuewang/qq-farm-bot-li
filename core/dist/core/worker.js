@@ -1182,7 +1182,10 @@ async function handleApiCall(msg) {
                         result = await require('../services/friend-interaction-items').useSelfInteractionItemBatch(args[0], args[1], args[2] === true);
                         break;
                     case 'useSelfFarmPlacementItem':
-                        result = await require('../services/friend-interaction-items').useSelfFarmPlacementItem(args[0], args[1] === true);
+                        result = await require('../services/friend-interaction-items').useSelfFarmPlacementItem(args[0], args[1] === true, args[2] || {});
+                        break;
+                    case 'cleanOwnFarmPlacementItems':
+                        result = await require('../services/friend-interaction-items').cleanOwnFarmPlacementItems(args[0]);
                         break;
                     case 'doFriendOp':
                         result = await doFriendOperation(args[0], args[1], args[2] === true);

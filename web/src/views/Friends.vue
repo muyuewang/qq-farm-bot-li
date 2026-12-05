@@ -485,6 +485,9 @@ function requestUseFarmInteractionItem(friend: any) {
     const result = await friendStore.useFarmInteractionItem(accountId, key, item.itemId)
     if (!result)
       throw new Error(interactionUseError.value || `${item.name}使用失败`)
+    // 服务端业务拒绝（例如好友农场同类道具已达同时在场上限）仍是 HTTP 200，必须看 successCount。
+    if (Number(result.successCount) <= 0)
+      throw new Error(result.message || `${item.name}使用失败`)
     toast.success(result.message || `已在${name}的农场使用${item.name}`)
     return result
   })

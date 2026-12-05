@@ -9,8 +9,8 @@ const { sendMsgAsync, getUserState, GatewayError } = require('../utils/network')
 const { types } = require('../utils/proto');
 const { toNum } = require('../utils/utils');
 const { getSellConditionContext } = require('./activity-windows');
-const { getAllLands } = require('./farm/api');
-const { buildLandMap, buildLandDetail, getCurrentPhase, getDisplayLandContext, getPlantInteractionEffects, } = require('./farm/land-analysis');
+const { getAllLands, farming } = require('./farm/api');
+const { buildLandMap, buildLandDetail, buildFarmSocialEventDetails, getCurrentPhase, getDisplayLandContext, getPlantInteractionEffects, } = require('./farm/land-analysis');
 const { enterFriendFarm, leaveFriendFarm } = require('./friend/api');
 const { getBag, getBagItems } = require('./warehouse');
 const SPECIAL_INTERACTION_TYPE = 'additemuseitem';
@@ -352,11 +352,26 @@ async function sendFriendFarmItemUse(itemId, stack, friendGid) {
 function normalizedErrorCode(error) {
     return String(error?.code || String(error?.message || '').match(/\bcode=(\d+)\b/)?.[1] || 'FRIEND_INTERACTION_USE_FAILED');
 }
+/**
+ * 服务端「互动道具同时存在数量已达上限」的拒绝。
+ * 2026-12-05 抓包（11_32_56.har）实测：自己农场连放烟花·玉兔望月 6001 时，
+ * 第 2 个起回 code=1033011 / error_message=「互动道具同时存在数量已达上限」；
+ * 农场主发 Farming{5:[6001]} 点燃后立刻可以再放一个，说明这是「同种道具同时在场上限」，
+ * 不是物品不可用也不是地块条件不符，必须先清理/点燃已有道具才能继续。
+ */
+const INTERACTION_LIMIT_ERROR_CODE = 1033011;
+function isInteractionLimitError(error) {
+    const text = `${String(error?.errorMessage || '')} ${String(error?.message || '')}`;
+    return normalizedErrorCode(error) === String(INTERACTION_LIMIT_ERROR_CODE)
+        || /同时存在|数量已达上限|已达上限|达到上限/.test(text)
+        || normalizedErrorCode(error) === '1003008';
+}
 function interactionFailure(itemName, landId, error, target = null) {
     const code = normalizedErrorCode(error);
+    const limitReached = isInteractionLimitError(error);
     const knownMessages = {
         '1001065': `该地块当前不符合${itemName}的使用条件，作物品级或状态可能已变化`,
-        '1003008': `该农场当前已达到${itemName}的使用限制`,
+        '1003008': '该农场同时存在的互动道具已达上限，需要先清理农场里已放置的道具',
         FRIEND_INTERACTION_TARGET_UNAVAILABLE: '该地块已经没有可互动的作物',
     };
     const serverMessage = String(error?.errorMessage || '').trim();
@@ -365,7 +380,10 @@ function interactionFailure(itemName, landId, error, target = null) {
         landId,
         ok: false,
         code,
-        message: knownMessages[code] || businessMessage || serverMessage || `服务器未接受该地块的${itemName}使用请求`,
+        limitReached,
+        message: limitReached
+            ? '该农场同类互动道具同时存在的数量已达上限，需要农场主点燃/清理已放置的道具后才能继续放'
+            : knownMessages[code] || businessMessage || serverMessage || `服务器未接受该地块的${itemName}使用请求`,
         target,
     };
 }
@@ -581,11 +599,40 @@ async function performFriendFarmInteractionItem(friendGidInput, itemIdInput, pro
         if (actualGid !== '0' && actualGid !== friendGid) {
             throw businessError('FRIEND_INTERACTION_HOST_MISMATCH', '进入的好友农场与所选 GID 不一致');
         }
-        await sendFriendFarmItemUse(itemId, stack, friendGid);
         const itemName = String(info.name || `物品${itemId}`);
+        const ownerName = String(enterReply?.basic?.remark || enterReply?.basic?.name || `GID:${friendGid}`);
+        try {
+            await sendFriendFarmItemUse(itemId, stack, friendGid);
+        }
+        catch (error) {
+            if (propagateErrors)
+                throw error;
+            const limitReached = isInteractionLimitError(error);
+            // 好友农场只能由农场主本人点燃/清理（抓包：大号放 → 小号农场主 farming 清理 → 大号再放），
+            // 这里绝不能代清，只把真实原因交回前端。
+            return {
+                hostGid: friendGid,
+                ownerName,
+                itemId: String(itemId),
+                itemName,
+                targetKind: 'farm',
+                protocol: 'item-use',
+                successCount: 0,
+                failureCount: 1,
+                limitReached,
+                requestedLandIds: [],
+                usedLandIds: [],
+                failedLandIds: [],
+                results: [interactionFailure(itemName, '', error)],
+                items: (await getFriendInteractionItems()).items,
+                message: limitReached
+                    ? `${ownerName}的农场这类互动道具已达同时在场上限。好友农场只能由农场主本人点燃/清理，等对方处理后再放`
+                    : String(error?.errorMessage || error?.message || `在${ownerName}的农场使用${itemName}失败`),
+            };
+        }
         return {
             hostGid: friendGid,
-            ownerName: String(enterReply?.basic?.remark || enterReply?.basic?.name || `GID:${friendGid}`),
+            ownerName,
             itemId: String(itemId),
             itemName,
             targetKind: 'farm',
@@ -604,27 +651,150 @@ async function performFriendFarmInteractionItem(friendGidInput, itemIdInput, pro
         await leaveFriendFarm(friendGidNumber);
     }
 }
-/** 在自己农场放置农场级道具（烟花桶 / 小兔子 / 发疯大葱）。 */
-async function performSelfFarmPlacementItem(itemIdInput, propagateErrors = false) {
+/** 自己农场里已放置的农场级互动道具（别人放的烟花 / 兔子 / 大葱 / 青蛙同样计入上限）。 */
+function summarizeFarmSocialEvents(events) {
+    return (Array.isArray(events) ? events : [])
+        .filter((event) => event?.cleanable)
+        .map((event) => ({
+        itemId: String(event.itemId || ''),
+        itemName: String(event.itemName || ''),
+        visitorGid: String(event.visitorGid || ''),
+        occurredAt: String(event.occurredAt || ''),
+        expiresAt: String(event.expiresAt || ''),
+    }));
+}
+async function readSelfFarmPlacementSnapshot() {
+    try {
+        const landsReply = await getAllLands();
+        return summarizeFarmSocialEvents(buildFarmSocialEventDetails(landsReply));
+    }
+    catch {
+        // 读不到现状不影响放置本身，服务端仍会兜底校验。
+        return [];
+    }
+}
+/** 清理请求要带一块有效作物地（抓包：Farming{2: landId, 5:[item_id]}）。 */
+function pickCleanupLandId(lands) {
+    for (const land of (Array.isArray(lands) ? lands : [])) {
+        const id = toNum(land?.id);
+        if (!land?.unlocked || id <= 0)
+            continue;
+        const master = toNum(land?.master_land_id);
+        if (master && master !== id)
+            continue;
+        const phases = land?.plant?.phases;
+        if (Array.isArray(phases) && phases.length > 0)
+            return id;
+    }
+    return 0;
+}
+/**
+ * 清掉自己农场里已放置的农场级互动道具（点燃烟花 / 点掉兔子等）。
+ * 农场主点掉一只兔子 = Farming{2: 一块有效作物地, 5: [6011]}，与一键务农同一条通道；
+ * 回包 FarmingReply.field 4 会带回点燃奖励（抓包：6001 → 经验道具 1101 ×30）。
+ * onlyItemId 只清同种道具：抓包里 1033011 是「同种道具同时在场上限」，先清同类最贴近官方行为。
+ */
+async function cleanSelfFarmPlacementItems(onlyItemId = 0) {
+    const landsReply = await getAllLands();
+    const events = summarizeFarmSocialEvents(buildFarmSocialEventDetails(landsReply));
+    const scoped = onlyItemId > 0
+        ? events.filter((event) => Number(event.itemId) === onlyItemId)
+        : events;
+    const itemIds = [...new Set(scoped.map((event) => Number(event.itemId)).filter((id) => id > 0))];
+    if (itemIds.length === 0)
+        return { cleanedItemIds: [], landId: 0, events, rewards: [] };
+    const landId = pickCleanupLandId(landsReply?.lands || []);
+    if (landId <= 0) {
+        throw businessError('SELF_FARM_PLACEMENT_CLEANUP_UNSUPPORTED', '农场里当前没有可携带清理请求的作物地，暂时无法清掉已放置的互动道具');
+    }
+    const reply = await farming([landId], itemIds);
+    const rewards = (Array.isArray(reply?.social_event_rewards) ? reply.social_event_rewards : [])
+        .flatMap((reward) => (Array.isArray(reward?.items) ? reward.items : []))
+        .map((item) => ({ id: int64String(item?.id), count: int64String(item?.count) }));
+    return { cleanedItemIds: itemIds, landId, events, rewards };
+}
+/**
+ * 在自己农场放置农场级道具（烟花桶 / 小兔子 / 发疯大葱）。
+ * options.cleanExisting：放置前先清掉农场里已有的互动道具；
+ * options.autoRetryAfterClean：撞「同时存在数量已达上限」时自动清理并重试一次（默认开）。
+ */
+async function performSelfFarmPlacementItem(itemIdInput, propagateErrors = false, options = {}) {
     const hostGid = currentAccountGid();
     const itemId = safePositiveNumber(itemIdInput, 'INVALID_FRIEND_INTERACTION_ITEM_ID', 'itemId');
     const info = getItemById(itemId);
     if (!isSelfFarmPlacementItemMetadata(info)) {
         throw businessError('SELF_FARM_PLACEMENT_UNSUPPORTED', '该道具不能放置在自己的农场');
     }
+    const cleanExisting = options?.cleanExisting === true;
+    const autoRetryAfterClean = options?.autoRetryAfterClean !== false;
     const stacks = await resolveUsableStacks(itemId, info, 1);
     const stack = currentStack(stacks);
     const itemName = String(info.name || `物品${itemId}`);
     if (!stack)
         throw businessError('FRIEND_INTERACTION_ITEM_UNAVAILABLE', `${itemName}当前没有可用库存`);
-    try {
+    const existingBefore = await readSelfFarmPlacementSnapshot();
+    let cleanedItemIds = [];
+    let cleanupRewards = [];
+    let cleanupError = '';
+    // 先清同种（抓包里 1033011 是同种道具同时在场上限），同种没有时再清场上全部可清道具。
+    const runCleanup = async () => {
+        try {
+            let outcome = await cleanSelfFarmPlacementItems(itemId);
+            if (outcome.cleanedItemIds.length === 0)
+                outcome = await cleanSelfFarmPlacementItems();
+            cleanedItemIds = outcome.cleanedItemIds;
+            cleanupRewards = outcome.rewards || [];
+        }
+        catch (error) {
+            cleanupError = String(error?.message || '清理已放置道具失败');
+            if (propagateErrors)
+                throw error;
+        }
+    };
+    if (cleanExisting && existingBefore.length > 0)
+        await runCleanup();
+    let lastError = null;
+    let limitReached = false;
+    const place = async () => {
         // 抓包结构：UseRequest{item{id,count,uid}, target{host_gid, use_config_id:0}}，
         // 对好友农场时 host_gid 是对方；对自己农场时同构，host_gid 取本账号 GID。
         await sendFriendFarmItemUse(itemId, stack, hostGid);
+    };
+    try {
+        await place();
     }
     catch (error) {
+        lastError = error;
+        limitReached = isInteractionLimitError(error);
+        // 撞上限且这次还没清过：先把农场里已有道具清掉再试一次，否则客户端会一直卡在这个提示上。
+        if (limitReached && autoRetryAfterClean && cleanedItemIds.length === 0 && existingBefore.length > 0) {
+            await runCleanup();
+            if (cleanedItemIds.length > 0) {
+                try {
+                    await place();
+                    lastError = null;
+                }
+                catch (retryError) {
+                    lastError = retryError;
+                    limitReached = isInteractionLimitError(retryError);
+                }
+            }
+        }
+    }
+    const existingNames = existingBefore
+        .map((event) => String(event.itemName || event.itemId || '').trim())
+        .filter(Boolean)
+        .join('、');
+    const existingSummary = existingBefore.length > 0
+        ? `当前农场已有 ${existingBefore.length} 个互动道具${existingNames ? `（${existingNames}）` : ''}`
+        : '';
+    if (lastError) {
         if (propagateErrors)
-            throw error;
+            throw lastError;
+        const message = limitReached
+            ? `自己农场同类互动道具同时存在的数量已达上限${existingSummary ? `，${existingSummary}` : ''}。`
+                + '烟花桶需要农场主点燃后才会消失，请先点燃或清理农场里已放置的道具，再继续放置'
+            : String(lastError?.errorMessage || lastError?.message || `放置${itemName}失败`);
         return {
             hostGid,
             ownerName: '我的农场',
@@ -635,11 +805,23 @@ async function performSelfFarmPlacementItem(itemIdInput, propagateErrors = false
             protocol: 'item-use',
             successCount: 0,
             failureCount: 1,
-            results: [interactionFailure(itemName, '', error)],
+            limitReached,
+            existingSocialEvents: existingBefore,
+            existingCount: existingBefore.length,
+            cleanedItemIds,
+            cleanupRewards,
+            cleanupError,
+            results: [interactionFailure(itemName, '', lastError)],
             items: (await getSelfInteractionItems()).items,
-            message: String(error?.errorMessage || error?.message || `放置${itemName}失败`),
+            message,
         };
     }
+    const experience = cleanupRewards
+        .filter((reward) => String(reward?.id || '') === '1101')
+        .reduce((sum, reward) => sum + (Number(reward?.count) || 0), 0);
+    const cleanedSummary = cleanedItemIds.length > 0
+        ? `（先清理了${cleanedItemIds.map((id) => ` ${interactionItemName(id, getItemById(id))}`).join('')}${experience > 0 ? `，获得 ${experience} 点经验` : ''}）`
+        : '';
     return {
         hostGid,
         ownerName: '我的农场',
@@ -648,14 +830,45 @@ async function performSelfFarmPlacementItem(itemIdInput, propagateErrors = false
         itemName,
         targetKind: 'farm',
         protocol: 'item-use',
+        limitReached: false,
         requestedLandIds: [],
         usedLandIds: [],
         failedLandIds: [],
         successCount: 1,
         failureCount: 0,
+        existingSocialEvents: existingBefore,
+        existingCount: existingBefore.length,
+        cleanedItemIds,
+        cleanupRewards,
+        cleanupError,
         results: [{ landId: '', ok: true, code: '', message: `已在我的农场放置${itemName}` }],
         items: (await getSelfInteractionItems()).items,
-        message: `已在我的农场放置 1 个${itemName}`,
+        message: `已在我的农场放置 1 个${itemName}${cleanedSummary}`,
+    };
+}
+/** 供面板手动清理用：清掉自己农场已放置的农场级互动道具（点燃烟花 / 点掉兔子）。 */
+async function cleanOwnFarmPlacementItems(itemIdInput = 0) {
+    const numeric = Number(itemIdInput) || 0;
+    const onlyItemId = numeric > 0
+        ? safePositiveNumber(numeric, 'INVALID_FRIEND_INTERACTION_ITEM_ID', 'itemId')
+        : 0;
+    const outcome = await cleanSelfFarmPlacementItems(onlyItemId);
+    const experience = (Array.isArray(outcome.rewards) ? outcome.rewards : [])
+        .filter((reward) => String(reward?.id || '') === '1101')
+        .reduce((sum, reward) => sum + (Number(reward?.count) || 0), 0);
+    const remaining = Array.isArray(outcome.events)
+        ? outcome.events.filter((event) => !outcome.cleanedItemIds.includes(Number(event.itemId)))
+        : [];
+    return {
+        isSelf: true,
+        cleanedItemIds: outcome.cleanedItemIds,
+        cleanedCount: outcome.cleanedItemIds.length,
+        rewards: outcome.rewards || [],
+        experience,
+        socialEvents: remaining,
+        message: outcome.cleanedItemIds.length > 0
+            ? `已清理 ${outcome.cleanedItemIds.length} 种已放置的互动道具${experience > 0 ? `，获得 ${experience} 点经验` : ''}`
+            : '自己农场当前没有已放置的互动道具',
     };
 }
 function currentAccountGid() {
@@ -717,12 +930,14 @@ function useFriendFarmInteractionItem(friendGidInput, itemIdInput, propagateErro
 function useSelfInteractionItemBatch(itemIdInput, landIdsInput, propagateErrors = false) {
     return serializeMutation(() => performSelfInteractionItemBatch(itemIdInput, landIdsInput, propagateErrors));
 }
-function useSelfFarmPlacementItem(itemIdInput, propagateErrors = false) {
-    return serializeMutation(() => performSelfFarmPlacementItem(itemIdInput, propagateErrors));
+function useSelfFarmPlacementItem(itemIdInput, propagateErrors = false, options = {}) {
+    return serializeMutation(() => performSelfFarmPlacementItem(itemIdInput, propagateErrors, options));
 }
 module.exports = {
     MAX_BATCH_LANDS,
     SELF_USABLE_INTERACTION_ITEM_IDS,
+    INTERACTION_LIMIT_ERROR_CODE,
+    isInteractionLimitError,
     isFriendLandInteractionMetadata,
     isSelfLandInteractionMetadata,
     isFarmPlacementItemMetadata,
@@ -733,5 +948,6 @@ module.exports = {
     useFriendFarmInteractionItem,
     useSelfInteractionItemBatch,
     useSelfFarmPlacementItem,
+    cleanOwnFarmPlacementItems,
 };
 //# sourceMappingURL=friend-interaction-items.js.map
