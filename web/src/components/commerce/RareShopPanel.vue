@@ -166,7 +166,7 @@ onBeforeUnmount(() => {
     <div class="rare-toolbar">
       <div class="rare-toolbar__info">
         <p class="rare-hint">
-          轮换时间由服务端下发（rotation.next_refresh_time），本页只做本地时间换算；已购买的会保留，未购买的会被替换。
+          每周一、周五 00:00 刷新，上架 4 件；已购买的保留，未购买的随刷新替换。
         </p>
         <p v-if="rare" class="rare-hint rare-hint--ad" :class="{ 'is-empty': adRemaining <= 0 }">
           <span class="i-carbon-video" />
@@ -187,6 +187,21 @@ onBeforeUnmount(() => {
         看广告刷新
       </NButton>
     </div>
+
+    <ul class="rare-notes">
+      <li>
+        <span class="i-carbon-mobile" />
+        <span>看广告刷新需要你在<strong>手机上自行看完广告</strong>：服务端只认广告平台回执，本工具无法代看。</span>
+      </li>
+      <li>
+        <span class="i-carbon-information" />
+        <span>钻石刷新（30 钻石 1 次）目前没有抓包数据，暂无法实现。</span>
+      </li>
+      <li>
+        <span class="i-carbon-repeat" />
+        <span>自动流程每自然日只尝试一次广告刷新，失败即停，不会重复消耗。</span>
+      </li>
+    </ul>
 
     <div v-if="(error && rare) || notice" class="shop-message" :class="{ 'is-success': !!notice && !error }" role="status">
       <span>{{ error || notice }}</span>
@@ -265,7 +280,10 @@ onBeforeUnmount(() => {
         :closable="!rareRefreshing"
         @close="refreshOpen = false"
       >
-        <p v-if="!rareRefreshing">本架还有未购买的稀有种子，刷新后将被替换。观看广告后刷新一架？服务端以广告平台回执判定观看完成，自动领取大概率失败。</p>
+        <div v-if="!rareRefreshing" class="rare-dialog__body">
+          <p>本架未购买的稀有种子会被替换。</p>
+          <p>看广告刷新需要你在手机上自行看完广告；这里只是代为提交广告奖励请求，服务端按广告平台回执判定，自动领取大概率失败。每自然日只尝试一次。</p>
+        </div>
         <div v-else class="rare-dialog__playing">
           <span class="i-svg-spinners-90-ring-with-bg" />
           <p>正在提交广告奖励领取，请稍候…</p>
@@ -373,6 +391,38 @@ onBeforeUnmount(() => {
 
 .rare-hint--ad.is-empty {
   color: var(--ui-warning);
+}
+
+.rare-notes {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-soft);
+  list-style: none;
+  color: var(--ui-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.rare-notes li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.rare-notes li > span:first-child {
+  flex: none;
+  margin-top: 1px;
+  color: var(--ui-primary);
+  font-size: 14px;
+}
+
+.rare-notes strong {
+  color: var(--ui-ink);
+  font-weight: var(--fw-650);
 }
 
 .shop-message {
@@ -534,6 +584,11 @@ onBeforeUnmount(() => {
   color: var(--ui-muted);
   font-size: 13px;
   line-height: 1.6;
+}
+
+.rare-dialog__body {
+  display: grid;
+  gap: 8px;
 }
 
 .rare-dialog__item {
