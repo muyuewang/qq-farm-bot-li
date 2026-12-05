@@ -45,6 +45,12 @@ export interface AutomationConfig extends RanchAutomationConfig {
     fertilizer_land_types: FertilizerLandType[];
     fertilizer_smart_seconds: number;
     skip_own_weed_bug: boolean;
+    /**
+     * 巡田自动务农时跳过清理农场里已放置的互动道具（烟花 / 小兔子 / 大葱 / 青蛙）。
+     * 关掉自动清理后，这些道具会留在场上等农场主手动点燃，方便和朋友互动；
+     * 但同种道具同时在场上限为 1，不清理就无法继续放置。
+     */
+    skip_auto_social_cleanup: boolean;
     show_manual_fertilizer: boolean;
     solar_calendar_claim_events: boolean;
     solar_calendar_claim_seasons: boolean;

@@ -87,6 +87,9 @@ const DEFAULT_ACCOUNT_CONFIG = {
         fertilizer_land_types: [...DEFAULT_FERTILIZER_LAND_TYPES],
         fertilizer_smart_seconds: 300,
         skip_own_weed_bug: true,
+        // 默认跟随一键务农清理别人放置的道具（点燃烟花还能拿经验）；
+        // 想留着自己点掉或录屏时再打开这个跳过开关。
+        skip_auto_social_cleanup: false,
         show_manual_fertilizer: true,
         solar_calendar_claim_events: true,
         solar_calendar_claim_seasons: true,

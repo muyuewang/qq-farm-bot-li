@@ -126,3 +126,10 @@ test('互动道具：小兔子 / 烟花 会出现在「可对好友农场使用�
     const farmLevel = candidates.filter(id => items.isFarmPlacementItemMetadata(getItemById(id)));
     assert.deepEqual(farmLevel, [6001, 6002, 6011, 6012, 5005]);
 });
+
+test('配置：巡田不清理互动道具的开关在自动化白名单内，默认关闭', () => {
+    const { DEFAULT_ACCOUNT_CONFIG, ALLOWED_AUTOMATION_KEYS } = require('../dist/models/store/shared-state');
+    // 默认 false = 跟随一键务农清理（点燃烟花还能拿经验）；打开后自动模式才跳过。
+    assert.equal(DEFAULT_ACCOUNT_CONFIG.automation.skip_auto_social_cleanup, false);
+    assert.ok(ALLOWED_AUTOMATION_KEYS.has('skip_auto_social_cleanup'));
+});
