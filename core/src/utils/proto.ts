@@ -177,6 +177,8 @@ async function loadProto(): Promise<void> {
         'GetCloseFriendsReply',
         'GetCloseFriendApplicationsRequest',
         'GetCloseFriendApplicationsReply',
+        'GetCloseFriendCandidatesRequest',
+        'GetCloseFriendCandidatesReply',
         'GetCloseFriendInteractionsRequest',
         'GetCloseFriendInteractionsReply',
         'CloseFriendIntimacyChangeNotify',

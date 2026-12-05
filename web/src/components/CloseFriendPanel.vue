@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { CloseFriendListDto, WireFieldDto } from '@/stores/close-friend'
+import type { CloseFriendDto } from '@/stores/close-friend'
 import { NButton } from 'naive-ui/es/button'
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -18,12 +18,17 @@ const { overview, loading, error } = storeToRefs(closeFriendStore)
 
 const tick = ref(Date.now())
 let ticker: ReturnType<typeof setInterval> | null = null
-const expanded = ref<Record<string, boolean>>({})
+const avatarErrors = ref<Set<string>>(new Set())
+const showRaw = ref<Record<string, boolean>>({})
 
 const weekly = computed(() => overview.value?.weekly ?? null)
 const weeklyError = computed(() => overview.value?.weeklyError ?? '')
+const friends = computed(() => overview.value?.friends?.friends ?? [])
+const applications = computed(() => overview.value?.applications?.applications ?? [])
+const candidates = computed(() => overview.value?.candidates?.candidates ?? [])
+const interactions = computed(() => overview.value?.interactions?.interactions ?? [])
 
-/** 已获 / 上限；上限来自回包 f5，缺省 500。 */
+/** 已获 / 上限；上限取自回包 f5，缺省 500。 */
 const weeklyPercent = computed(() => {
   const w = weekly.value
   if (!w || w.limit <= 0)
@@ -33,7 +38,6 @@ const weeklyPercent = computed(() => {
 
 const weeklyFull = computed(() => !!weekly.value && weekly.value.remaining <= 0)
 
-/** 周期结束倒计时：服务端给的是秒级绝对时间戳。 */
 const periodCountdown = computed(() => {
   const w = weekly.value
   if (!w || !w.periodEnd)
@@ -62,78 +66,45 @@ function formatTime(seconds: number) {
   return `${mm}-${dd} ${hh}:${mi}`
 }
 
-const lists = computed(() => [
-  {
-    key: 'friends',
-    title: '密友关系',
-    icon: 'i-carbon-friendship',
-    hint: '已建立的密友关系',
-    data: overview.value?.friends ?? null,
-    error: overview.value?.friendsError ?? '',
-  },
-  {
-    key: 'applications',
-    title: '收到的申请',
-    icon: 'i-carbon-user-follow',
-    hint: '待处理的密友申请',
-    data: overview.value?.applications ?? null,
-    error: overview.value?.applicationsError ?? '',
-  },
-  {
-    key: 'interactions',
-    title: '互动记录',
-    icon: 'i-carbon-chat',
-    hint: '近期的密友互动流水',
-    data: overview.value?.interactions ?? null,
-    error: overview.value?.interactionsError ?? '',
-  },
-])
-
-function listOf(data: CloseFriendListDto | null): CloseFriendListDto | null {
-  return data
+function formatNumber(value: number) {
+  return Number(value || 0).toLocaleString('zh-CN')
 }
 
-function isEmptyList(data: CloseFriendListDto | null) {
-  return !data || data.count === 0
+/** 关系类型只有 3=兄弟 经抓包确证，其它值显示原始数字，不猜中文。 */
+function relationLabel(type: number, name: string) {
+  if (name)
+    return name
+  return type > 0 ? `类型 ${type}` : '未知关系'
 }
 
-function toggle(key: string) {
-  expanded.value = { ...expanded.value, [key]: !expanded.value[key] }
+function relationText(friend: CloseFriendDto) {
+  const base = relationLabel(friend.relationType, friend.relationTypeName)
+  return friend.relationLevel > 0 ? `${base} ${friend.relationLevel} 级` : base
 }
 
-function isExpanded(key: string) {
-  return !!expanded.value[key]
+function canShowAvatar(key: string, url: string) {
+  return !!url && !avatarErrors.value.has(key)
 }
 
-/** 把通用 wire 字段转成一行可读文本；嵌套 message 递归。 */
-function fieldText(field: WireFieldDto): string {
-  if (field.type === 'message') {
-    const parts = (field.fields || []).map(sub => `${sub.field}=${fieldText(sub)}`)
-    return parts.length > 0 ? `{ ${parts.join(', ')} }` : '{}'
-  }
-  if (field.type === 'string')
-    return JSON.stringify(field.value)
-  if (field.type === 'bytes')
-    return `0x${(field.hex || '').slice(0, 24)}${(field.hex || '').length > 24 ? '…' : ''}`
-  if (field.type === 'fixed64' || field.type === 'fixed32')
-    return `0x${field.hex || ''}`
-  return String(field.value ?? '')
+function onAvatarError(key: string) {
+  avatarErrors.value = new Set([...avatarErrors.value, key])
+}
+
+function toggleRaw(key: string) {
+  showRaw.value = { ...showRaw.value, [key]: !showRaw.value[key] }
 }
 
 async function load(force = false) {
   if (!currentAccountId.value)
     return
+  avatarErrors.value = new Set()
   await closeFriendStore.fetchOverview(currentAccountId.value, force)
   if (error.value)
     toast.error(error.value)
 }
 
-function handleRefresh() {
-  load(true)
-}
-
 watch(currentAccountId, () => {
-  expanded.value = {}
+  showRaw.value = {}
   load(false)
 })
 
@@ -151,18 +122,16 @@ onBeforeUnmount(() => {
 <template>
   <div class="close-friend">
     <div class="cf-toolbar">
-      <div class="cf-toolbar__text">
-        <p class="cf-hint">
-          密友数据全部来自游戏服务端；本页只读，不会代为申请或投放互动道具。
-        </p>
-      </div>
+      <p class="cf-hint">
+        数据全部来自游戏服务端（CloseFriendService）；本页只读，不会代为申请、接受或投放互动道具。
+      </p>
       <NButton
         secondary
         size="small"
         :loading="loading"
         :disabled="!currentAccountId || !currentAccountRunning"
         title="重新读取密友数据"
-        @click="handleRefresh"
+        @click="load(true)"
       >
         <template #icon>
           <span class="i-carbon-renew" />
@@ -171,15 +140,9 @@ onBeforeUnmount(() => {
       </NButton>
     </div>
 
-    <div v-if="!currentAccountId" class="cf-empty">
-      <EmptyState title="请先选择账号" description="选择账号后读取密友数据" icon="i-carbon-user-avatar" bare />
-    </div>
-    <div v-else-if="!currentAccountRunning" class="cf-empty">
-      <EmptyState title="账号未运行" description="启动账号后即可读取密友数据" icon="i-carbon-connection-signal-off" bare />
-    </div>
-    <div v-else-if="loading && !overview" class="cf-empty">
-      <EmptyState title="正在读取" description="正在向游戏服务端拉取密友数据…" icon="i-carbon-loading" bare />
-    </div>
+    <EmptyState v-if="!currentAccountId" title="请先选择账号" description="选择账号后读取密友数据" icon="i-carbon-user-avatar" bare />
+    <EmptyState v-else-if="!currentAccountRunning" title="账号未运行" description="启动账号后即可读取密友数据" icon="i-carbon-connection-signal-off" bare />
+    <EmptyState v-else-if="loading && !overview" title="正在读取" description="正在向游戏服务端拉取密友数据…" icon="i-carbon-loading" bare />
 
     <template v-else>
       <!-- 每周亲密值额度 -->
@@ -226,71 +189,214 @@ onBeforeUnmount(() => {
               <dd class="cf-mono">{{ weekly.uid || '-' }}</dd>
             </div>
           </dl>
-
-          <p class="cf-note">
-            每周一 00:00 结算。额度上限 500 取自游戏内显示；服务端回包只给「剩余」，已获部分是本地用上限减出来的。
-          </p>
         </template>
 
         <p v-else class="cf-muted">未取到额度数据</p>
       </section>
 
-      <!-- 三个列表 -->
-      <section v-for="list in lists" :key="list.key" class="cf-card">
+      <!-- 密友关系 -->
+      <section class="cf-card">
         <header class="cf-card__head">
-          <span class="cf-card__icon" :class="list.icon" />
-          <h3>{{ list.title }}</h3>
-          <span v-if="list.data && list.data.count > 0" class="cf-badge">{{ list.data.count }} 条</span>
-          <span v-else-if="list.data" class="cf-badge cf-badge--muted">0 条</span>
+          <span class="cf-card__icon i-carbon-friendship" />
+          <h3>密友关系</h3>
+          <span class="cf-badge" :class="{ 'cf-badge--muted': friends.length === 0 }">{{ friends.length }} 个</span>
         </header>
 
-        <p v-if="list.error" class="cf-error">{{ list.error }}</p>
+        <p v-if="overview?.friendsError" class="cf-error">{{ overview.friendsError }}</p>
+        <p v-else-if="friends.length === 0" class="cf-muted">还没有建立任何密友关系。</p>
 
-        <template v-else-if="isEmptyList(listOf(list.data))">
-          <p class="cf-muted">
-            服务端返回空列表。该账号当前没有{{ list.title }}，因此条目结构无法从数据中还原。
-          </p>
-        </template>
+        <ul v-else class="cf-people">
+          <li v-for="friend in friends" :key="friend.gid" class="cf-person">
+            <div class="cf-avatar" :class="{ 'is-empty': !canShowAvatar(friend.gid, friend.avatarUrl) }">
+              <img
+                v-if="canShowAvatar(friend.gid, friend.avatarUrl)"
+                :src="friend.avatarUrl"
+                alt=""
+                loading="lazy"
+                @error="onAvatarError(friend.gid)"
+              >
+              <span v-else class="i-carbon-user" />
+            </div>
 
-        <template v-else>
-          <ul class="cf-entries">
-            <li v-for="entry in list.data!.entries" :key="entry.index" class="cf-entry">
-              <div class="cf-entry__head">
-                <span class="cf-entry__no">#{{ entry.index + 1 }}</span>
-                <span class="cf-entry__size">{{ entry.size }} B</span>
+            <div class="cf-person__body">
+              <div class="cf-person__title">
+                <strong>{{ friend.name || `GID:${friend.gid}` }}</strong>
+                <span v-if="friend.level > 0" class="cf-level">Lv.{{ friend.level }}</span>
+                <span class="cf-relation">{{ relationText(friend) }}</span>
+                <span v-if="friend.remark" class="cf-remark">称谓：{{ friend.remark }}</span>
               </div>
-              <ul class="cf-fields">
-                <li v-for="(field, fi) in entry.fields" :key="fi">
-                  <span class="cf-field-no">f{{ field.field }}</span>
-                  <span class="cf-field-val">{{ fieldText(field) }}</span>
-                </li>
-              </ul>
-            </li>
-          </ul>
-        </template>
 
-        <div v-if="list.data" class="cf-raw">
-          <button type="button" class="cf-raw__toggle" @click="toggle(list.key)">
-            <span class="i-carbon-code" />
-            {{ isExpanded(list.key) ? '收起原始报文' : '查看原始报文' }}
-          </button>
-          <div v-if="isExpanded(list.key)" class="cf-raw__body">
-            <p v-if="list.data.pageInfo" class="cf-raw__line">
-              <strong>分页字段：</strong>
-              <code>{{ list.data.pageInfo.fields.map(f => `f${f.field}=${fieldText(f)}`).join(' ') || '（空）' }}</code>
-            </p>
-            <p class="cf-raw__line">
-              <strong>回包 hex：</strong>
-              <code class="cf-raw__hex">{{ list.data.rawHex || '（空回包）' }}</code>
-            </p>
-          </div>
-        </div>
+              <div class="cf-intimacy">
+                <span class="cf-heart i-carbon-favorite" />
+                <strong>{{ friend.intimacy }}</strong>
+                <span v-if="friend.intimacyNext > 0" class="cf-intimacy__next">
+                  / {{ friend.intimacyNext }} 升至下一级
+                </span>
+              </div>
+
+              <dl class="cf-stats">
+                <div>
+                  <dt>密友天数</dt>
+                  <dd>{{ friend.stats.days }}</dd>
+                </div>
+                <div>
+                  <dt>摘取作物</dt>
+                  <dd>{{ formatNumber(friend.stats.stolenCrops) }} 颗</dd>
+                </div>
+                <div>
+                  <dt>打理农场</dt>
+                  <dd>{{ formatNumber(friend.stats.farmTended) }} 次</dd>
+                </div>
+                <div>
+                  <dt>道具互动</dt>
+                  <dd>{{ friend.stats.itemInteractions }} 次</dd>
+                </div>
+              </dl>
+            </div>
+          </li>
+        </ul>
       </section>
 
+      <!-- 收到的申请 -->
+      <section class="cf-card">
+        <header class="cf-card__head">
+          <span class="cf-card__icon i-carbon-user-follow" />
+          <h3>收到的密友申请</h3>
+          <span v-if="overview?.applications?.unreadCount" class="cf-badge cf-badge--warn">
+            {{ overview.applications.unreadCount }} 条未读
+          </span>
+          <span class="cf-badge" :class="{ 'cf-badge--muted': applications.length === 0 }">
+            {{ applications.length }} 条
+          </span>
+        </header>
+
+        <p v-if="overview?.applicationsError" class="cf-error">{{ overview.applicationsError }}</p>
+        <p v-else-if="applications.length === 0" class="cf-muted">当前没有待处理的密友申请。</p>
+
+        <ul v-else class="cf-people">
+          <li v-for="app in applications" :key="app.gid" class="cf-person cf-person--compact">
+            <div class="cf-avatar" :class="{ 'is-empty': !canShowAvatar(`app-${app.gid}`, app.avatarUrl) }">
+              <img
+                v-if="canShowAvatar(`app-${app.gid}`, app.avatarUrl)"
+                :src="app.avatarUrl"
+                alt=""
+                loading="lazy"
+                @error="onAvatarError(`app-${app.gid}`)"
+              >
+              <span v-else class="i-carbon-user" />
+            </div>
+
+            <div class="cf-person__body">
+              <div class="cf-person__title">
+                <strong>{{ app.name || `GID:${app.gid}` }}</strong>
+                <span v-if="app.level > 0" class="cf-level">Lv.{{ app.level }}</span>
+                <span v-if="app.unread" class="cf-dot" title="未读" />
+              </div>
+              <p class="cf-line">
+                想跟你成为<em>{{ relationLabel(app.relationType, app.relationTypeName) }}</em>的关系
+                <span class="cf-time">{{ formatTime(app.createdAt) }}</span>
+              </p>
+            </div>
+          </li>
+        </ul>
+      </section>
+
+      <!-- 可建立关系 -->
+      <section class="cf-card">
+        <header class="cf-card__head">
+          <span class="cf-card__icon i-carbon-user-multiple" />
+          <h3>可建立关系的好友</h3>
+          <span class="cf-badge" :class="{ 'cf-badge--muted': candidates.length === 0 }">{{ candidates.length }} 人</span>
+        </header>
+
+        <p v-if="overview?.candidatesError" class="cf-error">{{ overview.candidatesError }}</p>
+        <p v-else-if="candidates.length === 0" class="cf-muted">当前没有可建立关系的好友。</p>
+
+        <ul v-else class="cf-people cf-people--grid">
+          <li v-for="cand in candidates" :key="cand.gid" class="cf-person cf-person--compact">
+            <div class="cf-avatar" :class="{ 'is-empty': !canShowAvatar(`cand-${cand.gid}`, cand.avatarUrl) }">
+              <img
+                v-if="canShowAvatar(`cand-${cand.gid}`, cand.avatarUrl)"
+                :src="cand.avatarUrl"
+                alt=""
+                loading="lazy"
+                @error="onAvatarError(`cand-${cand.gid}`)"
+              >
+              <span v-else class="i-carbon-user" />
+            </div>
+
+            <div class="cf-person__body">
+              <div class="cf-person__title">
+                <strong>{{ cand.name || `GID:${cand.gid}` }}</strong>
+                <span v-if="cand.level > 0" class="cf-level">Lv.{{ cand.level }}</span>
+              </div>
+              <p class="cf-line">
+                <span class="cf-heart i-carbon-favorite" />
+                <strong>{{ cand.intimacy }}</strong> 亲密度
+              </p>
+            </div>
+          </li>
+        </ul>
+      </section>
+
+      <!-- 互助记录 -->
+      <section class="cf-card">
+        <header class="cf-card__head">
+          <span class="cf-card__icon i-carbon-chat" />
+          <h3>互助记录</h3>
+          <span class="cf-badge" :class="{ 'cf-badge--muted': interactions.length === 0 }">
+            {{ interactions.length }} 条
+          </span>
+        </header>
+
+        <p v-if="overview?.interactionsError" class="cf-error">{{ overview.interactionsError }}</p>
+        <p v-else-if="interactions.length === 0" class="cf-muted">还没有互助记录。</p>
+
+        <ul v-else class="cf-people">
+          <li v-for="(item, index) in interactions" :key="`${item.gid}-${item.createdAt}-${index}`" class="cf-person cf-person--compact">
+            <div class="cf-avatar" :class="{ 'is-empty': !canShowAvatar(`inter-${item.gid}-${index}`, item.avatarUrl) }">
+              <img
+                v-if="canShowAvatar(`inter-${item.gid}-${index}`, item.avatarUrl)"
+                :src="item.avatarUrl"
+                alt=""
+                loading="lazy"
+                @error="onAvatarError(`inter-${item.gid}-${index}`)"
+              >
+              <span v-else class="i-carbon-user" />
+            </div>
+
+            <div class="cf-person__body">
+              <div class="cf-person__title">
+                <strong>{{ item.name || `GID:${item.gid}` }}</strong>
+                <span class="cf-relation">{{ relationLabel(item.relationType, item.relationTypeName) }} {{ item.relationLevel }} 级</span>
+                <span class="cf-time">{{ formatTime(item.createdAt) }}</span>
+              </div>
+              <p class="cf-line">
+                {{ item.eventLabel || `事件 ${item.eventType}` }}
+                <span v-if="item.intimacy > 0" class="cf-muted">· 亲密度 {{ item.intimacy }}</span>
+              </p>
+            </div>
+          </li>
+        </ul>
+      </section>
+
+      <div class="cf-raw">
+        <button type="button" class="cf-raw__toggle" @click="toggleRaw('all')">
+          <span class="i-carbon-code" />
+          {{ showRaw.all ? '收起原始报文' : '查看原始报文（排查用）' }}
+        </button>
+        <div v-if="showRaw.all" class="cf-raw__body">
+          <p v-for="(label, key) in { friends: 'GetCloseFriends', applications: 'GetCloseFriendApplications', candidates: 'GetCloseFriendCandidates', interactions: 'GetCloseFriendInteractions', weekly: 'CheckIntimacyWeeklyLimit' }" :key="key" class="cf-raw__line">
+            <strong>{{ label }}：</strong>
+            <code>{{ (overview as any)?.[key]?.rawHex || '（空回包 / 请求失败）' }}</code>
+          </p>
+        </div>
+      </div>
+
       <p class="cf-footnote">
-        条目结构待补：现有抓包里的账号没有建立任何密友关系，三个列表接口都返回空，
-        所以字段语义无法反推。这里只原样透出服务端报文，不做猜测；
-        等有一次带真实关系与投放记录的抓包，就能补齐字段名和文案。
+        关系类型里只有「兄弟 = 3」有抓包实据；恋人 / 农友 / 姐妹 尚未抓到大号小号以外的样本，
+        所以显示为「类型 N」而不猜中文。申请、接受、领奖、改称谓的请求体在抓包里是 TSDK 密文，
+        本页只读，不提供这些写操作。
       </p>
     </template>
   </div>
@@ -317,10 +423,6 @@ onBeforeUnmount(() => {
   color: var(--ui-muted);
   font-size: 12px;
   line-height: 1.6;
-}
-
-.cf-empty {
-  padding-top: 8px;
 }
 
 .cf-card {
@@ -372,6 +474,7 @@ onBeforeUnmount(() => {
   color: var(--ui-warning);
 }
 
+/* ---- 额度进度 ---- */
 .cf-meter__bar {
   height: 10px;
   overflow: hidden;
@@ -429,13 +532,178 @@ onBeforeUnmount(() => {
   font-size: 12px;
 }
 
-.cf-note {
-  margin: 12px 0 0;
+/* ---- 人员列表 ---- */
+.cf-people {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cf-people--grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+
+.cf-person {
+  display: flex;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ui-surface) 94%, var(--ui-muted));
+}
+
+.cf-person--compact {
+  align-items: center;
+  padding: 10px 12px;
+}
+
+.cf-avatar {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ui-muted) 18%, transparent);
+}
+
+.cf-person--compact .cf-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+}
+
+.cf-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cf-avatar.is-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ui-muted);
+  font-size: 18px;
+}
+
+.cf-person__body {
+  min-width: 0;
+  flex: 1;
+}
+
+.cf-person__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  color: var(--ui-text);
+  font-size: 13px;
+}
+
+.cf-person__title strong {
+  font-weight: 600;
+}
+
+.cf-level {
+  padding: 0 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ui-muted) 14%, transparent);
   color: var(--ui-muted);
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cf-relation {
+  padding: 0 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ui-accent) 14%, transparent);
+  color: var(--ui-accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.cf-remark {
+  color: var(--ui-muted);
+  font-size: 11px;
+}
+
+.cf-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ui-danger, #e5484d);
+}
+
+.cf-time {
+  margin-left: auto;
+  color: var(--ui-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cf-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 0 0;
+  color: var(--ui-muted);
+  font-size: 12px;
   line-height: 1.6;
 }
 
+.cf-line em {
+  color: var(--ui-accent);
+  font-style: normal;
+  font-weight: 600;
+}
+
+.cf-intimacy {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+  color: var(--ui-text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cf-heart {
+  color: var(--ui-danger, #e5484d);
+  font-size: 13px;
+}
+
+.cf-intimacy__next {
+  color: var(--ui-muted);
+  font-size: 11px;
+}
+
+.cf-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 8px 14px;
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px dashed color-mix(in srgb, var(--ui-border) 80%, transparent);
+}
+
+.cf-stats dt {
+  color: var(--ui-muted);
+  font-size: 11px;
+}
+
+.cf-stats dd {
+  margin: 2px 0 0;
+  color: var(--ui-text);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- 空态与错误 ---- */
 .cf-muted {
   margin: 0;
   color: var(--ui-muted);
@@ -450,69 +718,7 @@ onBeforeUnmount(() => {
   line-height: 1.6;
 }
 
-.cf-entries {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cf-entry {
-  padding: 10px 12px;
-  border: 1px solid var(--ui-border);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--ui-surface) 92%, var(--ui-muted));
-}
-
-.cf-entry__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 6px;
-  color: var(--ui-muted);
-  font-size: 11px;
-}
-
-.cf-entry__no {
-  color: var(--ui-text);
-  font-weight: 600;
-}
-
-.cf-fields {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cf-fields li {
-  display: flex;
-  gap: 8px;
-  font-size: 12px;
-  line-height: 1.6;
-}
-
-.cf-field-no {
-  flex: 0 0 auto;
-  min-width: 30px;
-  color: var(--ui-muted);
-  font-family: var(--ui-font-mono, ui-monospace, monospace);
-}
-
-.cf-field-val {
-  min-width: 0;
-  color: var(--ui-text);
-  word-break: break-all;
-}
-
-.cf-raw {
-  margin-top: 10px;
-}
-
+/* ---- 原始报文 ---- */
 .cf-raw__toggle {
   display: inline-flex;
   align-items: center;
@@ -539,7 +745,7 @@ onBeforeUnmount(() => {
 .cf-raw__line {
   display: flex;
   gap: 6px;
-  margin: 0 0 4px;
+  margin: 0 0 6px;
   color: var(--ui-muted);
   font-size: 11px;
   line-height: 1.6;
@@ -559,10 +765,6 @@ onBeforeUnmount(() => {
   min-width: 0;
   word-break: break-all;
   font-family: var(--ui-font-mono, ui-monospace, monospace);
-}
-
-.cf-raw__hex {
-  color: var(--ui-text);
 }
 
 .cf-footnote {

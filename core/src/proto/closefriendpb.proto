@@ -2,73 +2,166 @@ syntax = "proto3";
 
 package gamepb.closefriendpb;
 
+import "avatarframepb.proto";
+
 // ============ 密友（CloseFriendService） ============
-// 报文来源：2026-12-05 gate-obt.nqf.qq.com_2026_12_05_09_54_13.har
-//           （platform=wx，同一 HAR 内 715 帧 WebSocket）
+// 报文来源：2026-12-05 三份抓包，用大号（沐月 1220537209）与小号（非仙 1224669173）
+// 实测建立「兄弟」关系、发申请、接受申请、领奖、改称谓的完整链路：
+//   gate-obt.nqf.qq.com_2026_12_05_09_54_13.har（无关系基线）
+//   gate-obt.nqf.qq.com_2026_12_05_10_40_37.har（617 帧，发起方）
+//   gate-obt.nqf.qq.com_2026_12_05_10_40_45.har（463 帧，接受方）
 //
-// 该抓包账号没有建立任何密友关系，所以三个列表接口
-// （GetCloseFriends / GetCloseFriendApplications / GetCloseFriendInteractions）
-// 的条目结构无法从现有数据反推。
-// 为避免凭空定义字段，列表条目统一用 bytes 承载原始报文，由服务层
-// 通用 wire 解析器展开后原样透出；等拿到有真实关系的抓包再补具体字段。
+// 字段语义已用截图逐项对拍（亲密详情页的「密友天数 / 道具互动 / 摘取作物 / 打理农场」
+// 与 GetCloseFriends 回包 stats 四个字段完全一致），不再是推测值。
+//
+// 请求体在抓包里经 TSDK 加密（gate 帧 f3 为密文），明文不可见，
+// 所以 Request 的字段号除空请求外均未直接看到，只能按业务最小集给出。
+
+// ---------- 关系类型 ----------
+// 截图「选择关系」面板只有 4 种：恋人 / 农友 / 兄弟 / 姐妹。
+// 抓包中兄弟关系的 relation_type = 3，其余三个值未在样本中出现，按面板顺序预留。
 
 // ---------- 每周亲密值额度 ----------
-// 回包字段已用实抓字节确认，并且能被同一份抓包里前后两次查询 + 一条推送交叉验证：
-//   frame136 回包 f2 = 490
-//   frame143 推送 { f2: 20, f3: 10, f6: 480 }
-//   frame149 回包 f2 = 480
-// 490 - 10 = 480，说明 f2 是「本周剩余可获额度」，f3 是本次计入额度的增量，
-// 每周额度上限为 500（游戏内显示 500，抓包中 490/480 均未超过它）。
-//   f1 = uid（1256214995，抓包中两次一致）
-//   f3 = 周期开始（1795968000 = 2026-11-30 00:00:00 +08:00）
-//   f4 = 周期结束（1796572800 = 2026-12-07 00:00:00 +08:00）
-//   f6 = flag（1）
-// f5 在抓包中未出现，按 500 上限预留。
+// frame136 回包 f2 = 490 → frame143 推送 {f2:20, f3:10, f6:480} → frame149 回包 f2 = 480
+// 490 - 10 = 480，说明 f2 是「本周剩余可获额度」；上限 500（游戏内显示），已获 = 500 - 剩余。
 message CheckIntimacyWeeklyLimitRequest {}
 
 message CheckIntimacyWeeklyLimitReply {
     int64 uid = 1;
-    int64 remaining = 2;     // 本周期剩余可获额度（抓包 490 / 480）
+    int64 remaining = 2;     // 本周期剩余可获额度
     int64 period_start = 3;  // 秒级时间戳
     int64 period_end = 4;    // 秒级时间戳
-    int64 limit = 5;         // 抓包未出现；缺省按 500 处理
+    int64 limit = 5;         // 抓包未出现，按 500 处理
     int64 flag = 6;
 }
 
-// ---------- 密友列表 ----------
+// ---------- 密友关系统计 ----------
+// 与亲密详情页四个格子一一对应，已是确证语义：
+//   非仙视角 frame310 → {1:1, 2:158726, 3:5495, 4:10}
+//       截图：密友天数 1 / 摘取作物 158726 / 打理农场 5495 / 道具互动 10
+//   沐月视角 frame475 → {1:1, 2:137900, 3:6352}  (f4 为 0，proto3 不序列化)
+//       截图：密友天数 1 / 摘取作物 137900 / 打理农场 6352 / 道具互动 0
+message CloseFriendStats {
+    int64 days = 1;              // 密友天数
+    int64 stolen_crops = 2;      // 摘取对方作物（颗）
+    int64 farm_tended = 3;       // 打理对方农场（次）
+    int64 item_interactions = 4; // 道具互动（次）
+}
+
+// ---------- 密友关系条目 ----------
+// frame475（沐月→非仙）与 frame310（非仙→沐月）两条数据对照得出：
+//   f2 = 关系类型（3 = 兄弟）、f7 = 亲密度（100）、f10 = 关系等级（1）、f12 = 对方等级
+//   f11 的四个子字段与截图四个数字完全一致
+// f6 / f8 在两条样本里都是 1 / 400，无法从界面反推，保留原义待确认。
+message CloseFriend {
+    int64 gid = 1;
+    int64 relation_type = 2;    // 3 = 兄弟
+    string name = 3;
+    string avatar_url = 4;
+    int64 status = 6;           // 抓包恒为 1，界面无对应项
+    int64 intimacy = 7;         // 亲密度（界面 ♡100）
+    int64 intimacy_next = 8;    // 抓包恒为 400，疑似下一级所需
+    int64 relation_level = 10;  // 关系等级（界面「兄弟 1级」）
+    CloseFriendStats stats = 11;
+    int64 level = 12;           // 对方玩家等级
+    repeated gamepb.avatarframepb.AvatarFrame equip_avatar_frames = 13;
+    string remark = 15;         // 称谓 / 备注（SetCloseFriendRemark 写入，抓包为空串）
+}
+
 message GetCloseFriendsRequest {
-    int64 page = 1;  // 回包出现 f2 分页信息，请求侧字段号未确认
+    int64 page = 1;
 }
 
 message GetCloseFriendsReply {
-    repeated bytes entries = 1;   // 条目结构待补，先原样保留
-    bytes page_info = 2;
+    repeated CloseFriend friends = 1;
+    int64 page = 2;   // 抓包恒为 1
+    int64 total = 3;  // 抓包恒为 1；0 关系时也出现，语义待确认
 }
 
 // ---------- 收到的密友申请 ----------
+// frame298 → 沐月申请非仙建立兄弟关系，frame304 是被标记已读后的同一条：
+//   f1=gid f2=name f3=avatar f4=status f5=relation_type f6=created_at f7=未读标记 f8=等级
+// frame304 里 f7 消失，说明 f7 是「未处理 / 未读」标记。
+message CloseFriendApplication {
+    int64 gid = 1;
+    string name = 2;
+    string avatar_url = 3;
+    int64 status = 4;         // 抓包为 1
+    int64 relation_type = 5;  // 3 = 兄弟（截图「想跟你成为兄弟的关系」）
+    int64 created_at = 6;     // 秒级时间戳
+    int64 unread = 7;         // 标记已读后该字段消失
+    int64 level = 8;
+    repeated gamepb.avatarframepb.AvatarFrame equip_avatar_frames = 9;
+}
+
 message GetCloseFriendApplicationsRequest {
     int64 page = 1;
 }
 
 message GetCloseFriendApplicationsReply {
-    repeated bytes entries = 1;
-    bytes page_info = 2;
+    repeated CloseFriendApplication applications = 1;
+    int64 page = 2;
+    int64 total = 3;
 }
 
-// ---------- 互动记录 ----------
+// ---------- 可建立关系的候选好友 ----------
+// 「建立关系」面板里点「建立」前显示的那个列表：
+//   f1=gid f2=name f3=avatar f4=亲密度(100) f7=等级(158) f8=头像框
+// 注意字段号与 CloseFriendApplication 不同，两者是不同的 message。
+message CloseFriendCandidate {
+    int64 gid = 1;
+    string name = 2;
+    string avatar_url = 3;
+    int64 intimacy = 4;  // 界面 ♡100
+    int64 level = 7;
+    repeated gamepb.avatarframepb.AvatarFrame equip_avatar_frames = 8;
+}
+
+message GetCloseFriendCandidatesRequest {}
+
+message GetCloseFriendCandidatesReply {
+    repeated CloseFriendCandidate candidates = 1;
+}
+
+// ---------- 互动记录（互助记录） ----------
+// frame396：截图「互助记录」= 非仙 兄弟1级 ↑ / 2分钟前 / 与好友的亲密度提升至1级 / 去领奖
+//   f1.brief = 对方资料，f1.brief.f7 = {关系类型, 关系等级, 亲密度}
+//   f3 = 事件类型（抓包 1 = 亲密度升级）
+//   f4 = 发生时间
+message CloseFriendRelationState {
+    int64 relation_type = 1;   // 3 = 兄弟
+    int64 relation_level = 2;  // 1
+    int64 intimacy = 3;        // 100
+}
+
+message CloseFriendBrief {
+    int64 gid = 1;
+    string name = 2;
+    string avatar_url = 3;
+    int64 level = 4;
+    repeated gamepb.avatarframepb.AvatarFrame equip_avatar_frames = 5;
+    CloseFriendRelationState relation = 7;
+}
+
+message CloseFriendInteraction {
+    CloseFriendBrief friend = 1;
+    int64 event_type = 3;   // 1 = 亲密度等级提升
+    int64 created_at = 4;   // 秒级时间戳
+}
+
 message GetCloseFriendInteractionsRequest {
     int64 page = 1;
 }
 
 message GetCloseFriendInteractionsReply {
-    repeated bytes entries = 1;
-    bytes page_info = 2;
+    repeated CloseFriendInteraction interactions = 1;
+    int64 page = 3;    // 抓包恒为 1
+    int64 unread = 4;  // 抓包恒为 1
 }
 
 // ---------- 亲密度变化推送 ----------
 // 实抓样本：uid=1256214995, f2=20, f3=10, f4=6001, f5=1, f6=480
 // 6001 在本地物品表里是「烟花·玉兔望月」。
-// f2 = 本次亲密度总增量；f3 = 本次计入本周额度的增量（抓包为一半）；f6 = 结算后剩余额度。
 message CloseFriendIntimacyChangeNotify {
     int64 uid = 1;
     int64 intimacy_gained = 2;  // 本次亲密度总增量（抓包 20）
@@ -77,3 +170,43 @@ message CloseFriendIntimacyChangeNotify {
     int64 item_count = 5;       // 抓包 1
     int64 weekly_remaining = 6; // 结算后本周剩余额度（抓包 480）
 }
+
+// ---------- 写操作（本轮只做协议登记，不提供调用入口） ----------
+// 请求体抓包里是密文，字段号未直接可见，这里只按最小业务集声明。
+message ApplyCloseFriendRequest {
+    int64 gid = 1;
+    int64 relation_type = 2;
+}
+
+message ApplyCloseFriendReply {
+    CloseFriendApplication application = 1;
+}
+
+message AcceptCloseFriendRequest {
+    int64 gid = 1;
+}
+
+message AcceptCloseFriendReply {
+    CloseFriend friend = 1;
+}
+
+message ClaimCloseFriendRewardRequest {
+    int64 gid = 1;
+}
+
+message ClaimCloseFriendRewardReply {}
+
+message SetCloseFriendRemarkRequest {
+    int64 gid = 1;
+    string remark = 2;
+}
+
+message SetCloseFriendRemarkReply {}
+
+message MarkCloseFriendApplicationsViewedRequest {}
+
+message MarkCloseFriendApplicationsViewedReply {}
+
+message MarkCloseFriendInteractionsViewedRequest {}
+
+message MarkCloseFriendInteractionsViewedReply {}
