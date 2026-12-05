@@ -193,6 +193,7 @@ function createDataProvider(options) {
         getRareShop: (accountRef) => callWorkerApi(resolveAccountRefId(accountRef), 'getRareShop'),
         refreshRareShop: (accountRef) => callWorkerApi(resolveAccountRefId(accountRef), 'refreshRareShop'),
         purchaseRareShop: (accountRef, index, count, expected) => (callWorkerApi(resolveAccountRefId(accountRef), 'purchaseRareShop', index, count, expected)),
+        getCloseFriendOverview: (accountRef, force) => (callWorkerApi(resolveAccountRefId(accountRef), 'getCloseFriendOverview', force === true)),
         getMysteryShop: (accountRef) => callWorkerApi(resolveAccountRefId(accountRef), 'getMysteryShop'),
         purchaseMysteryOffer: (accountRef, npcId) => (callWorkerApi(resolveAccountRefId(accountRef), 'purchaseMysteryOffer', npcId)),
         getSeeds: (accountRef) => callWorkerApi(resolveAccountRefId(accountRef), 'getSeeds', true),

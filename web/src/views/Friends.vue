@@ -13,6 +13,7 @@ import { storeToRefs } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { getApiErrorMessage } from '@/api'
 import CareerHarvestSteal from '@/components/CareerHarvestSteal.vue'
+import CloseFriendPanel from '@/components/CloseFriendPanel.vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import LandCard from '@/components/LandCard.vue'
 import PageTabs from '@/components/PageTabs.vue'
@@ -142,6 +143,7 @@ const TABS = [
   { key: 'friends', label: '好友列表', icon: 'i-carbon-user-multiple' },
   { key: 'blacklist', label: '好友黑名单', icon: 'i-carbon-rule-cancelled' },
   { key: 'visitors', label: '最近访客', icon: 'i-carbon-recently-viewed' },
+  { key: 'closefriends', label: '密友', icon: 'i-carbon-friendship' },
 ] as const
 
 type TabKey = typeof TABS[number]['key']
@@ -926,6 +928,7 @@ async function handleBatchAddKnownFriendGids() {
       <span class="text-sm text-gray-500">
         <template v-if="activeTab === 'friends'">共 {{ filteredFriends.length }}/{{ friends.length }} 名好友</template>
         <template v-else-if="activeTab === 'blacklist'">共 {{ blacklist.length }} 人</template>
+        <template v-else-if="activeTab === 'closefriends'">密友数据只读，不会代为申请或投放互动道具</template>
         <template v-else>共 {{ filteredInteractRecords.length }}/{{ interactRecords.length }} 条记录</template>
       </span>
       <div v-if="activeTab === 'friends'" class="page-toolbar__actions friends-toolbar">
@@ -1399,6 +1402,10 @@ async function handleBatchAddKnownFriendGids() {
             仅展示最近 {{ visibleInteractRecords.length }} 条
           </div>
         </div>
+      </div>
+
+      <div v-else-if="activeTab === 'closefriends'" class="space-y-4">
+        <CloseFriendPanel />
       </div>
     </template>
 

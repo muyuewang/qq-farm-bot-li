@@ -1,0 +1,79 @@
+syntax = "proto3";
+
+package gamepb.closefriendpb;
+
+// ============ 密友（CloseFriendService） ============
+// 报文来源：2026-12-05 gate-obt.nqf.qq.com_2026_12_05_09_54_13.har
+//           （platform=wx，同一 HAR 内 715 帧 WebSocket）
+//
+// 该抓包账号没有建立任何密友关系，所以三个列表接口
+// （GetCloseFriends / GetCloseFriendApplications / GetCloseFriendInteractions）
+// 的条目结构无法从现有数据反推。
+// 为避免凭空定义字段，列表条目统一用 bytes 承载原始报文，由服务层
+// 通用 wire 解析器展开后原样透出；等拿到有真实关系的抓包再补具体字段。
+
+// ---------- 每周亲密值额度 ----------
+// 回包字段已用实抓字节确认，并且能被同一份抓包里前后两次查询 + 一条推送交叉验证：
+//   frame136 回包 f2 = 490
+//   frame143 推送 { f2: 20, f3: 10, f6: 480 }
+//   frame149 回包 f2 = 480
+// 490 - 10 = 480，说明 f2 是「本周剩余可获额度」，f3 是本次计入额度的增量，
+// 每周额度上限为 500（游戏内显示 500，抓包中 490/480 均未超过它）。
+//   f1 = uid（1256214995，抓包中两次一致）
+//   f3 = 周期开始（1795968000 = 2026-11-30 00:00:00 +08:00）
+//   f4 = 周期结束（1796572800 = 2026-12-07 00:00:00 +08:00）
+//   f6 = flag（1）
+// f5 在抓包中未出现，按 500 上限预留。
+message CheckIntimacyWeeklyLimitRequest {}
+
+message CheckIntimacyWeeklyLimitReply {
+    int64 uid = 1;
+    int64 remaining = 2;     // 本周期剩余可获额度（抓包 490 / 480）
+    int64 period_start = 3;  // 秒级时间戳
+    int64 period_end = 4;    // 秒级时间戳
+    int64 limit = 5;         // 抓包未出现；缺省按 500 处理
+    int64 flag = 6;
+}
+
+// ---------- 密友列表 ----------
+message GetCloseFriendsRequest {
+    int64 page = 1;  // 回包出现 f2 分页信息，请求侧字段号未确认
+}
+
+message GetCloseFriendsReply {
+    repeated bytes entries = 1;   // 条目结构待补，先原样保留
+    bytes page_info = 2;
+}
+
+// ---------- 收到的密友申请 ----------
+message GetCloseFriendApplicationsRequest {
+    int64 page = 1;
+}
+
+message GetCloseFriendApplicationsReply {
+    repeated bytes entries = 1;
+    bytes page_info = 2;
+}
+
+// ---------- 互动记录 ----------
+message GetCloseFriendInteractionsRequest {
+    int64 page = 1;
+}
+
+message GetCloseFriendInteractionsReply {
+    repeated bytes entries = 1;
+    bytes page_info = 2;
+}
+
+// ---------- 亲密度变化推送 ----------
+// 实抓样本：uid=1256214995, f2=20, f3=10, f4=6001, f5=1, f6=480
+// 6001 在本地物品表里是「烟花·玉兔望月」。
+// f2 = 本次亲密度总增量；f3 = 本次计入本周额度的增量（抓包为一半）；f6 = 结算后剩余额度。
+message CloseFriendIntimacyChangeNotify {
+    int64 uid = 1;
+    int64 intimacy_gained = 2;  // 本次亲密度总增量（抓包 20）
+    int64 weekly_gained = 3;    // 本次计入每周额度的增量（抓包 10）
+    int64 item_id = 4;          // 抓包 6001
+    int64 item_count = 5;       // 抓包 1
+    int64 weekly_remaining = 6; // 结算后本周剩余额度（抓包 480）
+}

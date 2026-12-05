@@ -1509,6 +1509,9 @@ async function handleApiCall(msg: any): Promise<void> {
                 case 'purchaseRareShop':
                     result = await require('../services/commerce').purchaseRareShop(args[0], args[1], args[2]);
                     break;
+                case 'getCloseFriendOverview':
+                    result = await require('../services/close-friend').getCloseFriendOverview({ force: args[0] === true });
+                    break;
                 case 'getMysteryShop':
                     result = await require('../services/commerce').getMysteryShop();
                     break;

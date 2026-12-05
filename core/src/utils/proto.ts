@@ -62,6 +62,7 @@ async function loadProto(): Promise<void> {
         getResourcePath('proto', 'achievepb.proto'),
         getResourcePath('proto', 'giftcode.proto'),
         getResourcePath('proto', 'iaapb.proto'),
+        getResourcePath('proto', 'closefriendpb.proto'),
     ], { keepCase: true });
 
     // 网关
@@ -168,6 +169,19 @@ async function loadProto(): Promise<void> {
     }
     for (const name of ['RequestAdRequest', 'RequestAdReply', 'ReportAdRequest', 'ReportAdReply']) {
         types[name] = root.lookupType(`gamepb.iaapb.${name}`);
+    }
+    for (const name of [
+        'CheckIntimacyWeeklyLimitRequest',
+        'CheckIntimacyWeeklyLimitReply',
+        'GetCloseFriendsRequest',
+        'GetCloseFriendsReply',
+        'GetCloseFriendApplicationsRequest',
+        'GetCloseFriendApplicationsReply',
+        'GetCloseFriendInteractionsRequest',
+        'GetCloseFriendInteractionsReply',
+        'CloseFriendIntimacyChangeNotify',
+    ]) {
+        types[name] = root.lookupType(`gamepb.closefriendpb.${name}`);
     }
     types.GetMonthCardInfosRequest = root.lookupType('gamepb.mallpb.GetMonthCardInfosRequest');
     types.GetMonthCardInfosReply = root.lookupType('gamepb.mallpb.GetMonthCardInfosReply');

@@ -317,6 +317,9 @@ function createDataProvider(options: DataProviderOptions) {
         purchaseRareShop: (accountRef: string, index: unknown, count: unknown, expected?: unknown) => (
             callWorkerApi(resolveAccountRefId(accountRef), 'purchaseRareShop', index, count, expected)
         ),
+        getCloseFriendOverview: (accountRef: string, force?: boolean) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'getCloseFriendOverview', force === true)
+        ),
         getMysteryShop: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'getMysteryShop'),
         purchaseMysteryOffer: (accountRef: string, npcId: unknown) => (
             callWorkerApi(resolveAccountRefId(accountRef), 'purchaseMysteryOffer', npcId)
