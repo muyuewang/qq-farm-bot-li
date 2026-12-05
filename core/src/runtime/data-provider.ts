@@ -160,8 +160,10 @@ function createDataProvider(options: DataProviderOptions) {
         useFriendInteractionItemBatch: (accountRef: string, gid: unknown, itemId: unknown, landIds: unknown) => (
             callWorkerApi(resolveAccountRefId(accountRef), 'useFriendInteractionItemBatch', gid, itemId, landIds, true)
         ),
+        // 好友农场放置失败（例如同类道具已达同时在场上限）要作为结构化结果回前端，
+        // 由前端说明「只有农场主本人能点燃/清理」，因此不向上抛原始错误。
         useFriendFarmInteractionItem: (accountRef: string, gid: unknown, itemId: unknown) => (
-            callWorkerApi(resolveAccountRefId(accountRef), 'useFriendFarmInteractionItem', gid, itemId, true)
+            callWorkerApi(resolveAccountRefId(accountRef), 'useFriendFarmInteractionItem', gid, itemId, false)
         ),
         getSelfInteractionItems: (accountRef: string) => (
             callWorkerApi(resolveAccountRefId(accountRef), 'getSelfInteractionItems', true)
@@ -169,8 +171,11 @@ function createDataProvider(options: DataProviderOptions) {
         useSelfInteractionItemBatch: (accountRef: string, itemId: unknown, landIds: unknown) => (
             callWorkerApi(resolveAccountRefId(accountRef), 'useSelfInteractionItemBatch', itemId, landIds, true)
         ),
-        useSelfFarmPlacementItem: (accountRef: string, itemId: unknown) => (
-            callWorkerApi(resolveAccountRefId(accountRef), 'useSelfFarmPlacementItem', itemId, true)
+        useSelfFarmPlacementItem: (accountRef: string, itemId: unknown, options: unknown = {}) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'useSelfFarmPlacementItem', itemId, true, options)
+        ),
+        cleanOwnFarmPlacementItems: (accountRef: string, itemId: unknown = 0) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'cleanOwnFarmPlacementItems', itemId)
         ),
         doFriendOp: (accountRef: string, gid: number, opType: string) => callWorkerApi(resolveAccountRefId(accountRef), 'doFriendOp', gid, opType, true),
         delFriend: (accountRef: string, gid: number) => callWorkerApi(resolveAccountRefId(accountRef), 'delFriend', gid),

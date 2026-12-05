@@ -81,6 +81,13 @@ export interface FriendInteractionBatchDto {
   items: FriendInteractionItemDto[]
   message: string
   targetKind?: 'land' | 'farm'
+  /** 服务端「互动道具同时存在数量已达上限」拒绝时置 true。 */
+  limitReached?: boolean
+  /** 本次放置前，自己农场里已存在的互动道具（好友放的烟花/兔子/大葱/青蛙同样计入）。 */
+  existingSocialEvents?: Array<{ itemId: string, itemName: string, visitorGid: string, occurredAt: string, expiresAt: string }>
+  existingCount?: number
+  /** 为腾出位置而清理掉的已放置道具 ID。 */
+  cleanedItemIds?: string[] | number[]
 }
 
 export const useFriendStore = defineStore('friend', () => {

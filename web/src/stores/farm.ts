@@ -310,8 +310,11 @@ export const useFarmStore = defineStore('farm', () => {
     }
   }
 
-  /** 在自己农场放置农场级道具（烟花桶 / 小兔子 / 发疯大葱），不需要选地块。 */
-  async function useFarmPlacementItem(accountId: string, itemId: string) {
+  /**
+   * 在自己农场放置农场级道具（烟花桶 / 小兔子 / 发疯大葱），不需要选地块。
+   * cleanExisting：放置前先清掉农场里已放置的互动道具（服务端对同时存在数量有上限）。
+   */
+  async function useFarmPlacementItem(accountId: string, itemId: string, options: { cleanExisting?: boolean } = {}) {
     if (!accountId || !itemId)
       return false
     if (interactionUsePending.value)
@@ -319,7 +322,10 @@ export const useFarmStore = defineStore('farm', () => {
     interactionUsePending.value = true
     interactionUseError.value = ''
     try {
-      const res = await api.post('/api/farm/interaction-items/use-farm', { itemId }, {
+      const res = await api.post('/api/farm/interaction-items/use-farm', {
+        itemId,
+        cleanExisting: options.cleanExisting === true,
+      }, {
         headers: { 'x-account-id': accountId },
         skipErrorToast: true,
       } as any)
@@ -330,6 +336,9 @@ export const useFarmStore = defineStore('farm', () => {
       const result = res.data.data as FriendInteractionBatchDto
       if (Array.isArray(result?.items))
         interactionItems.value = result.items
+      // 放置或清理都会改变农场上的社交道具，刷新一次土地与事件快照。
+      if (Number(result?.successCount) > 0 || (result?.cleanedItemIds?.length ?? 0) > 0)
+        void fetchLands(accountId)
       return result
     }
     catch (cause: any) {
@@ -423,6 +432,40 @@ export const useFarmStore = defineStore('farm', () => {
     }
   }
 
+  /**
+   * 清理自己农场里已放置的农场级互动道具（点燃烟花 / 点掉兔子）。
+   * 服务端对「同类道具同时存在数量」有上限（抓包 code=1033011），清理后才能继续放置。
+   */
+  async function cleanOwnFarmPlacementItems(accountId: string, itemId: string | number = 0) {
+    if (!accountId)
+      return false
+    if (interactionUsePending.value)
+      return false
+    interactionUsePending.value = true
+    interactionUseError.value = ''
+    try {
+      const res = await api.post('/api/farm/interaction-items/clean-farm', { itemId }, {
+        headers: { 'x-account-id': accountId },
+        skipErrorToast: true,
+      } as any)
+      if (!res.data?.ok) {
+        interactionUseError.value = getApiErrorMessage(res.data, '清理互动道具失败')
+        return false
+      }
+      const result = res.data.data
+      if (Number(result?.cleanedCount) > 0)
+        void fetchLands(accountId)
+      return result
+    }
+    catch (cause: any) {
+      interactionUseError.value = getApiErrorMessage(cause, '清理互动道具失败')
+      return false
+    }
+    finally {
+      interactionUsePending.value = false
+    }
+  }
+
   async function operate(accountId: string, opType: string, landId: number | null = null) {
     if (!accountId)
       return false
@@ -463,6 +506,7 @@ export const useFarmStore = defineStore('farm', () => {
     fetchInteractionItems,
     useInteractionItemBatch,
     useFarmPlacementItem,
+    cleanOwnFarmPlacementItems,
     getInteractionUsedLandIds,
     resetInteractionState,
     fertilizeLand,
