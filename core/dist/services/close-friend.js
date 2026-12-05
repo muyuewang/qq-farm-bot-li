@@ -22,13 +22,18 @@ const { toNum, logWarn } = require('../utils/utils');
 /** 游戏内显示的每周亲密值上限；抓包回包 f5 未出现，先用常量。 */
 const WEEKLY_INTIMACY_LIMIT = 500;
 /**
- * 关系类型。抓包里「兄弟」= 3 已确证；
- * 截图「选择关系」面板只有恋人/农友/兄弟/姐妹四种，其余值按顺序预留但未经抓包验证，
- * 所以这里只回中文名给已确认的 3，其余交给前端显示原始数字，避免误导。
+ * 关系等级默认值。服务端对「等于默认值」的关系等级不发 f10，
+ * 抓包里同一密友 100/400 时 f10=1，230/270 时字段消失（f7+f8 恒为 500），
+ * 缺字段等价于仍是 1 级，不能当 0 处理，否则界面会把等级整块藏掉。
  */
-const RELATION_TYPE_CONFIRMED = {
-    3: '兄弟',
-};
+const DEFAULT_RELATION_LEVEL = 1;
+/**
+ * 关系类型与称谓选项统一放在 config/closeFriendOptions，
+ * 前端通过 GET /api/close-friend/options 取，页面里不再写死文案。
+ */
+const { RELATION_CATALOG, RELATION_TYPE_NAMES, REMARK_CATALOG, getCloseFriendOptions, } = require('../config/closeFriendOptions');
+/** 兼容旧命名：关系类型 → 中文名。 */
+const RELATION_TYPE_CONFIRMED = RELATION_TYPE_NAMES;
 /** 互动事件类型；抓包只出现 1，对应截图「与好友的亲密度提升至1级」。 */
 const INTERACTION_EVENT_LABELS = {
     1: '亲密度等级提升',
@@ -136,6 +141,21 @@ function avatarFrames(frames) {
 function relationName(type) {
     return RELATION_TYPE_CONFIRMED[type] || '';
 }
+/**
+ * 关系等级（界面「兄弟 1 级」）。
+ *
+ * 服务端会省略「等于默认值」的 f10：同一密友在 11:32 的抓包里，刚建立关系那次
+ * f10=1，之后所有回包都不带 f10，而 f7(亲密度) + f8(下一级还差) 恒为 500
+ * （100+400、230+270），说明等级没有变化，缺字段只代表「仍是默认的 1 级」。
+ * 因此有值用值，无值时按默认等级 1 处理；未建立关系（relation_type=0）才返回 0。
+ */
+function relationLevelOf(raw, relationType) {
+    const level = num(raw.relation_level);
+    if (level > 0) {
+        return level;
+    }
+    return relationType > 0 ? DEFAULT_RELATION_LEVEL : 0;
+}
 function mapFriend(raw) {
     const relationType = num(raw.relation_type);
     const stats = raw.stats || {};
@@ -146,7 +166,7 @@ function mapFriend(raw) {
         level: num(raw.level),
         relationType,
         relationTypeName: relationName(relationType),
-        relationLevel: num(raw.relation_level),
+        relationLevel: relationLevelOf(raw, relationType),
         intimacy: num(raw.intimacy),
         /** 抓包恒为 400，疑似下一级所需亲密度，界面无对应项。 */
         intimacyNext: num(raw.intimacy_next),
@@ -197,7 +217,7 @@ function mapInteraction(raw) {
         level: num(friend.level),
         relationType,
         relationTypeName: relationName(relationType),
-        relationLevel: num(relation.relation_level),
+        relationLevel: relationLevelOf(relation, relationType),
         intimacy: num(relation.intimacy),
         eventType,
         eventLabel: INTERACTION_EVENT_LABELS[eventType] || '',
@@ -227,8 +247,8 @@ async function call(method, requestType, replyType) {
 // ============ 写操作 ============
 // 抓包明文（TSDK 解密后）确认：所有写操作只带目标 gid（申请多一个 relation_type，
 // 改称谓多一个 remark 字符串）。服务端拒绝时走网关错误码，直接抛给上层。
-/** 关系类型取值范围：截图面板只给 4 种，兄弟=3 已确证。 */
-const RELATION_TYPES = new Set([1, 2, 3, 4]);
+/** 关系类型取值范围，直接由选项表派生，避免两处维护。 */
+const RELATION_TYPES = new Set(RELATION_CATALOG.map(item => item.type));
 let mutationTail = Promise.resolve();
 function serializeMutation(operation) {
     const run = mutationTail.then(operation, operation);
@@ -448,6 +468,9 @@ networkEvents.on('disconnected', resetCloseFriendCache);
 module.exports = {
     WEEKLY_INTIMACY_LIMIT,
     RELATION_TYPE_CONFIRMED,
+    RELATION_CATALOG,
+    REMARK_CATALOG,
+    getCloseFriendOptions,
     describeWire,
     fetchWeeklyIntimacy,
     fetchFriends,
