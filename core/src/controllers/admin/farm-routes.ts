@@ -151,6 +151,19 @@ function mountFarmRoutes(app: Application, ctx: AdminContext): void {
         }
     });
 
+    // API: 在自己农场放置农场级道具（烟花桶 / 小兔子 / 发疯大葱），无需选地块。
+    app.post('/api/farm/interaction-items/use-farm', async (req: Request, res: Response) => {
+        const id = getAccId(ctx, req);
+        if (!id) return res.status(400).json({ ok: false, error: 'Missing x-account-id' });
+
+        try {
+            const data = await ctx.provider.useSelfFarmPlacementItem(id, req.body?.itemId);
+            res.json({ ok: true, data });
+        } catch (e: any) {
+            handleApiError(res, e);
+        }
+    });
+
     // API: 蔬菜黑名单
     app.get('/api/plant-blacklist', authRequired, (req: Request, res: Response) => {
         try {

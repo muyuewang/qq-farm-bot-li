@@ -1,17 +1,22 @@
 /**
- * 密友（CloseFriendService）数据。
+ * 密友（CloseFriendService）数据与写操作。
  *
  * 字段语义来自 2026-12-05 三份抓包（大号 沐月 1220537209 / 小号 非仙 1224669173
- * 实测建立「兄弟」关系、发申请、接受申请、领奖、改称谓），并与游戏内截图逐项对拍：
+ * 实测建立「兄弟」关系、发申请、接受申请、拒绝、解除、领奖、改称谓），并与游戏内截图逐项对拍：
  *   CloseFriend.stats 四个字段 == 亲密详情页的「密友天数 / 摘取作物 / 打理农场 / 道具互动」。
  *
- * 本模块目前只读。ApplyCloseFriend / AcceptCloseFriend / ClaimCloseFriendReward /
- * SetCloseFriendRemark 的请求体在抓包里是 TSDK 密文，字段号未直接看到，
- * proto 里只做了登记，没有在这里接出来。
+ * 写操作请求体在抓包里是 TSDK 密文，但已用内置 TSDK 还原（f2 头 + f3 密文拼接后解密），
+ * 明文结构确认如下，均为「目标 gid（+ 关系类型 / 称谓）」：
+ *   ApplyCloseFriend    {1: gid, 2: relation_type}
+ *   AcceptCloseFriend   {1: gid}
+ *   RejectCloseFriend   {1: gid}
+ *   DissolveCloseFriend {1: gid}
+ *   SetCloseFriendRemark{1: gid, 2: remark}
  */
 
 export {};
 
+const Long = require('long');
 const { sendMsgAsync, networkEvents } = require('../utils/network');
 const { types } = require('../utils/proto');
 const { toNum, logWarn } = require('../utils/utils');
@@ -225,6 +230,131 @@ async function call(method: string, requestType: string, replyType: string): Pro
     };
 }
 
+// ============ 写操作 ============
+// 抓包明文（TSDK 解密后）确认：所有写操作只带目标 gid（申请多一个 relation_type，
+// 改称谓多一个 remark 字符串）。服务端拒绝时走网关错误码，直接抛给上层。
+
+/** 关系类型取值范围：截图面板只给 4 种，兄弟=3 已确证。 */
+const RELATION_TYPES = new Set([1, 2, 3, 4]);
+
+let mutationTail: Promise<void> = Promise.resolve();
+
+function serializeMutation<T>(operation: () => Promise<T>): Promise<T> {
+    const run = mutationTail.then(operation, operation);
+    mutationTail = run.then(() => undefined, () => undefined);
+    return run;
+}
+
+function toGidLong(value: unknown): any {
+    const text = String(value ?? '').trim();
+    if (!/^[1-9]\d*$/.test(text)) throw new Error('密友操作需要有效的 GID');
+    return Long.fromString(text, false);
+}
+
+async function callWithPayload(
+    method: string,
+    requestType: string,
+    replyType: string,
+    payload: any,
+): Promise<any> {
+    const type = requireType(requestType);
+    const body = Buffer.from(type.encode(type.create(payload)).finish());
+    const { body: replyBody } = await sendMsgAsync('gamepb.closefriendpb.CloseFriendService', method, body);
+    const reply = requireType(replyType).decode(replyBody);
+    // 关系/申请/候选任一变化，概览缓存都必须失效，否则页面还显示旧数据。
+    resetCloseFriendCache();
+    return { reply, hex: Buffer.from(replyBody).toString('hex') };
+}
+
+/** 发送建立关系申请。relation_type：1 恋人 / 2 农友 / 3 兄弟 / 4 姐妹（仅 3 有抓包实证）。 */
+function applyCloseFriend(gidInput: unknown, relationTypeInput: unknown = 3): Promise<any> {
+    return serializeMutation(async () => {
+        const gid = toGidLong(gidInput);
+        const relationType = Number(relationTypeInput) || 3;
+        if (!RELATION_TYPES.has(relationType)) throw new Error('关系类型只能是 1~4');
+        const result = await callWithPayload(
+            'ApplyCloseFriend',
+            'ApplyCloseFriendRequest',
+            'ApplyCloseFriendReply',
+            { gid, relation_type: relationType },
+        );
+        return { ok: true, gid: String(gid), relationType, hex: result.hex };
+    });
+}
+
+/** 接受收到的密友申请。 */
+function acceptCloseFriend(gidInput: unknown): Promise<any> {
+    return serializeMutation(async () => {
+        const gid = toGidLong(gidInput);
+        const result = await callWithPayload(
+            'AcceptCloseFriend',
+            'AcceptCloseFriendRequest',
+            'AcceptCloseFriendReply',
+            { gid },
+        );
+        return { ok: true, gid: String(gid), hex: result.hex };
+    });
+}
+
+/** 拒绝收到的密友申请。 */
+function rejectCloseFriend(gidInput: unknown): Promise<any> {
+    return serializeMutation(async () => {
+        const gid = toGidLong(gidInput);
+        const result = await callWithPayload(
+            'RejectCloseFriend',
+            'RejectCloseFriendRequest',
+            'RejectCloseFriendReply',
+            { gid },
+        );
+        return { ok: true, gid: String(gid), hex: result.hex };
+    });
+}
+
+/** 解除已建立的密友关系。 */
+function dissolveCloseFriend(gidInput: unknown): Promise<any> {
+    return serializeMutation(async () => {
+        const gid = toGidLong(gidInput);
+        const result = await callWithPayload(
+            'DissolveCloseFriend',
+            'DissolveCloseFriendRequest',
+            'DissolveCloseFriendReply',
+            { gid },
+        );
+        return { ok: true, gid: String(gid), hex: result.hex };
+    });
+}
+
+/** 修改称谓；传空字符串即清除。 */
+function setCloseFriendRemark(gidInput: unknown, remarkInput: unknown): Promise<any> {
+    return serializeMutation(async () => {
+        const gid = toGidLong(gidInput);
+        const remark = String(remarkInput ?? '').slice(0, 32);
+        const result = await callWithPayload(
+            'SetCloseFriendRemark',
+            'SetCloseFriendRemarkRequest',
+            'SetCloseFriendRemarkReply',
+            { gid, remark },
+        );
+        return { ok: true, gid: String(gid), remark, hex: result.hex };
+    });
+}
+
+/** 把收到的申请标记为已读（抓包 f1 = packed gid 列表）。 */
+function markApplicationsViewed(gidsInput: unknown): Promise<any> {
+    return serializeMutation(async () => {
+        const list = Array.isArray(gidsInput) ? gidsInput : [gidsInput];
+        if (list.length === 0) throw new Error('需要至少一个 GID');
+        const gids = list.map(toGidLong);
+        const result = await callWithPayload(
+            'MarkCloseFriendApplicationsViewed',
+            'MarkCloseFriendApplicationsViewedRequest',
+            'MarkCloseFriendApplicationsViewedReply',
+            { gids },
+        );
+        return { ok: true, gids: gids.map((gid: any) => String(gid)), hex: result.hex };
+    });
+}
+
 /** 每周亲密度额度：回包字段已在抓包中确认。 */
 async function fetchWeeklyIntimacy(): Promise<any> {
     const { reply, hex } = await call('CheckIntimacyWeeklyLimit', 'CheckIntimacyWeeklyLimitRequest', 'CheckIntimacyWeeklyLimitReply');
@@ -353,5 +483,11 @@ module.exports = {
     fetchCandidates,
     fetchInteractions,
     getCloseFriendOverview,
+    applyCloseFriend,
+    acceptCloseFriend,
+    rejectCloseFriend,
+    dissolveCloseFriend,
+    setCloseFriendRemark,
+    markApplicationsViewed,
     resetCloseFriendCache,
 };

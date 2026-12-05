@@ -322,7 +322,15 @@ watch([lands, batchAction, selectedInteractionItem, selectionBusy, showManualFer
 }, { deep: true })
 
 async function applySelection() {
-  if (selectionBusy.value || !currentAccountConnected.value || !activeTargets.value.length)
+  if (selectionBusy.value || !currentAccountConnected.value)
+    return
+  // 农场级放置道具（烟花桶 / 小兔子 / 发疯大葱）只指定农场，不需要选地块，
+  // 抓包里这类 UseRequest 只有 item + target.host_gid。
+  if (batchAction.value === 'item' && selectedInteractionItem.value?.targetKind === 'farm') {
+    requestPlacementItem()
+    return
+  }
+  if (!activeTargets.value.length)
     return
   if (batchAction.value === 'normal' || batchAction.value === 'organic')
     await fertilizeSelected(batchAction.value)
@@ -330,6 +338,35 @@ async function applySelection() {
     await farmSelected()
   else
     requestUseInteractionItem()
+}
+
+// ---- 农场级道具放置（无需选地） ----
+const placementConfirmVisible = ref(false)
+const placementConfirmMessage = ref('')
+
+function requestPlacementItem() {
+  const item = selectedInteractionItem.value
+  if (!currentAccountId.value || !item)
+    return
+  const saleConditionWarning = item.saleConditionSatisfiedCount > 0
+    ? `该道具库存中有 ${item.saleConditionSatisfiedCount} 个可能已过活动或有效期，`
+    : ''
+  placementConfirmMessage.value = `${saleConditionWarning}将在自己农场放置 1 个“${item.name}”。放置后由你点击（或自动清理）才会消失；是否继续？`
+  placementConfirmVisible.value = true
+}
+
+async function executePlacePlacementItem() {
+  const accountId = currentAccountId.value
+  const item = selectedInteractionItem.value
+  placementConfirmVisible.value = false
+  if (!accountId || !item)
+    return
+  const result = await farmStore.useFarmPlacementItem(accountId, item.itemId)
+  if (!result) {
+    toast.error(interactionUseError.value || `${item.name}放置失败`)
+    return
+  }
+  toast.success(result.message || `已在自己农场放置 ${item.name}`)
 }
 
 function selectedInteractionIds() {
@@ -784,6 +821,9 @@ onUnmounted(() => {
               <p v-else-if="selectedInteractionItem?.description">
                 {{ selectedInteractionItem.description }}
               </p>
+              <p v-if="selectedInteractionItem?.targetKind === 'farm'" class="farm-item-hint">
+                该道具直接放置在农场，不需要选地块，点击下方操作按钮即可放置 1 个。
+              </p>
               <p v-if="selectedInteractionItem && selectedInteractionItem.saleConditionSatisfiedCount > 0" class="farm-item-error">
                 部分道具可能已过活动或有效期，使用时可能失败。
               </p>
@@ -853,6 +893,15 @@ onUnmounted(() => {
       :loading="interactionUsePending"
       @confirm="executeUseInteractionItem"
       @cancel="interactionConfirmVisible = false"
+    />
+
+    <ConfirmModal
+      :show="placementConfirmVisible"
+      title="确认放置道具"
+      :message="placementConfirmMessage"
+      :loading="interactionUsePending"
+      @confirm="executePlacePlacementItem"
+      @cancel="placementConfirmVisible = false"
     />
   </div>
 </template>
@@ -941,6 +990,12 @@ onUnmounted(() => {
 
 .farm-item-error {
   color: var(--ui-warning);
+}
+
+.farm-item-hint {
+  color: var(--ui-muted);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .farm-item-error button {
