@@ -715,6 +715,11 @@ onUnmounted(() => {
                     {{ op.label }}
                   </NButton>
                 </div>
+                <div class="border-t border-gray-100 pt-3 dark:border-gray-700">
+                  <NButton size="small" block :loading="interactionUsePending" :disabled="!currentAccountRunning" @click="cleanFarmSocialItems">
+                    清理互动道具{{ cleanableFarmSocialEvents.length ? `（${cleanableFarmSocialEvents.length}）` : '' }}
+                  </NButton>
+                </div>
               </div>
             </NPopover>
           </div>
@@ -865,13 +870,23 @@ onUnmounted(() => {
           </div>
 
           <div class="personal-panel__scroll custom-scrollbar" role="region" aria-label="土地列表" tabindex="0">
-            <div v-if="cleanableFarmSocialEvents.length > 0" class="mb-4 flex flex-wrap items-center justify-between gap-2 border border-emerald-200 rounded-xl bg-emerald-50/85 px-3 py-2 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-100">
+            <div
+              class="mb-4 flex flex-wrap items-center justify-between gap-2 border rounded-xl px-3 py-2 text-sm"
+              :class="cleanableFarmSocialEvents.length > 0
+                ? 'border-emerald-200 bg-emerald-50/85 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-100'
+                : 'border-gray-200 bg-gray-50/70 text-gray-600 dark:border-gray-700 dark:bg-gray-900/40 dark:text-gray-300'"
+            >
               <span class="flex items-center gap-2">
-                <span class="i-carbon-pedestrian-child" />
-                农场里有 {{ cleanableFarmSocialEventNames }}，点燃或清理后才会消失；同类道具同时在场的数量有上限。
+                <span :class="cleanableFarmSocialEvents.length > 0 ? 'i-carbon-pedestrian-child' : 'i-carbon-information'" />
+                <template v-if="cleanableFarmSocialEvents.length > 0">
+                  农场里有 {{ cleanableFarmSocialEventNames }}，点燃或清理后才会消失；同类道具同时在场的数量有上限。
+                </template>
+                <template v-else>
+                  农场里暂未检测到已放置的互动道具（烟花 / 小兔子 / 大葱等），清理后才会腾出名额继续放置。
+                </template>
               </span>
               <NButton size="tiny" secondary :loading="interactionUsePending" :disabled="!currentAccountConnected" @click="cleanFarmSocialItems">
-                立即清理
+                {{ cleanableFarmSocialEvents.length > 0 ? '立即清理' : '检查并清理' }}
               </NButton>
             </div>
             <div ref="gridEl" class="farm-grid" :class="{ 'is-selecting': selecting }" :style="{ gridTemplateColumns: `repeat(${gridColumns}, minmax(0, 1fr))` }">
