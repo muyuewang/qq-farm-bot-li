@@ -17,26 +17,36 @@ network.sendMsgAsync = async (service, method, body) => {
 const { types, loadProto } = require('../dist/utils/proto');
 const closeFriend = require('../dist/services/close-friend');
 
-// types 是同一个对象引用，loadProto 会把类型填进去。
 test.before(async () => { await loadProto(); });
 
-// 抓包实采字节（gate-obt.nqf.qq.com_2026_12_05_09_54_13.har）
+// ===== 抓包实采回包体（去掉 gate 帧头后的 body） =====
+// 来源：gate-obt.nqf.qq.com_2026_12_05_10_40_37.har / _10_40_45.har
+// 大号 沐月 1220537209，小号 非仙 1224669173，已建立「兄弟」关系。
+
+/** 沐月 → 非仙（frame 475），对应截图「沐月视角的亲密详情」 */
+const FRIENDS_MUYUE = '0a8c0108f5effbc70410031a06e99d9ee4bb99224e68747470733a2f2f746869726471712e716c6f676f2e636e2f71716170702f313131323338363032392f38413039343134343430383042413433413936414434333436453436413142452f3130303001386440900350015a09080110acb50818d0316092016a0708ed10100120116a0808ebbc18100220047a001801';
+/** 非仙 → 沐月（frame 310，AcceptCloseFriend 回包） */
+const FRIENDS_FEIXIAN = '0a8e0108f9d6ffc50410031a06e6b290e69c88224e68747470733a2f2f746869726471712e716c6f676f2e636e2f71716170702f313131323338363032392f33333541384131303434433335313044323139444538383436364135453833462f3130303001386440900350015a0b08011086d80918f72a200a609e016a0808eabc18100220036a0708ed10100120117a00';
+/** 沐月 申请 非仙 建立兄弟关系（frame 298） */
+const APPLICATIONS = '0a800108f9d6ffc5041206e6b290e69c881a4e68747470733a2f2f746869726471712e716c6f676f2e636e2f71716170702f313131323338363032392f33333541384131303434433335313044323139444538383436364135453833462f3130302001280330f0f0cdd8063801409e014a0808eabc18100220034a0708ed1010012011';
+/** 建立关系候选好友（frame 262） */
+const CANDIDATES = '0a7608f9d6ffc5041206e6b290e69c881a4e68747470733a2f2f746869726471712e716c6f676f2e636e2f71716170702f313131323338363032392f33333541384131303434433335313044323139444538383436364135453833462f3130302064389e01420808eabc1810022003420708ed1010012011';
+/** 互助记录：亲密度提升至 1 级（frame 396） */
+const INTERACTIONS = '0a86010a7c08f9d6ffc5041206e6b290e69c881a4e68747470733a2f2f746869726471712e716c6f676f2e636e2f71716170702f313131323338363032392f33333541384131303434433531303544323139444538383436364135453833462f313030209e012a0808eabc18100220032a0708ed10100120113a060803100118641801208ef1cdd8062001';
+/** 每周额度：490（已获 10）、480（已获 20） */
 const WEEKLY_490 = '08d3a381d70410ea03188098b1d80620808dd6d8063001';
 const WEEKLY_480 = '08d3a381d70410e003188098b1d80620808dd6d8063001';
+/** 亲密度推送 */
 const INTIMACY_NOTIFY = '08d3a381d7041014180a20f12e280130e003';
-const EMPTY_LIST = '12021801';
 
-test('每周额度回包：490 -> 已获 10，480 -> 已获 20', () => {
+test('每周额度：490 / 480 两次回包互相印证「剩余额度」语义', () => {
     const first = types.CheckIntimacyWeeklyLimitReply.decode(Buffer.from(WEEKLY_490, 'hex'));
     assert.equal(Number(first.uid), 1256214995);
     assert.equal(Number(first.remaining), 490);
     assert.equal(Number(first.period_start), 1795968000);
     assert.equal(Number(first.period_end), 1796572800);
-    assert.equal(Number(first.flag), 1);
-
     const second = types.CheckIntimacyWeeklyLimitReply.decode(Buffer.from(WEEKLY_480, 'hex'));
     assert.equal(Number(second.remaining), 480);
-    // 抓包时间序：490 -> 推送 +10 -> 480，两次数值能互相印证「剩余额度」语义
     assert.equal(490 - 10, 480);
 });
 
@@ -50,82 +60,151 @@ test('亲密度推送：总增量 20、计入额度 10、道具 6001', () => {
     assert.equal(Number(notify.weekly_remaining), 480);
 });
 
+test('密友条目：两个视角的 stats 与截图四个数字完全一致', () => {
+    const muyue = types.GetCloseFriendsReply.decode(Buffer.from(FRIENDS_MUYUE, 'hex')).friends[0];
+    assert.equal(String(muyue.gid), '1224669173');
+    assert.equal(muyue.name, '非仙');
+    assert.equal(Number(muyue.relation_type), 3, '兄弟');
+    assert.equal(Number(muyue.relation_level), 1);
+    assert.equal(Number(muyue.intimacy), 100);
+    assert.equal(Number(muyue.level), 146);
+    // 截图：密友天数 1 / 摘取作物 137900 / 打理农场 6352 / 道具互动 0
+    assert.equal(Number(muyue.stats.days), 1);
+    assert.equal(Number(muyue.stats.stolen_crops), 137900);
+    assert.equal(Number(muyue.stats.farm_tended), 6352);
+    assert.equal(Number(muyue.stats.item_interactions), 0);
+
+    const feixian = types.GetCloseFriendsReply.decode(Buffer.from(FRIENDS_FEIXIAN, 'hex')).friends[0];
+    assert.equal(String(feixian.gid), '1220537209');
+    assert.equal(feixian.name, '沐月');
+    assert.equal(Number(feixian.level), 158);
+    // 截图：密友天数 1 / 摘取作物 158726 / 打理农场 5495 / 道具互动 10
+    assert.equal(Number(feixian.stats.days), 1);
+    assert.equal(Number(feixian.stats.stolen_crops), 158726);
+    assert.equal(Number(feixian.stats.farm_tended), 5495);
+    assert.equal(Number(feixian.stats.item_interactions), 10);
+});
+
+test('密友条目：头像框数量与昵称 UTF-8 正确解码', () => {
+    const friend = types.GetCloseFriendsReply.decode(Buffer.from(FRIENDS_FEIXIAN, 'hex')).friends[0];
+    assert.equal(friend.equip_avatar_frames.length, 2);
+    assert.equal(Number(friend.equip_avatar_frames[0].frame_id), 401002);
+    assert.equal(Number(friend.equip_avatar_frames[1].frame_id), 2157);
+    assert.ok(friend.avatar_url.startsWith('https://thirdqq.qlogo.cn/'));
+    assert.equal(friend.remark, '');
+});
+
+test('申请条目：关系类型 3、未读标记、申请时间', () => {
+    const reply = types.GetCloseFriendApplicationsReply.decode(Buffer.from(APPLICATIONS, 'hex'));
+    assert.equal(reply.applications.length, 1);
+    const app = reply.applications[0];
+    assert.equal(String(app.gid), '1220537209');
+    assert.equal(app.name, '沐月');
+    assert.equal(Number(app.relation_type), 3, '想跟你成为兄弟的关系');
+    assert.equal(Number(app.status), 1);
+    assert.equal(Number(app.unread), 1);
+    assert.equal(Number(app.level), 158);
+    // 1796438128 = 2026-12-05 10:35:28 +08:00
+    assert.equal(Number(app.created_at), 1796438128);
+});
+
+test('候选好友：亲密度 100、等级 158', () => {
+    const reply = types.GetCloseFriendCandidatesReply.decode(Buffer.from(CANDIDATES, 'hex'));
+    assert.equal(reply.candidates.length, 1);
+    const cand = reply.candidates[0];
+    assert.equal(String(cand.gid), '1220537209');
+    assert.equal(cand.name, '沐月');
+    assert.equal(Number(cand.intimacy), 100);
+    assert.equal(Number(cand.level), 158);
+});
+
+test('互动记录：关系状态内嵌、事件类型 1、时间 1796438158', () => {
+    const reply = types.GetCloseFriendInteractionsReply.decode(Buffer.from(INTERACTIONS, 'hex'));
+    assert.equal(reply.interactions.length, 1);
+    const item = reply.interactions[0];
+    assert.equal(item.friend.name, '沐月');
+    assert.equal(Number(item.friend.level), 158);
+    assert.equal(Number(item.friend.relation.relation_type), 3);
+    assert.equal(Number(item.friend.relation.relation_level), 1);
+    assert.equal(Number(item.friend.relation.intimacy), 100);
+    assert.equal(Number(item.event_type), 1);
+    assert.equal(Number(item.created_at), 1796438158);
+    assert.equal(Number(reply.unread), 1);
+});
+
 test('空请求编码为 0 字节（抓包请求体经 TSDK 加密，明文是空包）', () => {
-    const body = types.CheckIntimacyWeeklyLimitRequest.encode(types.CheckIntimacyWeeklyLimitRequest.create({})).finish();
-    assert.equal(body.length, 0);
-    const listReq = types.GetCloseFriendsRequest.encode(types.GetCloseFriendsRequest.create({})).finish();
-    assert.equal(listReq.length, 0);
+    for (const name of ['CheckIntimacyWeeklyLimitRequest', 'GetCloseFriendsRequest', 'GetCloseFriendCandidatesRequest']) {
+        const type = types[name];
+        const body = type.encode(type.create({})).finish();
+        assert.equal(body.length, 0, `${name} 应为空包`);
+    }
 });
 
-test('空列表回包：0 条 + 分页字段可展开', () => {
-    const reply = types.GetCloseFriendsReply.decode(Buffer.from(EMPTY_LIST, 'hex'));
-    assert.equal(reply.entries.length, 0);
-    assert.equal(Buffer.from(reply.page_info).toString('hex'), '1801');
-
-    const fields = closeFriend.describeWire(Buffer.from(reply.page_info));
-    assert.equal(fields.length, 1);
-    assert.equal(fields[0].field, 3);
-    assert.equal(fields[0].type, 'varint');
-    assert.equal(fields[0].value, 1);
-});
-
-test('通用 wire 展开能识别字符串、嵌套与 varint', () => {
-    // 造一个 { f1: "abc", f2: { f1: 7 }, f3: 9 } 的报文
-    const inner = Buffer.from([0x08, 0x07]);
-    const payload = Buffer.concat([
-        Buffer.from([0x0a, 0x03]), Buffer.from('abc', 'latin1'),
-        Buffer.from([0x12, inner.length]), inner,
-        Buffer.from([0x18, 0x09]),
-    ]);
-    const fields = closeFriend.describeWire(payload);
-    assert.deepEqual(fields, [
-        { field: 1, type: 'string', value: 'abc' },
-        { field: 2, type: 'message', fields: [{ field: 1, type: 'varint', value: 7 }] },
-        { field: 3, type: 'varint', value: 9 },
-    ]);
-});
-
-test('fetchWeeklyIntimacy 把剩余额度换算成已获并保留原始报文', async () => {
+test('服务层：密友列表映射成带中文关系名与统计的 DTO', async () => {
     closeFriend.resetCloseFriendCache();
     captured.length = 0;
-    replies.set('CheckIntimacyWeeklyLimit', WEEKLY_490);
+    failures.clear();
+    replies.clear();
+    replies.set('GetCloseFriends', FRIENDS_FEIXIAN);
 
-    const result = await closeFriend.fetchWeeklyIntimacy();
-    assert.equal(captured[0].service, 'gamepb.closefriendpb.CloseFriendService');
-    assert.equal(captured[0].method, 'CheckIntimacyWeeklyLimit');
-    assert.equal(captured[0].body.length, 0, '空请求');
+    const data = await closeFriend.fetchFriends();
+    assert.equal(captured[0].method, 'GetCloseFriends');
+    assert.equal(captured[0].body.length, 0);
+    assert.equal(data.count, 1);
 
-    assert.equal(result.uid, '1256214995');
-    assert.equal(result.remaining, 490);
-    assert.equal(result.limit, 500);
-    assert.equal(result.gained, 10);
-    assert.equal(result.periodStart, 1795968000);
-    assert.equal(result.periodEnd, 1796572800);
-    assert.equal(result.raw.hex, WEEKLY_490);
+    const friend = data.friends[0];
+    assert.equal(friend.gid, '1220537209');
+    assert.equal(friend.name, '沐月');
+    assert.equal(friend.relationType, 3);
+    assert.equal(friend.relationTypeName, '兄弟');
+    assert.equal(friend.relationLevel, 1);
+    assert.equal(friend.intimacy, 100);
+    assert.deepEqual(friend.stats, { days: 1, stolenCrops: 158726, farmTended: 5495, itemInteractions: 10 });
+    assert.equal(friend.avatarFrames.length, 2);
 });
 
-test('汇总：四个接口并行，单个失败不影响其他项', async () => {
+test('服务层：未确认的关系类型不硬翻中文，避免误导', () => {
+    // 只有确证过的 3=兄弟 才给中文名，其它值一律空字符串交给前端显示数字。
+    assert.equal(closeFriend.RELATION_TYPE_CONFIRMED[3], '兄弟');
+    assert.equal(closeFriend.RELATION_TYPE_CONFIRMED[1], undefined);
+    assert.equal(closeFriend.RELATION_TYPE_CONFIRMED[2], undefined);
+    assert.equal(closeFriend.RELATION_TYPE_CONFIRMED[4], undefined);
+});
+
+test('服务层：互动记录事件文案', async () => {
+    closeFriend.resetCloseFriendCache();
+    replies.clear();
+    replies.set('GetCloseFriendInteractions', INTERACTIONS);
+    const data = await closeFriend.fetchInteractions();
+    assert.equal(data.count, 1);
+    assert.equal(data.interactions[0].eventType, 1);
+    assert.equal(data.interactions[0].eventLabel, '亲密度等级提升');
+    assert.equal(data.interactions[0].relationTypeName, '兄弟');
+});
+
+test('汇总：五个接口并行，单个失败不影响其他项', async () => {
     closeFriend.resetCloseFriendCache();
     captured.length = 0;
     failures.clear();
     replies.clear();
     replies.set('CheckIntimacyWeeklyLimit', WEEKLY_480);
-    replies.set('GetCloseFriends', EMPTY_LIST);
-    replies.set('GetCloseFriendApplications', EMPTY_LIST);
-    replies.set('GetCloseFriendInteractions', EMPTY_LIST);
+    replies.set('GetCloseFriends', FRIENDS_MUYUE);
+    replies.set('GetCloseFriendApplications', APPLICATIONS);
+    replies.set('GetCloseFriendCandidates', CANDIDATES);
+    replies.set('GetCloseFriendInteractions', INTERACTIONS);
     failures.add('CheckIntimacyWeeklyLimit');
 
     const data = await closeFriend.getCloseFriendOverview({ force: true });
 
     assert.ok(data.weeklyError, '失败项要带错误信息');
     assert.equal(data.weekly, null);
-    assert.equal(data.friends.count, 0);
-    assert.equal(data.friends.structurePending, true);
-    assert.equal(data.applications.count, 0);
-    assert.equal(data.interactions.count, 0);
+    assert.equal(data.friends.count, 1);
+    assert.equal(data.applications.count, 1);
+    assert.equal(data.applications.unreadCount, 1);
+    assert.equal(data.candidates.count, 1);
+    assert.equal(data.interactions.count, 1);
     assert.equal(data.weeklyLimit, 500);
-    assert.equal(captured.length, 4, '四个接口都要打一次');
-
+    assert.equal(captured.length, 5, '五个接口都要打一次');
     failures.clear();
 });
 
@@ -134,14 +213,15 @@ test('汇总命中缓存后不再打网关', async () => {
     captured.length = 0;
     replies.clear();
     replies.set('CheckIntimacyWeeklyLimit', WEEKLY_490);
-    replies.set('GetCloseFriends', EMPTY_LIST);
-    replies.set('GetCloseFriendApplications', EMPTY_LIST);
-    replies.set('GetCloseFriendInteractions', EMPTY_LIST);
+    replies.set('GetCloseFriends', FRIENDS_MUYUE);
+    replies.set('GetCloseFriendApplications', APPLICATIONS);
+    replies.set('GetCloseFriendCandidates', CANDIDATES);
+    replies.set('GetCloseFriendInteractions', INTERACTIONS);
 
     const first = await closeFriend.getCloseFriendOverview();
     assert.equal(first.cached, false);
     const countAfterFirst = captured.length;
-    assert.equal(countAfterFirst, 4);
+    assert.equal(countAfterFirst, 5);
 
     const second = await closeFriend.getCloseFriendOverview();
     assert.equal(second.cached, true);

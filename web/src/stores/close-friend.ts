@@ -2,29 +2,108 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import api, { getApiErrorMessage } from '@/api'
 
-/** 未知结构的通用 wire 字段，来自后端 describeWire 的展开结果。 */
-export interface WireFieldDto {
-  field: number
-  type: 'varint' | 'string' | 'message' | 'bytes' | 'fixed32' | 'fixed64'
-  value?: string | number
-  hex?: string
-  fields?: WireFieldDto[]
+export interface CloseFriendAvatarFrameDto {
+  frameId: number
+  status: number
+  equipped: number
+  expireTime: number
 }
 
-export interface WireEntryDto {
-  index: number
-  size: number
-  hex: string
-  fields: WireFieldDto[]
+export interface CloseFriendStatsDto {
+  /** 密友天数 */
+  days: number
+  /** 摘取对方作物（颗） */
+  stolenCrops: number
+  /** 打理对方农场（次） */
+  farmTended: number
+  /** 道具互动（次） */
+  itemInteractions: number
+}
+
+export interface CloseFriendDto {
+  gid: string
+  name: string
+  avatarUrl: string
+  level: number
+  /** 关系类型：抓包确证 3 = 兄弟 */
+  relationType: number
+  /** 只有确证过的类型才有中文名，其它为空串 */
+  relationTypeName: string
+  relationLevel: number
+  intimacy: number
+  /** 抓包恒为 400，疑似下一级所需 */
+  intimacyNext: number
+  remark: string
+  stats: CloseFriendStatsDto
+  avatarFrames: CloseFriendAvatarFrameDto[]
 }
 
 export interface CloseFriendListDto {
   count: number
-  entries: WireEntryDto[]
-  pageInfo: { hex: string, fields: WireFieldDto[] } | null
+  friends: CloseFriendDto[]
+  page: number
+  total: number
   rawHex: string
-  /** 服务端返回 0 条时条目结构无从确认，前端要标注「结构待补」。 */
-  structurePending: boolean
+}
+
+export interface CloseFriendApplicationDto {
+  gid: string
+  name: string
+  avatarUrl: string
+  level: number
+  relationType: number
+  relationTypeName: string
+  status: number
+  unread: boolean
+  createdAt: number
+  avatarFrames: CloseFriendAvatarFrameDto[]
+}
+
+export interface CloseFriendApplicationListDto {
+  count: number
+  applications: CloseFriendApplicationDto[]
+  unreadCount: number
+  page: number
+  total: number
+  rawHex: string
+}
+
+export interface CloseFriendCandidateDto {
+  gid: string
+  name: string
+  avatarUrl: string
+  level: number
+  intimacy: number
+  avatarFrames: CloseFriendAvatarFrameDto[]
+}
+
+export interface CloseFriendCandidateListDto {
+  count: number
+  candidates: CloseFriendCandidateDto[]
+  rawHex: string
+}
+
+export interface CloseFriendInteractionDto {
+  gid: string
+  name: string
+  avatarUrl: string
+  level: number
+  relationType: number
+  relationTypeName: string
+  relationLevel: number
+  intimacy: number
+  eventType: number
+  eventLabel: string
+  createdAt: number
+  avatarFrames: CloseFriendAvatarFrameDto[]
+}
+
+export interface CloseFriendInteractionListDto {
+  count: number
+  interactions: CloseFriendInteractionDto[]
+  page: number
+  unread: number
+  rawHex: string
 }
 
 export interface WeeklyIntimacyDto {
@@ -37,7 +116,7 @@ export interface WeeklyIntimacyDto {
   periodStart: number
   periodEnd: number
   flag: number
-  raw: { hex: string, fields: WireFieldDto[] }
+  rawHex: string
 }
 
 export interface CloseFriendOverviewDto {
@@ -46,9 +125,11 @@ export interface CloseFriendOverviewDto {
   weeklyError: string | null
   friends: CloseFriendListDto | null
   friendsError: string | null
-  applications: CloseFriendListDto | null
+  applications: CloseFriendApplicationListDto | null
   applicationsError: string | null
-  interactions: CloseFriendListDto | null
+  candidates: CloseFriendCandidateListDto | null
+  candidatesError: string | null
+  interactions: CloseFriendInteractionListDto | null
   interactionsError: string | null
   fetchedAt: number
   cached: boolean

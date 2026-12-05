@@ -168,6 +168,8 @@ async function loadProto() {
         'GetCloseFriendsReply',
         'GetCloseFriendApplicationsRequest',
         'GetCloseFriendApplicationsReply',
+        'GetCloseFriendCandidatesRequest',
+        'GetCloseFriendCandidatesReply',
         'GetCloseFriendInteractionsRequest',
         'GetCloseFriendInteractionsReply',
         'CloseFriendIntimacyChangeNotify',

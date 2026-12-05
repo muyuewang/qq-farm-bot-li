@@ -1,13 +1,13 @@
 /**
- * 密友（CloseFriendService）只读数据。
+ * 密友（CloseFriendService）数据。
  *
- * 现状（2026-12-05 抓包结论）：
- *   - CheckIntimacyWeeklyLimit 回包字段已确认，可完整展示每周额度进度；
- *   - GetCloseFriends / GetCloseFriendApplications / GetCloseFriendInteractions
- *     在抓包账号里返回空列表，条目结构无法反推，这里只做「通用 wire 展开 + 原始报文透出」，
- *     不猜测字段含义，避免把猜的东西当事实显示给用户。
+ * 字段语义来自 2026-12-05 三份抓包（大号 沐月 1220537209 / 小号 非仙 1224669173
+ * 实测建立「兄弟」关系、发申请、接受申请、领奖、改称谓），并与游戏内截图逐项对拍：
+ *   CloseFriend.stats 四个字段 == 亲密详情页的「密友天数 / 摘取作物 / 打理农场 / 道具互动」。
  *
- * 本模块只读，不包含任何投放 / 申请 / 通过等写操作。
+ * 本模块目前只读。ApplyCloseFriend / AcceptCloseFriend / ClaimCloseFriendReward /
+ * SetCloseFriendRemark 的请求体在抓包里是 TSDK 密文，字段号未直接看到，
+ * proto 里只做了登记，没有在这里接出来。
  */
 
 export {};
@@ -19,13 +19,26 @@ const { toNum, logWarn } = require('../utils/utils');
 /** 游戏内显示的每周亲密值上限；抓包回包 f5 未出现，先用常量。 */
 const WEEKLY_INTIMACY_LIMIT = 500;
 
-/** 列表接口在 0 关系账号下没有可用条目，结果缓存 30s，避免面板反复打网关。 */
+/**
+ * 关系类型。抓包里「兄弟」= 3 已确证；
+ * 截图「选择关系」面板只有恋人/农友/兄弟/姐妹四种，其余值按顺序预留但未经抓包验证，
+ * 所以这里只回中文名给已确认的 3，其余交给前端显示原始数字，避免误导。
+ */
+const RELATION_TYPE_CONFIRMED: Record<number, string> = {
+    3: '兄弟',
+};
+
+/** 互动事件类型；抓包只出现 1，对应截图「与好友的亲密度提升至1级」。 */
+const INTERACTION_EVENT_LABELS: Record<number, string> = {
+    1: '亲密度等级提升',
+};
+
 const OVERVIEW_TTL_MS = 30_000;
 
 let overviewCache: { at: number; value: any } | null = null;
 let overviewInFlight: Promise<any> | null = null;
 
-// ============ protobuf wire 通用解析（只用于展示未知结构） ============
+// ============ protobuf wire 通用解析（仅用于未知字段兜底排查） ============
 
 function readVarint(buffer: Buffer, start: number): { value: number; next: number } | null {
     let value = 0;
@@ -50,11 +63,6 @@ function asPrintable(bytes: Buffer): string | null {
     return bytes.toString('latin1');
 }
 
-/**
- * 把一段未知 protobuf 报文展开成字段树。
- * 数字可能是 varint / 定长 / 长度前缀，长度前缀里既可能是字符串也可能是嵌套 message，
- * 这里按「全可打印 → 字符串；能继续解析 → 嵌套；否则 → hex」三级判断。
- */
 function describeWire(bytes: Buffer, depth: number = 0): any[] {
     if (depth > 6) return [];
     const fields: any[] = [];
@@ -93,24 +101,105 @@ function describeWire(bytes: Buffer, depth: number = 0): any[] {
                 continue;
             }
             const nested = describeWire(chunk, depth + 1);
-            if (nested.length > 0) {
-                fields.push({ field: fieldNo, type: 'message', fields: nested });
-            } else {
-                fields.push({ field: fieldNo, type: 'bytes', hex: chunk.toString('hex') });
-            }
+            if (nested.length > 0) fields.push({ field: fieldNo, type: 'message', fields: nested });
+            else fields.push({ field: fieldNo, type: 'bytes', hex: chunk.toString('hex') });
         } else {
-            break; // 未知 wire 类型无法安全跳过
+            break;
         }
     }
     return fields;
 }
 
-function entrySummary(raw: Buffer, index: number): any {
+// ============ 映射 ============
+
+function num(value: any): number {
+    const n = toNum(value);
+    return Number.isFinite(n) ? n : 0;
+}
+
+function avatarFrames(frames: any): any[] {
+    return (Array.isArray(frames) ? frames : []).map((frame: any) => ({
+        frameId: num(frame.frame_id),
+        status: num(frame.status),
+        equipped: num(frame.equipped),
+        expireTime: num(frame.expire_time),
+    }));
+}
+
+function relationName(type: number): string {
+    return RELATION_TYPE_CONFIRMED[type] || '';
+}
+
+function mapFriend(raw: any): any {
+    const relationType = num(raw.relation_type);
+    const stats = raw.stats || {};
     return {
-        index,
-        size: raw.length,
-        hex: raw.toString('hex'),
-        fields: describeWire(raw),
+        gid: String(num(raw.gid) || ''),
+        name: String(raw.name || ''),
+        avatarUrl: String(raw.avatar_url || ''),
+        level: num(raw.level),
+        relationType,
+        relationTypeName: relationName(relationType),
+        relationLevel: num(raw.relation_level),
+        intimacy: num(raw.intimacy),
+        /** 抓包恒为 400，疑似下一级所需亲密度，界面无对应项。 */
+        intimacyNext: num(raw.intimacy_next),
+        remark: String(raw.remark || ''),
+        stats: {
+            days: num(stats.days),
+            stolenCrops: num(stats.stolen_crops),
+            farmTended: num(stats.farm_tended),
+            itemInteractions: num(stats.item_interactions),
+        },
+        avatarFrames: avatarFrames(raw.equip_avatar_frames),
+    };
+}
+
+function mapApplication(raw: any): any {
+    const relationType = num(raw.relation_type);
+    return {
+        gid: String(num(raw.gid) || ''),
+        name: String(raw.name || ''),
+        avatarUrl: String(raw.avatar_url || ''),
+        level: num(raw.level),
+        relationType,
+        relationTypeName: relationName(relationType),
+        status: num(raw.status),
+        unread: num(raw.unread) > 0,
+        createdAt: num(raw.created_at),
+        avatarFrames: avatarFrames(raw.equip_avatar_frames),
+    };
+}
+
+function mapCandidate(raw: any): any {
+    return {
+        gid: String(num(raw.gid) || ''),
+        name: String(raw.name || ''),
+        avatarUrl: String(raw.avatar_url || ''),
+        level: num(raw.level),
+        intimacy: num(raw.intimacy),
+        avatarFrames: avatarFrames(raw.equip_avatar_frames),
+    };
+}
+
+function mapInteraction(raw: any): any {
+    const friend = raw.friend || {};
+    const relation = friend.relation || {};
+    const relationType = num(relation.relation_type);
+    const eventType = num(raw.event_type);
+    return {
+        gid: String(num(friend.gid) || ''),
+        name: String(friend.name || ''),
+        avatarUrl: String(friend.avatar_url || ''),
+        level: num(friend.level),
+        relationType,
+        relationTypeName: relationName(relationType),
+        relationLevel: num(relation.relation_level),
+        intimacy: num(relation.intimacy),
+        eventType,
+        eventLabel: INTERACTION_EVENT_LABELS[eventType] || '',
+        createdAt: num(raw.created_at),
+        avatarFrames: avatarFrames(friend.equip_avatar_frames),
     };
 }
 
@@ -127,68 +216,74 @@ function encodeEmpty(typeName: string, payload: any = {}): Buffer {
     return Buffer.from(type.encode(type.create(payload)).finish());
 }
 
-function pageInfoOf(reply: any): any {
-    const raw = reply?.page_info;
-    if (!raw || typeof raw.length !== 'number' || raw.length === 0) return null;
-    return { hex: Buffer.from(raw).toString('hex'), fields: describeWire(Buffer.from(raw)) };
+async function call(method: string, requestType: string, replyType: string): Promise<any> {
+    const body: Buffer = encodeEmpty(requestType);
+    const { body: replyBody } = await sendMsgAsync('gamepb.closefriendpb.CloseFriendService', method, body);
+    return {
+        reply: requireType(replyType).decode(replyBody),
+        hex: Buffer.from(replyBody).toString('hex'),
+    };
 }
 
 /** 每周亲密度额度：回包字段已在抓包中确认。 */
 async function fetchWeeklyIntimacy(): Promise<any> {
-    const body: Buffer = encodeEmpty('CheckIntimacyWeeklyLimitRequest');
-    const { body: replyBody } = await sendMsgAsync('gamepb.closefriendpb.CloseFriendService', 'CheckIntimacyWeeklyLimit', body);
-    const reply: any = requireType('CheckIntimacyWeeklyLimitReply').decode(replyBody);
-
-    const remaining = toNum(reply.remaining);
-    const limit = toNum(reply.limit) > 0 ? toNum(reply.limit) : WEEKLY_INTIMACY_LIMIT;
-    const gained = Math.max(0, limit - remaining);
+    const { reply, hex } = await call('CheckIntimacyWeeklyLimit', 'CheckIntimacyWeeklyLimitRequest', 'CheckIntimacyWeeklyLimitReply');
+    const remaining = num(reply.remaining);
+    const limit = num(reply.limit) > 0 ? num(reply.limit) : WEEKLY_INTIMACY_LIMIT;
     return {
-        uid: String(toNum(reply.uid) || ''),
+        uid: String(num(reply.uid) || ''),
         remaining,
         limit,
-        gained,
-        periodStart: toNum(reply.period_start),
-        periodEnd: toNum(reply.period_end),
-        flag: toNum(reply.flag),
-        raw: {
-            hex: Buffer.from(replyBody).toString('hex'),
-            fields: describeWire(Buffer.from(replyBody)),
-        },
+        gained: Math.max(0, limit - remaining),
+        periodStart: num(reply.period_start),
+        periodEnd: num(reply.period_end),
+        flag: num(reply.flag),
+        rawHex: hex,
     };
 }
 
-async function fetchList(requestType: string, replyType: string, method: string): Promise<any> {
-    const body: Buffer = encodeEmpty(requestType);
-    const { body: replyBody } = await sendMsgAsync('gamepb.closefriendpb.CloseFriendService', method, body);
-    const reply: any = requireType(replyType).decode(replyBody);
+async function fetchFriends(): Promise<any> {
+    const { reply, hex } = await call('GetCloseFriends', 'GetCloseFriendsRequest', 'GetCloseFriendsReply');
+    const list = (reply.friends || []).map(mapFriend);
+    return { count: list.length, friends: list, page: num(reply.page), total: num(reply.total), rawHex: hex };
+}
 
-    const entries = Array.isArray(reply.entries) ? reply.entries : [];
+async function fetchApplications(): Promise<any> {
+    const { reply, hex } = await call('GetCloseFriendApplications', 'GetCloseFriendApplicationsRequest', 'GetCloseFriendApplicationsReply');
+    const list = (reply.applications || []).map(mapApplication);
     return {
-        count: entries.length,
-        entries: entries.map((raw: any, index: number) => entrySummary(Buffer.from(raw), index)),
-        pageInfo: pageInfoOf(reply),
-        rawHex: Buffer.from(replyBody).toString('hex'),
-        structurePending: entries.length === 0,
+        count: list.length,
+        applications: list,
+        unreadCount: list.filter((item: any) => item.unread).length,
+        page: num(reply.page),
+        total: num(reply.total),
+        rawHex: hex,
     };
 }
 
-function listify(): Promise<any> {
-    return fetchList('GetCloseFriendsRequest', 'GetCloseFriendsReply', 'GetCloseFriends');
+async function fetchCandidates(): Promise<any> {
+    const { reply, hex } = await call('GetCloseFriendCandidates', 'GetCloseFriendCandidatesRequest', 'GetCloseFriendCandidatesReply');
+    const list = (reply.candidates || []).map(mapCandidate);
+    return { count: list.length, candidates: list, rawHex: hex };
 }
 
-function applicationList(): Promise<any> {
-    return fetchList('GetCloseFriendApplicationsRequest', 'GetCloseFriendApplicationsReply', 'GetCloseFriendApplications');
-}
-
-function interactionList(): Promise<any> {
-    return fetchList('GetCloseFriendInteractionsRequest', 'GetCloseFriendInteractionsReply', 'GetCloseFriendInteractions');
+async function fetchInteractions(): Promise<any> {
+    const { reply, hex } = await call('GetCloseFriendInteractions', 'GetCloseFriendInteractionsRequest', 'GetCloseFriendInteractionsReply');
+    const list = (reply.interactions || []).map(mapInteraction);
+    return {
+        count: list.length,
+        interactions: list,
+        page: num(reply.page),
+        unread: num(reply.unread),
+        rawHex: hex,
+    };
 }
 
 // ============ 汇总 ============
 
 /**
- * 四个只读接口并行拉取。任一失败不影响其他接口：
- * 失败项返回 { error }，前端单独标红，不整体报错。
+ * 五个只读接口并行拉取。任一失败不影响其他项：
+ * 失败项单独返回 error，前端只标红那一块，不整体报错。
  */
 async function getCloseFriendOverview(options: { force?: boolean } = {}): Promise<any> {
     const now = Date.now();
@@ -208,23 +303,24 @@ async function getCloseFriendOverview(options: { force?: boolean } = {}): Promis
             }
         };
 
-        const [weekly, friends, applications, interactions] = await Promise.all([
+        const [weekly, friends, applications, candidates, interactions] = await Promise.all([
             settle('weekly', fetchWeeklyIntimacy()),
-            settle('friends', listify()),
-            settle('applications', applicationList()),
-            settle('interactions', interactionList()),
+            settle('friends', fetchFriends()),
+            settle('applications', fetchApplications()),
+            settle('candidates', fetchCandidates()),
+            settle('interactions', fetchInteractions()),
         ]);
+
+        const pick = (item: any) => item.data ?? null;
+        const err = (item: any) => (item.ok ? null : item.error);
 
         const value = {
             weeklyLimit: WEEKLY_INTIMACY_LIMIT,
-            weekly: weekly.data ?? null,
-            weeklyError: weekly.ok ? null : weekly.error,
-            friends: friends.data ?? null,
-            friendsError: friends.ok ? null : friends.error,
-            applications: applications.data ?? null,
-            applicationsError: applications.ok ? null : applications.error,
-            interactions: interactions.data ?? null,
-            interactionsError: interactions.ok ? null : interactions.error,
+            weekly: pick(weekly), weeklyError: err(weekly),
+            friends: pick(friends), friendsError: err(friends),
+            applications: pick(applications), applicationsError: err(applications),
+            candidates: pick(candidates), candidatesError: err(candidates),
+            interactions: pick(interactions), interactionsError: err(interactions),
             fetchedAt: now,
             cached: false,
         };
@@ -249,8 +345,13 @@ networkEvents.on('disconnected', resetCloseFriendCache);
 
 module.exports = {
     WEEKLY_INTIMACY_LIMIT,
+    RELATION_TYPE_CONFIRMED,
     describeWire,
     fetchWeeklyIntimacy,
+    fetchFriends,
+    fetchApplications,
+    fetchCandidates,
+    fetchInteractions,
     getCloseFriendOverview,
     resetCloseFriendCache,
 };
