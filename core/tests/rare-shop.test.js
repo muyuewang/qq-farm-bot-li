@@ -7,9 +7,15 @@ const protobuf = require('protobufjs');
 const network = require('../dist/utils/network');
 const captured = [];
 let forcedInfoReply = null;
+// 诊断流程模拟开关：ReportAd 发出后切换货架回包（模拟服务端换架）/ 强制上报被拒。
+let switchShelfAfterReport = false;
+let forceReportSuccess = null;
 const originalSend = network.sendMsgAsync;
 network.sendMsgAsync = async (service, method, body) => {
     captured.push({ service, method, body: Buffer.from(body) });
+    if (method === 'RefreshShopInfo' && switchShelfAfterReport && captured.some(item => item.method === 'ReportAd')) {
+        return { body: Buffer.from(REFRESH_INFO_REPLY_HEX_2234, 'hex') };
+    }
     if (method === 'RefreshShopInfo' && forcedInfoReply) return { body: Buffer.from(forcedInfoReply, 'hex') };
     if (method === 'RequestAd') {
         const { types } = require('../dist/utils/proto');
@@ -23,7 +29,7 @@ network.sendMsgAsync = async (service, method, body) => {
     }
     if (method === 'ReportAd') {
         const { types } = require('../dist/utils/proto');
-        return { body: Buffer.from(types.ReportAdReply.encode(types.ReportAdReply.create({ success: true })).finish()) };
+        return { body: Buffer.from(types.ReportAdReply.encode(types.ReportAdReply.create({ success: forceReportSuccess === null ? true : forceReportSuccess })).finish()) };
     }
     return { body: Buffer.alloc(0) };
 };
@@ -121,23 +127,46 @@ test('已售罄的货架不再下单', async () => {
     }
 });
 
-test('看广告刷新：RequestAd 后立即 ReportAd，无人为等待', async () => {
+test('看广告刷新（诊断）：以「看完」语义上报，服务端换架后立即返回', async () => {
     await loadProto();
     captured.length = 0;
+    forcedInfoReply = REFRESH_INFO_REPLY_HEX;
+    switchShelfAfterReport = true;
     const startedAt = Date.now();
-    await rareShop.refreshWithAd();
-    assert.ok(Date.now() - startedAt < 2000, '纯协议无法播放广告，不应再空等 35 秒');
-    assert.deepEqual(captured.map(item => item.method), [
-        'RefreshShopInfo', 'RequestAd', 'ReportAd', 'RefreshShopInfo', 'RefreshShopInfo',
-    ]);
-    assert.equal(captured[1].service, 'gamepb.iaapb.IaaService');
-    const adReq = types.RequestAdRequest.decode(captured[1].body);
-    assert.equal(Number(adReq.ad_unit_id), 10002);
-    const reportReq = types.ReportAdRequest.decode(captured[2].body);
-    assert.equal(reportReq.token, 'test-ad-token');
-    const infoReq = types.RefreshShopInfoRequest.decode(captured[3].body);
-    assert.equal(Number(infoReq.shop_id), 8);
-    network.sendMsgAsync = originalSend;
+    try {
+        await rareShop.refreshWithAd();
+        assert.ok(Date.now() - startedAt < 2000, '货架变化后应立即返回，不空等');
+        assert.deepEqual(captured.map(item => item.method), [
+            'RefreshShopInfo', 'RequestAd', 'ReportAd', 'RefreshShopInfo',
+        ]);
+        assert.equal(captured[1].service, 'gamepb.iaapb.IaaService');
+        const adReq = types.RequestAdRequest.decode(captured[1].body);
+        assert.equal(Number(adReq.ad_unit_id), 10002);
+        const reportReq = types.ReportAdRequest.decode(captured[2].body);
+        assert.equal(reportReq.token, 'test-ad-token');
+        assert.equal(Number(reportReq.result), 1, '首选「看完」语义上报');
+    } finally {
+        forcedInfoReply = null;
+        switchShelfAfterReport = false;
+    }
+});
+
+test('看广告刷新（诊断）：result=1/0 均被拒且未换架时如实抛错', async () => {
+    await loadProto();
+    captured.length = 0;
+    forcedInfoReply = REFRESH_INFO_REPLY_HEX; // 货架始终不变
+    forceReportSuccess = false;               // 两种 result 都回 success=false
+    const startedAt = Date.now();
+    try {
+        await assert.rejects(() => rareShop.refreshWithAd(), /未被服务端认可/);
+        assert.ok(Date.now() - startedAt >= 9000, '未换架时应轮询满等待窗口再如实报错');
+        const reports = captured.filter(item => item.method === 'ReportAd');
+        assert.deepEqual(reports.map(item => Number(types.ReportAdRequest.decode(Buffer.from(item.body)).result)), [1, 0]);
+        assert.ok(!captured.some(item => item.method === 'RefreshShopBuy'), '诊断流程不应触发购买');
+    } finally {
+        forcedInfoReply = null;
+        forceReportSuccess = null;
+    }
 });
 
 test('每日一次：同日已刷新不再刷新，买过的货架不重复买', () => {
