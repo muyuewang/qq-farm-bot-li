@@ -14,7 +14,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
  */
 const { sendMsgAsync } = require('../utils/network');
 const { types } = require('../utils/proto');
-const { toLong, toNum, sleep } = require('../utils/utils');
+const { toLong, toNum, sleep, log } = require('../utils/utils');
 const SHOP_SERVICE = 'gamepb.shoppb.ShopService';
 const IAA_SERVICE = 'gamepb.iaapb.IaaService';
 const RARE_SHOP_ID = 8;
@@ -75,15 +75,14 @@ async function requestAd() {
         throw businessError('RARE_SHOP_AD_TOKEN_MISSING', '广告凭据为空，无法刷新稀有商店');
     return token;
 }
-async function reportAd(token) {
+async function reportAd(token, result = 0) {
     const body = types.ReportAdRequest.encode(types.ReportAdRequest.create({
         token,
-        result: 0,
+        result,
     })).finish();
     const { body: replyBody } = await sendMsgAsync(IAA_SERVICE, 'ReportAd', body);
     const reply = types.ReportAdReply.decode(replyBody);
-    if (reply?.success !== true)
-        throw businessError('RARE_SHOP_AD_REPORT_FAILED', '广告观看未确认，稀有商店尚未刷新');
+    return { success: reply?.success === true };
 }
 function goodsSignature(shop) {
     return (Array.isArray(shop?.goods) ? shop.goods : [])
@@ -91,17 +90,42 @@ function goodsSignature(shop) {
         .sort()
         .join('|');
 }
-/** 领取广告奖励后重读货架；上报回包可能早于服务端换架，未变化时短暂等待再读一次。 */
+/**
+ * 看广告刷新（诊断版）：RequestAd 领凭据 → ReportAd 以「看完」语义上报 → 轮询等服务端换架。
+ *
+ * 背景：真实客户端流程是 RequestAd → 真看激励视频 → 广告平台 S2S 回调游戏服 →
+ * 服务端推送 RefreshShopRefreshedNotify（2026-12-05 HAR 实证，客户端全程不发 RefreshShopRefresh）。
+ * 此处验证纯协议客户端的 ReportAd 是否被认可：result=1（疑似 isEnded=true 语义）优先，
+ * 被拒后再试 result=0。全程不碰钻石刷新档位，不会扣钻；未换架时如实抛错。
+ */
 async function refreshWithAd() {
     return serialize(async () => {
         const before = await getShopInfo();
+        log('稀有商店', `刷新前: adRemaining=${before.adRemaining} 付费档位=${JSON.stringify(before.refreshOptions)}`);
         const token = await requestAd();
-        await reportAd(token);
+        log('稀有商店', `已领广告凭据 token=${token}`);
+        const reports = [];
+        for (const result of [1, 0]) {
+            const reply = await reportAd(token, result);
+            reports.push({ result, success: reply.success });
+            log('稀有商店', `ReportAd(result=${result}) 回复: success=${reply.success}`);
+            if (reply.success)
+                break;
+        }
+        // 轮询 10 秒观察换架；服务端若推送 RefreshShopRefreshedNotify，network.ts 会同步打日志。
+        const beforeSig = goodsSignature(before);
         let after = await getShopInfo();
-        if (goodsSignature(before) === goodsSignature(after)) {
-            await sleep(400);
+        const deadline = Date.now() + 10_000;
+        while (goodsSignature(after) === beforeSig && Date.now() < deadline) {
+            await sleep(1000);
             after = await getShopInfo();
         }
+        if (goodsSignature(after) === beforeSig) {
+            const summary = reports.map(r => `result=${r.result} success=${r.success}`).join(', ');
+            log('稀有商店', `等待 10 秒未换架，广告上报未被认可（${summary}）`);
+            throw businessError('RARE_SHOP_AD_NOT_CONFIRMED', `广告上报未被服务端认可（${summary}），未换架；服务端仅认广告平台回调`);
+        }
+        log('稀有商店', '货架已变化，广告刷新成功');
         return after;
     });
 }

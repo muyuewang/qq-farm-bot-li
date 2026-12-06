@@ -625,6 +625,19 @@ function handleNotify(msg) {
                 networkEvents.emit('ranchMarketVisitChanged', rotation);
             return;
         }
+        // 稀有商店换架推送：服务端只在确认广告完成（广告平台 S2S 回调）后才会发这条。
+        if (type === 'gamepb.shoppb.RefreshShopRefreshedNotify') {
+            try {
+                const notify = types.RefreshShopRefreshedNotify.decode(eventBody);
+                const goods = (notify.goods_list || [])
+                    .map((g) => `${toNum(g.index)}#物品${toNum(g.item_id)}x${toNum(g.item_count)}`)
+                    .join(', ');
+                log('稀有商店', `服务端推送换架: source=${toNum(notify.source)} 新货架=[${goods || '空'}]`, { module: 'shop', event: 'rare_shop_refreshed' });
+                networkEvents.emit('rareShopRefreshed', notify);
+            }
+            catch { }
+            return;
+        }
         if (type === 'gamepb.homesteadpb.FacilitiesNotify') {
             const notify = types.RanchFacilitiesNotify.decode(eventBody);
             const hostGid = toNum(notify.host_gid);
