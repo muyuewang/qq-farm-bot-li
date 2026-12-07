@@ -1,0 +1,2006 @@
+{
+  "sourceCacheKey": "d814afb835a9b966c2d00afd",
+  "notes": "分件 Spine 作物早期复用基础植物阶段；成熟使用官方图鉴静态图标，非 Spine 动画渲染。",
+  "items": [
+    {
+      "asset": "Crop_525",
+      "phase": 2,
+      "file": "Crop_525/2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/5a/5a0ac81c-db7c-40c8-a303-d718bb0fd636.f39d5.png",
+      "sourceSpine": null,
+      "sha256": "b25861becb075364021783805b74e544712c92b72897db0f0a647a4e9a23c873"
+    },
+    {
+      "asset": "Crop_525",
+      "phase": 3,
+      "file": "Crop_525/3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/3c/3c0e1387-a9ab-4ad3-a794-508706f25b26.aff55.png",
+      "sourceSpine": null,
+      "sha256": "4b20304728fd32920cfa44118dcab312040effaf6185715e6ea452411f83c94e"
+    },
+    {
+      "asset": "Crop_525",
+      "phase": 4,
+      "file": "Crop_525/4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/89/891aa5bb-7a5e-4140-9680-c8b1f2ed08e6.e0e75.png",
+      "sourceSpine": null,
+      "sha256": "601c178d2ebb073c9c8167d74623049c8d5946e329ff0b3f0f8685e52e9697a6"
+    },
+    {
+      "asset": "Crop_525",
+      "phase": 5,
+      "file": "Crop_525/5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/a5/a5ede1f6-4639-4a1c-8fe7-3620011b8c9a.ee3b2.png",
+      "sourceSpine": null,
+      "sha256": "af21e17b8c7c799d23bcf7a40ccdef3189ae12c1872ab4ef743a8915637a9aa4"
+    },
+    {
+      "asset": "Crop_525",
+      "phase": 6,
+      "file": "Crop_525/6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/cf/cf1a4204-afc0-4bfb-8c5a-91952dde148d.3dfe6.png",
+      "sourceSpine": null,
+      "sha256": "2a3170d316320dfbb32f2c2089187a98002bf68458cd1474df2d0f892a25837d"
+    },
+    {
+      "asset": "Crop_526",
+      "phase": 2,
+      "file": "Crop_526/2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/c5/c5128dcb-c16b-4147-809e-36aa7ddcabf3.876fd.png",
+      "sourceSpine": null,
+      "sha256": "2f0673476caa1b6fa5e9b33519555100d97508aec1571079ed83e2eba9e1335b"
+    },
+    {
+      "asset": "Crop_526",
+      "phase": 3,
+      "file": "Crop_526/3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/cd/cdbfc165-7fb4-4aa0-b26e-df09bb725717.c1708.png",
+      "sourceSpine": null,
+      "sha256": "539ea2c66ec8fa9c741f6cb1784c999aa984dafb363feddcac6679ac1e278cde"
+    },
+    {
+      "asset": "Crop_526",
+      "phase": 4,
+      "file": "Crop_526/4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/1e/1e9e919c-9bb6-4817-91ea-be032f5b205e.10aca.png",
+      "sourceSpine": null,
+      "sha256": "9eb1d96b1457d558d646d580b681383063ceed5c795b12006e695e61006035a3"
+    },
+    {
+      "asset": "Crop_526",
+      "phase": 5,
+      "file": "Crop_526/5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/b9/b92f73e7-a7b2-401a-8036-06f5ca321e90.7380e.png",
+      "sourceSpine": null,
+      "sha256": "932a49e4a5dc52edbf8e293d361617b163dfe0a0ea4f026beedc4b645784bf77"
+    },
+    {
+      "asset": "Crop_526",
+      "phase": 6,
+      "file": "Crop_526/6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/5e/5eb1ab1d-fe8a-467f-b240-5192023caa0c.faaea.png",
+      "sourceSpine": null,
+      "sha256": "b580436b7b9453fde678705c6f111328b39b8dbb2638246b720ce24dfcec7643"
+    },
+    {
+      "asset": "Crop_527",
+      "phase": 2,
+      "file": "Crop_527/2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/b5/b5d7ac5b-bac7-45d2-93a1-ca3f0989170d.91ba0.png",
+      "sourceSpine": null,
+      "sha256": "0f89b6b5849a936e5905a6eba3e6f050ce9f82402ded5d8f71eb4a9646364d66"
+    },
+    {
+      "asset": "Crop_527",
+      "phase": 3,
+      "file": "Crop_527/3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/dd/ddc68a9e-6724-469b-83b6-f5de486797d2.e9775.png",
+      "sourceSpine": null,
+      "sha256": "caf2965133b88c3ccbbc293c6a09fde6b7bb33105f9e2884477f5dfa68d78e8e"
+    },
+    {
+      "asset": "Crop_527",
+      "phase": 4,
+      "file": "Crop_527/4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/15/15bb526d-47f8-4037-a0fb-be8f1adba606.55443.png",
+      "sourceSpine": null,
+      "sha256": "5aa534f93963a41b2f1c5dfe0e60b6b86941beadf6cad3a60660d05c5b3db04b"
+    },
+    {
+      "asset": "Crop_527",
+      "phase": 5,
+      "file": "Crop_527/5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/18/188ffe3f-83c9-4303-8935-170ebba4477d.ef3ee.png",
+      "sourceSpine": null,
+      "sha256": "60dfe88a55e997e4855727c60942bf39e77e2fa36d78e1e98acdd269cfddb81a"
+    },
+    {
+      "asset": "Crop_527",
+      "phase": 6,
+      "file": "Crop_527/6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/39/39462fa3-dc95-4c12-9e78-bc422964f473.54840.png",
+      "sourceSpine": null,
+      "sha256": "d91c0d7dda3eb372e89a71e6c94d0b634d055c173d77dc903752b9dff17cff76"
+    },
+    {
+      "asset": "Crop_528",
+      "phase": 2,
+      "file": "Crop_528/2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/89/896cf47a-d9ad-4a7c-b6c7-29fb23577bdb.0746e.png",
+      "sourceSpine": null,
+      "sha256": "0c666c81b80cc33a610149f6d4cb7eb04010e0fd3aedb3e91c9882cf4a556129"
+    },
+    {
+      "asset": "Crop_528",
+      "phase": 3,
+      "file": "Crop_528/3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/64/64703024-1982-4251-94fc-d7a4177bfade.325ba.png",
+      "sourceSpine": null,
+      "sha256": "f097cef95bcf07dde45f4b4c3aed37b8ef76967f000aa4d9c8cac049a8c3922f"
+    },
+    {
+      "asset": "Crop_528",
+      "phase": 4,
+      "file": "Crop_528/4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/7f/7f955842-77aa-49af-9f05-0e4d35bb33cd.25666.png",
+      "sourceSpine": null,
+      "sha256": "46f3e1376e3750ecdef8b849c221d9dedf1bfa7d4f770f03d87a3c5f4c0b90be"
+    },
+    {
+      "asset": "Crop_528",
+      "phase": 5,
+      "file": "Crop_528/5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/f2/f20004b6-d20d-4a15-bbd2-e5925a314fc6.26c93.png",
+      "sourceSpine": null,
+      "sha256": "fa169370c6faf83c9d350243f88300c15323f387747f4c48f2ce58aafb20736f"
+    },
+    {
+      "asset": "Crop_528",
+      "phase": 6,
+      "file": "Crop_528/6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/e9/e976bdad-1775-4c9a-ae60-f062a5f9e6d7.19b40.png",
+      "sourceSpine": null,
+      "sha256": "a06d4c697bf5c19169b2a4519bd1819554a493affd06e1fe03a348c62a91a331"
+    },
+    {
+      "asset": "Crop_21",
+      "phase": 2,
+      "file": "Crop_21/2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/c8/c8efc03d-5e59-446a-9ffa-4119f68dc97a.46dd1.png",
+      "sourceSpine": null,
+      "sha256": "0dfb68c0a9240d0fb053bbaaff92d469469b13d426dad777f35c53018c7204b7"
+    },
+    {
+      "asset": "Crop_21",
+      "phase": 3,
+      "file": "Crop_21/3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/54/54d69e93-b53e-4a06-b031-b6ae0b7fadd0.01388.png",
+      "sourceSpine": null,
+      "sha256": "03b8a7ece644ebaef1921886a472549b28a96a37b23fe65f762f9c2dc4d6ee00"
+    },
+    {
+      "asset": "Crop_21",
+      "phase": 4,
+      "file": "Crop_21/4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/a4/a46fc31f-e673-4cf2-ae8c-a0edc5d72412.f5996.png",
+      "sourceSpine": null,
+      "sha256": "4776f4395ff2c5ac81a6eab83e40eb4cb84813db310c483d427cba14f7c85966"
+    },
+    {
+      "asset": "Crop_21",
+      "phase": 5,
+      "file": "Crop_21/5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/61/619c62fe-3eb0-4d19-9f96-9f2d13f0c44c.0b92f.png",
+      "sourceSpine": null,
+      "sha256": "49715de4b6a31007d5a9aa45492bf2f3ab79f6cdb0fd20b232c4200c99e461aa"
+    },
+    {
+      "asset": "Crop_21",
+      "phase": 6,
+      "file": "Crop_21/6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/f8/f8e70506-ad3f-4c00-926a-fbcbee8ce81d.189ce.png",
+      "sourceSpine": null,
+      "sha256": "e3484ff2248635a515c9e99e10d048e2d76196dc822f38cc570d3d7d588e4b2d"
+    },
+    {
+      "asset": "Crop_1435",
+      "phase": 2,
+      "file": "Crop_1435/2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/dc/dcb5215e-d84c-4a2c-9697-0d07240270c3.3c11f.png",
+      "sourceSpine": null,
+      "sha256": "f1a6f029ccc66fd90e7dbe40e920f7e19efae6a86bf47831a6f69966115fd8cb"
+    },
+    {
+      "asset": "Crop_1435",
+      "phase": 3,
+      "file": "Crop_1435/3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/b5/b5e7a7eb-fa5e-4830-9077-ec4669be0b67.0b9c3.png",
+      "sourceSpine": null,
+      "sha256": "71c3d5243861bbc4e35c50369e4641015d0076594a316c268ec17f5ad80106e2"
+    },
+    {
+      "asset": "Crop_1435",
+      "phase": 4,
+      "file": "Crop_1435/4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/be/be5d0ed7-018d-4ca6-8b28-40cd8bae1536.8c416.png",
+      "sourceSpine": null,
+      "sha256": "d7d2181c10ebcac15ece401cecda986206dc0811f2d9f8ccc48e4670833a569d"
+    },
+    {
+      "asset": "Crop_1435",
+      "phase": 5,
+      "file": "Crop_1435/5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/d8/d8efad32-dff2-4f2d-ba0c-7c561dd71058.9e222.png",
+      "sourceSpine": null,
+      "sha256": "ede13a76b93d6a4d3a81017e15e7552aeeeeca16752b6bae8a09eac5ae797c00"
+    },
+    {
+      "asset": "Crop_1435",
+      "phase": 6,
+      "file": "Crop_1435/6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/9c/9cbe24cd-64af-4f0b-b32f-7e6ac35b4204.fb257.png",
+      "sourceSpine": null,
+      "sha256": "11aa344be379719d8c880f54f3242e04809054bd3350bdad7e23f569d1da061f"
+    },
+    {
+      "asset": "Crop_529",
+      "phase": 2,
+      "file": "Crop_529/2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/5c/5caac7ef-957c-4f8e-acc5-ca9863fe4f47.97c99.png",
+      "sourceSpine": null,
+      "sha256": "b8a841f7f1593853f08452b704c0776c87b08af0868556b5ca76093c48edf72c"
+    },
+    {
+      "asset": "Crop_529",
+      "phase": 3,
+      "file": "Crop_529/3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/59/595c9d76-b700-4c14-bd4d-c1c980c451e0.fc9a0.png",
+      "sourceSpine": null,
+      "sha256": "95def979b496955cec2200c1b03722209341263805d31087a5c6d6836bb728f7"
+    },
+    {
+      "asset": "Crop_529",
+      "phase": 4,
+      "file": "Crop_529/4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/5d/5db78ca4-cdcd-4a72-b882-3e188e8599c8.3d5a9.png",
+      "sourceSpine": null,
+      "sha256": "727071884750acfefeacbd452799b5ab166eab4acba2169f1fba923c145f6560"
+    },
+    {
+      "asset": "Crop_529",
+      "phase": 5,
+      "file": "Crop_529/5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/43/43af97bd-33af-4a9b-b856-811a71433b5c.e027a.png",
+      "sourceSpine": null,
+      "sha256": "fecda29aaefa9ba57208999fefcbf58f3eb9e0d7ca8adbcbeda7d7c68234fb2f"
+    },
+    {
+      "asset": "Crop_529",
+      "phase": 6,
+      "file": "Crop_529/6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/ea/ea496caa-0a69-4a90-abb1-9af17f3e6e95.b0910.png",
+      "sourceSpine": null,
+      "sha256": "37b8506679cf679e1bb2e5ad5a91d42f99e32baebb04b008425a194027b4cfb5"
+    },
+    {
+      "asset": "Crop_9005",
+      "phase": 2,
+      "file": "Crop_9005/2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mainscene/import/48/48f24b60-e7dc-4f01-ba81-4f113a21407a.a2533.json",
+      "sourceSpine": "spine/v2/xiyouzhongzi/senyehuangjinya/1029005",
+      "sha256": "90312a4aadc48364e303d05da7235e2aa21adf34d117140ce6ffadb83103c5bb"
+    },
+    {
+      "asset": "Crop_9005",
+      "phase": 3,
+      "file": "Crop_9005/3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mainscene/import/48/48f24b60-e7dc-4f01-ba81-4f113a21407a.a2533.json",
+      "sourceSpine": "spine/v2/xiyouzhongzi/senyehuangjinya/1029005",
+      "sha256": "bd2c8e21f0b441b36c74321730df6cc5c656dc0ea5b6ef4f2874e8a6b7748316"
+    },
+    {
+      "asset": "Crop_9005",
+      "phase": 4,
+      "file": "Crop_9005/4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mainscene/import/48/48f24b60-e7dc-4f01-ba81-4f113a21407a.a2533.json",
+      "sourceSpine": "spine/v2/xiyouzhongzi/senyehuangjinya/1029005",
+      "sha256": "597690af0f9ed5f99dc36c4a7016f2a3ec12fae9099c32df8a36b566d3fb7b6c"
+    },
+    {
+      "asset": "Crop_9005",
+      "phase": 5,
+      "file": "Crop_9005/5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mainscene/import/48/48f24b60-e7dc-4f01-ba81-4f113a21407a.a2533.json",
+      "sourceSpine": "spine/v2/xiyouzhongzi/senyehuangjinya/1029005",
+      "sha256": "d8e5d788f4f482df62ed57e9be6b9949d8ce934083168a428dbcafdcfe922a80"
+    },
+    {
+      "asset": "Crop_9005",
+      "phase": 6,
+      "file": "Crop_9005/6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/ec/ec8608e4-f4fc-49d9-a079-5887842e2a2f.a8912.png",
+      "sourceSpine": "spine/v2/xiyouzhongzi/senyehuangjinya/1029005",
+      "sha256": "307b17d73b9100ab45983185ccd653184d6855bf5955dfaa6ea140cd33915170"
+    },
+    {
+      "asset": "Crop_9005",
+      "phase": 7,
+      "file": "Crop_9005/7.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mainscene/import/48/48f24b60-e7dc-4f01-ba81-4f113a21407a.a2533.json",
+      "sourceSpine": "spine/v2/xiyouzhongzi/senyehuangjinya/1029005",
+      "sha256": "d97ac620d30e1c22e8d847be0d0c857a9b6c98378530a965cd273166ca27970e"
+    },
+    {
+      "asset": "Plant_1028005",
+      "phase": 2,
+      "file": "Crop_9005/2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mainscene/import/48/48f24b60-e7dc-4f01-ba81-4f113a21407a.a2533.json",
+      "sourceSpine": "spine/v2/xiyouzhongzi/senyehuangjinya/1028005",
+      "sha256": "90312a4aadc48364e303d05da7235e2aa21adf34d117140ce6ffadb83103c5bb"
+    },
+    {
+      "asset": "Plant_1028005",
+      "phase": 3,
+      "file": "Crop_9005/3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mainscene/import/48/48f24b60-e7dc-4f01-ba81-4f113a21407a.a2533.json",
+      "sourceSpine": "spine/v2/xiyouzhongzi/senyehuangjinya/1028005",
+      "sha256": "bd2c8e21f0b441b36c74321730df6cc5c656dc0ea5b6ef4f2874e8a6b7748316"
+    },
+    {
+      "asset": "Plant_1028005",
+      "phase": 4,
+      "file": "Crop_9005/4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mainscene/import/48/48f24b60-e7dc-4f01-ba81-4f113a21407a.a2533.json",
+      "sourceSpine": "spine/v2/xiyouzhongzi/senyehuangjinya/1028005",
+      "sha256": "597690af0f9ed5f99dc36c4a7016f2a3ec12fae9099c32df8a36b566d3fb7b6c"
+    },
+    {
+      "asset": "Plant_1028005",
+      "phase": 5,
+      "file": "Crop_9005/5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mainscene/import/48/48f24b60-e7dc-4f01-ba81-4f113a21407a.a2533.json",
+      "sourceSpine": "spine/v2/xiyouzhongzi/senyehuangjinya/1028005",
+      "sha256": "d8e5d788f4f482df62ed57e9be6b9949d8ce934083168a428dbcafdcfe922a80"
+    },
+    {
+      "asset": "Plant_1028005",
+      "phase": 6,
+      "file": "Plant_1028005/6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/7e/7e8e4b0a-688c-4189-8690-5f52f86a3922.c6544.png",
+      "sourceSpine": "spine/v2/xiyouzhongzi/senyehuangjinya/1028005",
+      "sha256": "a1d84654d00fa1447292dabae3ce2e52229cb78a2da94b23c415f2e6004d1633"
+    },
+    {
+      "asset": "Plant_1028005",
+      "phase": 7,
+      "file": "Plant_1028005/7.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mainscene/import/00/0091895d-98ef-4cd1-b9ea-0ad6140d063d.16c1e.json",
+      "sourceSpine": "spine/v2/xiyouzhongzi/senyehuangjinya/1028005",
+      "sha256": "ef30a6de919cc604bb8f00a2e6bbe2860532f7e948a46d7ad6ce448b50df3031"
+    },
+    {
+      "asset": "gold/Crop_525",
+      "phase": 2,
+      "file": "gold/Crop_525/2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/c3/c3e6716c-6718-478a-ba7d-4557ee0aa788.2f3b7.png",
+      "sourceSpine": null,
+      "sha256": "ddddadf0570c680619ac9e6b900238833fdbcab6e6e8ad7bc4f170d831289640"
+    },
+    {
+      "asset": "gold/Crop_525",
+      "phase": 3,
+      "file": "gold/Crop_525/3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/17/1716e101-7581-4ae5-9c1d-1e13e5850f2e.77f3b.png",
+      "sourceSpine": null,
+      "sha256": "8a7ef9160001ba361caf6030ae936723b29bc41c0cda929946c14ed95564b937"
+    },
+    {
+      "asset": "gold/Crop_525",
+      "phase": 4,
+      "file": "gold/Crop_525/4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/de/de718d25-5da2-4a66-89bd-e95c24cc4dc3.c1f31.png",
+      "sourceSpine": null,
+      "sha256": "45a88637d0619514ab5a6228c1ba70c11bd752caff97134a457b0d0a6f9a4350"
+    },
+    {
+      "asset": "gold/Crop_525",
+      "phase": 5,
+      "file": "gold/Crop_525/5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/12/1263e539-2187-48cd-8553-867dad8c95ef.264c9.png",
+      "sourceSpine": null,
+      "sha256": "0e2a337253228975901306b9bc862af89babd323e0b969c438a33d599ad1fad8"
+    },
+    {
+      "asset": "gold/Crop_525",
+      "phase": 6,
+      "file": "gold/Crop_525/6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/55/5540ee07-0c42-4979-9362-d074334b99c0.68e78.png",
+      "sourceSpine": null,
+      "sha256": "b2dc27afd84348118700e5a7224d8bc8efe0a003f163c0b2a979cffbc70de82b"
+    },
+    {
+      "asset": "gold/Crop_526",
+      "phase": 2,
+      "file": "gold/Crop_526/2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/51/512930af-15c8-4512-9fdf-1bd50b039fbd.81bd6.png",
+      "sourceSpine": null,
+      "sha256": "57f12dddf6784de64e7dec4f17ec34c5e84720e0f59d58b0ea46dff1411ff858"
+    },
+    {
+      "asset": "gold/Crop_526",
+      "phase": 3,
+      "file": "gold/Crop_526/3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/33/3331c79b-3194-4270-b860-081d16a81ffa.2f40f.png",
+      "sourceSpine": null,
+      "sha256": "a5af5f22f1f45f7fac2b8049a24c1d3c596fc8c460d097a8d8d5e20e6fbdb7e2"
+    },
+    {
+      "asset": "gold/Crop_526",
+      "phase": 4,
+      "file": "gold/Crop_526/4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/4d/4d7769f5-8653-4cca-86ed-1dabfc13d96d.8736e.png",
+      "sourceSpine": null,
+      "sha256": "d9499c71805301ea4bd76d3d24ea0edaa06350c6ee51f751f4bbbaa254b11850"
+    },
+    {
+      "asset": "gold/Crop_526",
+      "phase": 5,
+      "file": "gold/Crop_526/5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/94/9483ab63-94c0-40e0-b919-d4d83e8b4fce.622d1.png",
+      "sourceSpine": null,
+      "sha256": "6c42b5e65c25f54cbf03a125165a53830ce30a492e76c73b30535c2bc5e935f4"
+    },
+    {
+      "asset": "gold/Crop_526",
+      "phase": 6,
+      "file": "gold/Crop_526/6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/82/82374880-e7dd-4b19-8880-0266fd3be4ac.5a6db.png",
+      "sourceSpine": null,
+      "sha256": "102b8b9a8965101c216e1bc4c554f34a1f1571a3f5fb241f4aa9bcfd2ef22f4f"
+    },
+    {
+      "asset": "gold/Crop_527",
+      "phase": 2,
+      "file": "gold/Crop_527/2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/c2/c2f69a54-99eb-4d91-84ee-273a7be035a2.9fb73.png",
+      "sourceSpine": null,
+      "sha256": "c05339f90b071e66bbbb525fcbfc5528fc1d612963ea6c3b5ff73a461fbcf710"
+    },
+    {
+      "asset": "gold/Crop_527",
+      "phase": 3,
+      "file": "gold/Crop_527/3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/52/52afc80b-8113-4320-aaa7-9d8221526c70.dcf44.png",
+      "sourceSpine": null,
+      "sha256": "c3ec229c359fa272498d864262e6cf56838acf056d2af9334ef1b7c295cb3d8a"
+    },
+    {
+      "asset": "gold/Crop_527",
+      "phase": 4,
+      "file": "gold/Crop_527/4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/e8/e836b634-54ab-4a60-bbf3-3fa1e8a9bc95.b87b1.png",
+      "sourceSpine": null,
+      "sha256": "87b65a14d248098fc7e0f81bd0499c1e7d8069143d1967cd78c4f46c43e85115"
+    },
+    {
+      "asset": "gold/Crop_527",
+      "phase": 5,
+      "file": "gold/Crop_527/5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/70/705a7f93-f191-4234-9966-66e28b8088df.d0bdd.png",
+      "sourceSpine": null,
+      "sha256": "d11497e38741ff51470d8beb7f65fd07ff45fae5c5131000fa75ad0e8a8216b7"
+    },
+    {
+      "asset": "gold/Crop_527",
+      "phase": 6,
+      "file": "gold/Crop_527/6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/53/538a4a87-f879-4516-a9b9-ae6d51e5255b.a6e6c.png",
+      "sourceSpine": null,
+      "sha256": "8287d5289c2bee2fee57fa60ecf377e56771f6de9a855a36461aff7c10e25043"
+    },
+    {
+      "asset": "gold/Crop_528",
+      "phase": 2,
+      "file": "gold/Crop_528/2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/79/79caa498-7b43-481f-a6bd-4e604635c8e2.fd5ff.png",
+      "sourceSpine": null,
+      "sha256": "805310142c1df5d0e1b1df08bb6cd08dd6a996bb67fbbd712265fb4b0faf2f0e"
+    },
+    {
+      "asset": "gold/Crop_528",
+      "phase": 3,
+      "file": "gold/Crop_528/3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/da/da1c9798-2772-42a7-935b-5fa858de25b8.3fb2f.png",
+      "sourceSpine": null,
+      "sha256": "7ba32bef9684cab751ee30fc26313850990c4619393f96b53cb0e22b4a513e82"
+    },
+    {
+      "asset": "gold/Crop_528",
+      "phase": 4,
+      "file": "gold/Crop_528/4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/bc/bccfbf30-a91a-4185-a4f4-1c79209ebd39.d5bab.png",
+      "sourceSpine": null,
+      "sha256": "6ec39cb054271c911705b5a15415186fd0f589255905d28f3c7ccd589c806034"
+    },
+    {
+      "asset": "gold/Crop_528",
+      "phase": 5,
+      "file": "gold/Crop_528/5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/49/491a7a85-0a4b-4d52-ae3c-d05dc00a4589.f2e51.png",
+      "sourceSpine": null,
+      "sha256": "2c4d15251348a69df27c3a2738e6eca3833e33aaa1f9ff8858a3e6a1803fae47"
+    },
+    {
+      "asset": "gold/Crop_528",
+      "phase": 6,
+      "file": "gold/Crop_528/6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/75/7559c9c1-7f9c-4055-ac94-044c450114c0.8d3a9.png",
+      "sourceSpine": null,
+      "sha256": "d01765fb927698b309a5ca52e812159b92a24ee6f7c9aa22dadc31f80e7ef298"
+    },
+    {
+      "asset": "gold/Crop_21",
+      "phase": 2,
+      "file": "gold/Crop_21/2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/b1/b19e818d-f835-47af-8abb-ffc1cc7892ba.77aed.png",
+      "sourceSpine": null,
+      "sha256": "3d521f062b8d223a8e549cd339002f29cac4eb3797256d7072d176fa02454bfa"
+    },
+    {
+      "asset": "gold/Crop_21",
+      "phase": 3,
+      "file": "gold/Crop_21/3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/dd/dd8faf27-8e32-4176-bdb5-fc3436d88a9c.f3258.png",
+      "sourceSpine": null,
+      "sha256": "fbbdf8c7817a0e51ad6e7be731853abec86680d58c4aa5549e4b6e43cef233e8"
+    },
+    {
+      "asset": "gold/Crop_21",
+      "phase": 4,
+      "file": "gold/Crop_21/4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/bd/bd60cd0b-fec7-4733-87da-a62ad4654b8a.51b95.png",
+      "sourceSpine": null,
+      "sha256": "5dfc46920e287473a0e06087e1f888a74fc5c58f41d221c8eea7e56e8d2c0c7e"
+    },
+    {
+      "asset": "gold/Crop_21",
+      "phase": 5,
+      "file": "gold/Crop_21/5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/4c/4c1d4e29-e524-4bf6-83f4-972a3a263862.8f675.png",
+      "sourceSpine": null,
+      "sha256": "b57f964b33f194f4936c8c887013b746a3eb2b6dcd10fa38a4958a6aee496cd4"
+    },
+    {
+      "asset": "gold/Crop_21",
+      "phase": 6,
+      "file": "gold/Crop_21/6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/d4/d428763c-bf83-4599-95ec-6657ba1cbebf.43a64.png",
+      "sourceSpine": null,
+      "sha256": "fc574190a98cf8e52b091966e2d535b5692d6943a061ff88cfb32b9c8ff135a4"
+    },
+    {
+      "asset": "gold/Crop_1435",
+      "phase": 2,
+      "file": "gold/Crop_1435/2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/a4/a4ae1974-d8b3-4f60-b81c-2f267835a726.e6e18.png",
+      "sourceSpine": null,
+      "sha256": "fe0e914f239715b115fbb87232db79bba570251cef3ed376a58fff752aa042c8"
+    },
+    {
+      "asset": "gold/Crop_1435",
+      "phase": 3,
+      "file": "gold/Crop_1435/3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/cb/cb9af380-f706-48dd-bbbf-ee4a5ab762f4.9b335.png",
+      "sourceSpine": null,
+      "sha256": "2b483e9874554ce337c46857b4d7747412a5fb2c3b653ae249c452edbf962745"
+    },
+    {
+      "asset": "gold/Crop_1435",
+      "phase": 4,
+      "file": "gold/Crop_1435/4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/79/79977445-e1a5-41f6-ba99-7649765a60f9.7e0e2.png",
+      "sourceSpine": null,
+      "sha256": "5bf0cc8eb505899eb841d47bafea8584cd02f342110e9a6ed275c031bf232efd"
+    },
+    {
+      "asset": "gold/Crop_1435",
+      "phase": 5,
+      "file": "gold/Crop_1435/5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/dd/dd9d5c72-fdeb-4979-a2dd-db9c80a0505e.5cd95.png",
+      "sourceSpine": null,
+      "sha256": "79a9f6429eb46fe4eec52b09241afe6f00e148f60e29b5f30cd332c4386dcc90"
+    },
+    {
+      "asset": "gold/Crop_1435",
+      "phase": 6,
+      "file": "gold/Crop_1435/6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/5e/5eb4ffc8-248b-4ff1-a167-7c94ab04cd4b.0c068.png",
+      "sourceSpine": null,
+      "sha256": "6fd3881f3d4c3d349fa6e71c2f350ab9e8512816a0967f037e50cf548860466a"
+    },
+    {
+      "asset": "gold/Crop_529",
+      "phase": 2,
+      "file": "gold/Crop_529/2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/1a/1a18c4d0-04b3-4a7a-9855-431247279d4c.a7123.png",
+      "sourceSpine": null,
+      "sha256": "b6a685303eece5a8fb05314ddefeb01e7bb4063cdedad8223d9be1a1ff560a2e"
+    },
+    {
+      "asset": "gold/Crop_529",
+      "phase": 3,
+      "file": "gold/Crop_529/3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/00/00af06a1-9ec7-4d3e-a534-b5b1b3e8d0a5.fac82.png",
+      "sourceSpine": null,
+      "sha256": "8858876e38680ead816596642522c302156dcf9b4543bb334eed5dc7f5b9c713"
+    },
+    {
+      "asset": "gold/Crop_529",
+      "phase": 4,
+      "file": "gold/Crop_529/4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/a2/a2a55d8d-0d85-4185-a9c3-c43547b9f461.ca282.png",
+      "sourceSpine": null,
+      "sha256": "e023e69ba1b48163eace12e4fc581c3e39f0facfd13bd66a30b1df797d2dc1c1"
+    },
+    {
+      "asset": "gold/Crop_529",
+      "phase": 5,
+      "file": "gold/Crop_529/5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/95/953ebff0-ceb6-4f9f-975f-131414923837.27a70.png",
+      "sourceSpine": null,
+      "sha256": "543deee7da2984e7aea7cec0b4f4e7c73e66e454c486b7a1ba821291c008f7ef"
+    },
+    {
+      "asset": "gold/Crop_529",
+      "phase": 6,
+      "file": "gold/Crop_529/6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/41/41c70fad-3e6a-45a1-b23c-fc78bc8c7707.e5d6f.png",
+      "sourceSpine": null,
+      "sha256": "71c20984aa67df50258d30caab5aa89d3168e02ac77f4f3997ccd078a36e4b55"
+    },
+    {
+      "asset": "Plant_1129005",
+      "phase": 2,
+      "file": "Plant_1129005/2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mainscene/import/83/83a9b14d-323b-44ac-b23a-22de1655f22e.a2533.json",
+      "sourceSpine": "spine/v2/xiyouzhongzi/senyehuangjinya/1129005",
+      "sha256": "f1879cfdd417f2edb9b7f9085881b9882ec8fc41d0cf01354c52a685b26034d3"
+    },
+    {
+      "asset": "Plant_1129005",
+      "phase": 3,
+      "file": "Plant_1129005/3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mainscene/import/83/83a9b14d-323b-44ac-b23a-22de1655f22e.a2533.json",
+      "sourceSpine": "spine/v2/xiyouzhongzi/senyehuangjinya/1129005",
+      "sha256": "55efa434f3cbed203edcbf14d79d80ae517b9f0427183e0b45e2f21a235f83a5"
+    },
+    {
+      "asset": "Plant_1129005",
+      "phase": 4,
+      "file": "Plant_1129005/4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mainscene/import/83/83a9b14d-323b-44ac-b23a-22de1655f22e.a2533.json",
+      "sourceSpine": "spine/v2/xiyouzhongzi/senyehuangjinya/1129005",
+      "sha256": "f01dc7e7f3501baab1d4037682ff3228dbf11e246805c2070de7729e171f5999"
+    },
+    {
+      "asset": "Plant_1129005",
+      "phase": 5,
+      "file": "Plant_1129005/5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mainscene/import/83/83a9b14d-323b-44ac-b23a-22de1655f22e.a2533.json",
+      "sourceSpine": "spine/v2/xiyouzhongzi/senyehuangjinya/1129005",
+      "sha256": "90cab779e1a163a2a2d14b9f7ed78125adc80cf916b68e196a9da8803240f3da"
+    },
+    {
+      "asset": "Plant_1129005",
+      "phase": 6,
+      "file": "Plant_1129005/6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/89/89e39607-24aa-478f-b836-2d7d130c9cb1.a9ee6.png",
+      "sourceSpine": "spine/v2/xiyouzhongzi/senyehuangjinya/1129005",
+      "sha256": "f29ba6766aecd1244678f161fc8c5a8edc92672caef2ac41003db861a7ed8efb"
+    },
+    {
+      "asset": "Plant_1129005",
+      "phase": 7,
+      "file": "Plant_1129005/7.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mainscene/import/83/83a9b14d-323b-44ac-b23a-22de1655f22e.a2533.json",
+      "sourceSpine": "spine/v2/xiyouzhongzi/senyehuangjinya/1129005",
+      "sha256": "d97ac620d30e1c22e8d847be0d0c857a9b6c98378530a965cd273166ca27970e"
+    },
+    {
+      "asset": "Plant_1128005",
+      "phase": 2,
+      "file": "Plant_1129005/2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mainscene/import/83/83a9b14d-323b-44ac-b23a-22de1655f22e.a2533.json",
+      "sourceSpine": "spine/v2/xiyouzhongzi/senyehuangjinya/1128005",
+      "sha256": "f1879cfdd417f2edb9b7f9085881b9882ec8fc41d0cf01354c52a685b26034d3"
+    },
+    {
+      "asset": "Plant_1128005",
+      "phase": 3,
+      "file": "Plant_1129005/3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mainscene/import/83/83a9b14d-323b-44ac-b23a-22de1655f22e.a2533.json",
+      "sourceSpine": "spine/v2/xiyouzhongzi/senyehuangjinya/1128005",
+      "sha256": "55efa434f3cbed203edcbf14d79d80ae517b9f0427183e0b45e2f21a235f83a5"
+    },
+    {
+      "asset": "Plant_1128005",
+      "phase": 4,
+      "file": "Plant_1129005/4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mainscene/import/83/83a9b14d-323b-44ac-b23a-22de1655f22e.a2533.json",
+      "sourceSpine": "spine/v2/xiyouzhongzi/senyehuangjinya/1128005",
+      "sha256": "f01dc7e7f3501baab1d4037682ff3228dbf11e246805c2070de7729e171f5999"
+    },
+    {
+      "asset": "Plant_1128005",
+      "phase": 5,
+      "file": "Plant_1129005/5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mainscene/import/83/83a9b14d-323b-44ac-b23a-22de1655f22e.a2533.json",
+      "sourceSpine": "spine/v2/xiyouzhongzi/senyehuangjinya/1128005",
+      "sha256": "90cab779e1a163a2a2d14b9f7ed78125adc80cf916b68e196a9da8803240f3da"
+    },
+    {
+      "asset": "Plant_1128005",
+      "phase": 6,
+      "file": "Plant_1128005/6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/6e/6e17e4fe-1115-4fa8-9b1e-a01764563a31.db1d1.png",
+      "sourceSpine": "spine/v2/xiyouzhongzi/senyehuangjinya/1128005",
+      "sha256": "c712c931be83a6a3202783d8dcb7dbecd87b27ca49251528dacdb52aa0511198"
+    },
+    {
+      "asset": "Plant_1128005",
+      "phase": 7,
+      "file": "Plant_1128005/7.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/mainscene/import/31/31aaa4c1-14a9-46a7-b26f-2a61a31e1d2b.a2533.json",
+      "sourceSpine": "spine/v2/xiyouzhongzi/senyehuangjinya/1128005",
+      "sha256": "d97ac620d30e1c22e8d847be0d0c857a9b6c98378530a965cd273166ca27970e"
+    },
+    {
+      "asset": "Crop_435",
+      "phase": 2,
+      "file": "Crop_435/2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/25/25db68d0-1eb5-4605-a670-93c16230f8e6.678ed.png",
+      "sourceSpine": null,
+      "sha256": "30610df2e98f49ce31cd671b65e8e9f5a3e2e0d24624ee3bf97747a7d79fd5fa"
+    },
+    {
+      "asset": "Crop_435",
+      "phase": 3,
+      "file": "Crop_435/3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/9c/9cb72252-c116-4520-9efe-f9c8f52de322.acfa6.png",
+      "sourceSpine": null,
+      "sha256": "51eaefd6c3ae02e787ac97511dcd35559e5bd4b2d86960e565f01c5e7122baa2"
+    },
+    {
+      "asset": "Crop_435",
+      "phase": 4,
+      "file": "Crop_435/4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/75/75efc83f-9d4d-4613-8a2f-f296d1344bba.75896.png",
+      "sourceSpine": null,
+      "sha256": "04c3beaccd82d4a4dd9e9136ab2ffef2aa4dd42a04dc22dc07a0a676c130343c"
+    },
+    {
+      "asset": "Crop_435",
+      "phase": 5,
+      "file": "Crop_435/5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/a9/a949fb5d-40ab-4019-8f01-6bde2b9ab92c.033fb.png",
+      "sourceSpine": null,
+      "sha256": "2ce5229d9a5c6a1d33217a2a89f383378bf391308511e42b3692dd4cdbc0a0ae"
+    },
+    {
+      "asset": "Crop_435",
+      "phase": 6,
+      "file": "Crop_435/6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/6b/6b96e1a8-6a13-4e35-8ffc-f60a70f80859.158a5.png",
+      "sourceSpine": null,
+      "sha256": "c5a00fe94e124ce62439600292194d6322f962622848b549ef8a828f4af4dd8b"
+    },
+    {
+      "asset": "gold/Crop_435",
+      "phase": 2,
+      "file": "gold/Crop_435/2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/63/631b1a14-1191-444a-a294-a8c5cca208dd.944c3.png",
+      "sourceSpine": null,
+      "sha256": "6b9c1dc2603d1cb3260559c47bcf7c3b03c152fc255c4520fda075cf5b475989"
+    },
+    {
+      "asset": "gold/Crop_435",
+      "phase": 3,
+      "file": "gold/Crop_435/3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/56/567be71b-2540-49fd-a1c0-9d19ff046a76.dba72.png",
+      "sourceSpine": null,
+      "sha256": "f5d1d7afde5b2cf56ff482d2c65f81204f30e7130253328a2038bbf85ef7dcde"
+    },
+    {
+      "asset": "gold/Crop_435",
+      "phase": 4,
+      "file": "gold/Crop_435/4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/6a/6a8753c8-f83a-48d7-a4c6-25054570b7e5.db751.png",
+      "sourceSpine": null,
+      "sha256": "0ea2b33849a80251f869b002cfa98f06bcd8d7d07cac187b682d6e04832454a6"
+    },
+    {
+      "asset": "gold/Crop_435",
+      "phase": 5,
+      "file": "gold/Crop_435/5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/73/7367ec70-b519-4360-a71c-49ef5d9ed15b.aa36c.png",
+      "sourceSpine": null,
+      "sha256": "bfd02810629349afbc3f8b2a648f5e11bb280cfbc61c6f4dc1482aa031d84116"
+    },
+    {
+      "asset": "gold/Crop_435",
+      "phase": 6,
+      "file": "gold/Crop_435/6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/91/91cfde46-1653-4d7b-9d10-33d5ec439f2c.25c46.png",
+      "sourceSpine": null,
+      "sha256": "fa87b0a022b1c0d7fe76cfa6faaef7246f68bb4c650a93baf5cac9cf2d5a94ff"
+    },
+    {
+      "asset": "Crop_165",
+      "phase": 2,
+      "file": "Crop_165/2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/33/337ccc84-67ff-4f5b-b1f1-ca3282945043.a9cc5.png",
+      "sourceSpine": null,
+      "sha256": "cecdb4de73691e0df0752c8a266cc8859cf2b0de79d61ae1afd4130a55e2dcfe"
+    },
+    {
+      "asset": "Crop_165",
+      "phase": 3,
+      "file": "Crop_165/3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/f2/f2e1a685-4775-4e27-bf77-8de4e137e756.9fb4a.png",
+      "sourceSpine": null,
+      "sha256": "5136286d69f6e8dedc9ad59c9389fb94af5d434ec868bfb4d0bff264b8544e99"
+    },
+    {
+      "asset": "Crop_165",
+      "phase": 4,
+      "file": "Crop_165/4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/f0/f00f078c-c5e9-4813-a52a-c6694d67c9fa.60a9e.png",
+      "sourceSpine": null,
+      "sha256": "a5ef3b0c5c2eeb8b8b0a3eb35e858ce4e5b36f493f7da5dff166b4f4a0ceabae"
+    },
+    {
+      "asset": "Crop_165",
+      "phase": 5,
+      "file": "Crop_165/5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/c3/c38d9a52-c7f7-4576-9112-543ab363fb6f.d3e3d.png",
+      "sourceSpine": null,
+      "sha256": "7f130ab699f227e80af9182165a1ec6e14841e11f7511900eab2f40f850b35aa"
+    },
+    {
+      "asset": "Crop_165",
+      "phase": 6,
+      "file": "Crop_165/6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/a6/a6270146-e6a3-43c1-bdd6-b85ef1b782cb.56124.png",
+      "sourceSpine": null,
+      "sha256": "fef862a23ce5c50945d56c5ab921590f65ac2121ffb0b209973924edba751c78"
+    },
+    {
+      "asset": "Crop_2254",
+      "phase": 2,
+      "file": "Crop_2254/2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/df/df2f14f1-dc8f-4748-9ef8-ffd5603503d1.137fd.png",
+      "sourceSpine": null,
+      "sha256": "cad38dbd39ea54efec925ad4a9d562e978d33b93315ed917cf1f9b3ffdd2e3bf"
+    },
+    {
+      "asset": "Crop_2254",
+      "phase": 3,
+      "file": "Crop_2254/3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/75/756bc435-8ed4-47ed-b2d8-9308fe6d130d.8d6fe.png",
+      "sourceSpine": null,
+      "sha256": "39af84751a6b321deae4181788d9735d9cdc98f54bf0a979ceab18c282271e5e"
+    },
+    {
+      "asset": "Crop_2254",
+      "phase": 4,
+      "file": "Crop_2254/4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/2b/2b9a2f0f-05ba-4bf3-9a96-51f10771bc4c.95246.png",
+      "sourceSpine": null,
+      "sha256": "cc23013a9a6d4a545e12fd3910dc9ce47f69c7cd9e77c7a3e2bbb2132f45f446"
+    },
+    {
+      "asset": "Crop_2254",
+      "phase": 5,
+      "file": "Crop_2254/5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/1c/1c2b7298-8c09-4368-ab54-4db14f348e90.af72c.png",
+      "sourceSpine": null,
+      "sha256": "7b63cf7a6c1f29859e5c4eca13c6f44669f46202ac08b2f1fb0a5805c94a1c59"
+    },
+    {
+      "asset": "Crop_2254",
+      "phase": 6,
+      "file": "Crop_2254/6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/31/314ea6fc-4768-4a8b-a71c-e6e1bd849945.65f64.png",
+      "sourceSpine": null,
+      "sha256": "84f4a9ff06bad38a6674f3eb158b721f0995010e53a24495ac842e31224a1731"
+    },
+    {
+      "asset": "gold/Crop_165",
+      "phase": 2,
+      "file": "gold/Crop_165/2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/b9/b964a136-c0e2-4e75-826b-a693a3a44550.cc21f.png",
+      "sourceSpine": null,
+      "sha256": "d6d4c3d57ff189da457f8fcbc0ee47a3088f49edfbe49629ef3b570c9bd91221"
+    },
+    {
+      "asset": "gold/Crop_165",
+      "phase": 3,
+      "file": "gold/Crop_165/3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/99/990265cf-5593-4d3b-b30a-1292fa6c79d1.70546.png",
+      "sourceSpine": null,
+      "sha256": "1874eac8942c4b574db4e1f0a0b45823f62f317cb8819738e40ed68f1319c317"
+    },
+    {
+      "asset": "gold/Crop_165",
+      "phase": 4,
+      "file": "gold/Crop_165/4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/ad/adbc2f6d-fa35-4111-b53d-29650ec1abd8.2aa40.png",
+      "sourceSpine": null,
+      "sha256": "7ca31bd73c5054931494744826eb4ce5665f800ab4aa7d32cf1424423ae95082"
+    },
+    {
+      "asset": "gold/Crop_165",
+      "phase": 5,
+      "file": "gold/Crop_165/5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/ba/bac5f44b-b4d0-4be3-83c2-10652977bb7d.549c3.png",
+      "sourceSpine": null,
+      "sha256": "dff0ce336f47ea9d0f13a7d823142a617ac368dcfcd311a2dafaadee9df02cd6"
+    },
+    {
+      "asset": "gold/Crop_165",
+      "phase": 6,
+      "file": "gold/Crop_165/6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/a1/a19cdc76-14b4-4e51-ae4f-350971d6e063.c1fab.png",
+      "sourceSpine": null,
+      "sha256": "5385459f2ad20f1e8e929db843986d41c9c9239eb435bb1ccb047df09f6e8295"
+    },
+    {
+      "asset": "gold/Crop_2254",
+      "phase": 2,
+      "file": "gold/Crop_2254/2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/66/66ee0a5f-21a2-41ec-9dfc-b8d8e5880261.61ed1.png",
+      "sourceSpine": null,
+      "sha256": "5919ffc8a89a35b6ceae59ea479cf51bba3b023a71fde954e1ccabe149a1f825"
+    },
+    {
+      "asset": "gold/Crop_2254",
+      "phase": 3,
+      "file": "gold/Crop_2254/3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/58/58886859-827b-4776-8c28-1a9f7411ba67.fda42.png",
+      "sourceSpine": null,
+      "sha256": "b055ce8dae8c328179c4f8bfce5946b50d6ca02b562a3a5829cf5603e62505fd"
+    },
+    {
+      "asset": "gold/Crop_2254",
+      "phase": 4,
+      "file": "gold/Crop_2254/4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/cd/cd04e4f7-b49e-4f14-b07d-44430b32eb61.76ba1.png",
+      "sourceSpine": null,
+      "sha256": "90ec6bd367a2230756fbb965f6700e871f451a2c4191a0d19aa522ea957d440e"
+    },
+    {
+      "asset": "gold/Crop_2254",
+      "phase": 5,
+      "file": "gold/Crop_2254/5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/c2/c2462d76-c5ff-4518-a83b-737a2e0b7e37.b5faf.png",
+      "sourceSpine": null,
+      "sha256": "de6f2d5c9165ab40335d767a18c96e662b1197cf2a744a84b1ee9a3eb7df3e66"
+    },
+    {
+      "asset": "gold/Crop_2254",
+      "phase": 6,
+      "file": "gold/Crop_2254/6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/1a/1a8103ab-3540-4bfc-9368-6ab81ee29e01.09923.png",
+      "sourceSpine": null,
+      "sha256": "7708092afdbfef29e5edf74122af8d7dc798c0467f507753d3520214df98f286"
+    },
+    {
+      "asset": "Crop_533",
+      "phase": 1,
+      "file": "Crop_533/1.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/66/660b86f6-dce8-48d9-8c2f-7082d8a01fe2.d47e3.png",
+      "sourceSpine": null,
+      "sha256": "9bae406671c1a09d622193aab44e87228d1ada36b8d1eb9b6a4bbecc020efff9"
+    },
+    {
+      "asset": "Crop_533",
+      "phase": 2,
+      "file": "Crop_533/2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/67/67fa370f-bcac-4d64-812d-b1013a1c5791.50cdc.png",
+      "sourceSpine": null,
+      "sha256": "1dc883d5ffe54d85d1d7a67a430d38978c378fea9ca944a49ca9ed4e13b9607b"
+    },
+    {
+      "asset": "Crop_533",
+      "phase": 3,
+      "file": "Crop_533/3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/c1/c1e8e3f2-b100-41db-9254-e4cf6acbb37d.1a50b.png",
+      "sourceSpine": null,
+      "sha256": "dc4350a2256b49f7b490ea7e3164f7570caccce9415fcb214c268233c87cb154"
+    },
+    {
+      "asset": "Crop_533",
+      "phase": 4,
+      "file": "Crop_533/4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/bb/bba76a89-f1b0-4e17-a0d4-d624c03bfe56.8f494.png",
+      "sourceSpine": null,
+      "sha256": "3a7de686a06ebedf5ce2b978826b6075a322287fd838dd73b49c54a52f27cf27"
+    },
+    {
+      "asset": "Crop_533",
+      "phase": 5,
+      "file": "Crop_533/5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/b5/b51c00f8-050b-4858-bd0b-7e4f96bde760.402ee.png",
+      "sourceSpine": null,
+      "sha256": "34dccdd0d56621f234f73445bd390f5ffb39391cdbb23fb71b82a2c21a5bf691"
+    },
+    {
+      "asset": "Crop_533",
+      "phase": 6,
+      "file": "Crop_533/6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/8e/8ecb6a62-6070-4c9a-9913-58891cda6618.d60aa.png",
+      "sourceSpine": null,
+      "sha256": "ee229cb3a5e0692750486e5d5a4e4d75bdfc5abd69ccee41dedc0169a73765b8"
+    },
+    {
+      "asset": "Crop_441",
+      "phase": 1,
+      "file": "Crop_441\\1.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/71/7107a42c-16fd-4c96-8da9-5e0419a0d2f2.701e4.png",
+      "sourceSpine": null,
+      "sha256": "583e01a72291dc83ca1f437fa5efb1807106040fd863dd61e6d30c91d19bce4b"
+    },
+    {
+      "asset": "Crop_441",
+      "phase": 2,
+      "file": "Crop_441\\2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/03/0375ac41-82d8-44b1-acb6-95e9b42c6a95.7ae08.png",
+      "sourceSpine": null,
+      "sha256": "372af28d1687eb939c3b104eff591cf99e0fe0cc730ec3fb657d4e1f2de29c40"
+    },
+    {
+      "asset": "Crop_441",
+      "phase": 3,
+      "file": "Crop_441\\3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/2b/2b5c1dd9-15e6-4f79-89e8-3444f34c19e2.18f15.png",
+      "sourceSpine": null,
+      "sha256": "f467719b32e15422f465c637f2d9ac00a400c9cd8e5bd409f93ecbfbd1d8dcc5"
+    },
+    {
+      "asset": "Crop_441",
+      "phase": 4,
+      "file": "Crop_441\\4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/8f/8f617671-88fa-40a8-8339-5ee87b9bc029.44504.png",
+      "sourceSpine": null,
+      "sha256": "0848726423bdcf67bcb33d27e9441d050a8eab9d84e119acaa137591a160e7b1"
+    },
+    {
+      "asset": "Crop_441",
+      "phase": 5,
+      "file": "Crop_441\\5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/f3/f3396f42-2d9a-4083-a6fb-0d34ac222d33.070a7.png",
+      "sourceSpine": null,
+      "sha256": "6b5d0c3f03492b43a97d396e65454b283171f1682a821fa64feee7ea28b948e3"
+    },
+    {
+      "asset": "Crop_441",
+      "phase": 6,
+      "file": "Crop_441\\6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/90/90e780d2-afe1-4338-98a4-7a62216dd01e.0dcf9.png",
+      "sourceSpine": null,
+      "sha256": "973429a1d3a9793f4958f5e26271153cc82e8f1a8775ead64f1ad8fe4a388747"
+    },
+    {
+      "asset": "gold/Crop_441",
+      "phase": 1,
+      "file": "gold\\Crop_441\\1.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/d6/d6aaab16-5527-4006-be93-a66a20f6d8df.96ac3.png",
+      "sourceSpine": null,
+      "sha256": "447e1dca797b1102e0d4ebbeaa137ab01a027998a33e5193ff682517fd3fc4b8"
+    },
+    {
+      "asset": "gold/Crop_441",
+      "phase": 2,
+      "file": "gold\\Crop_441\\2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/c3/c30d0459-2889-4fbf-b42c-7b2b7f5be6e8.fdd28.png",
+      "sourceSpine": null,
+      "sha256": "20af237c942a0fd5d9fb98a4755bd8fa294f3f657f72b2ad4a8daf72dc9e9b83"
+    },
+    {
+      "asset": "gold/Crop_441",
+      "phase": 3,
+      "file": "gold\\Crop_441\\3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/ca/ca3650ab-8133-48b8-b8c1-52fdccddd088.5c7fa.png",
+      "sourceSpine": null,
+      "sha256": "1359696ff40da1dc5b8b384ca377a78a6121f3245524f9666543e4558145973b"
+    },
+    {
+      "asset": "gold/Crop_441",
+      "phase": 4,
+      "file": "gold\\Crop_441\\4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/31/31fdd6d2-bf15-4b16-bece-8dca02fd1d80.ade2f.png",
+      "sourceSpine": null,
+      "sha256": "06d7434db9ad5765391a471319f934280dbe52822ee508fdfe2019f94d81a50d"
+    },
+    {
+      "asset": "gold/Crop_441",
+      "phase": 5,
+      "file": "gold\\Crop_441\\5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/3e/3e3cd0fd-df62-413f-b75d-30c6712c25e6.bdf0f.png",
+      "sourceSpine": null,
+      "sha256": "e76596f6fa4cef51b49a0de393f171e0f5dfa158d9d1d483b5b3f8d5760be369"
+    },
+    {
+      "asset": "gold/Crop_441",
+      "phase": 6,
+      "file": "gold\\Crop_441\\6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/ee/eefd9994-4c0c-4b8b-9352-72d4f14b061c.4ff71.png",
+      "sourceSpine": null,
+      "sha256": "299e48a592e07da5c5dac969f91be082ee772c47e65011389e504851e1231b00"
+    },
+    {
+      "asset": "Crop_1159",
+      "phase": 1,
+      "file": "Crop_1159\\1.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/05/05de86ad-c600-45b6-9c2a-da171db40bee.5c01a.png",
+      "sourceSpine": null,
+      "sha256": "3c1f1231c0f7f8f532a280d7294d444e10400f7676305bc0840bcb4e7ea2ec7a"
+    },
+    {
+      "asset": "Crop_1159",
+      "phase": 2,
+      "file": "Crop_1159\\2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/ad/ad3c0529-abac-41bb-9c62-8f5caf2a6f7d.8e32f.png",
+      "sourceSpine": null,
+      "sha256": "77235b3e507fe2235aaba897ed29bf20a448277087994573dcdce77bb15bf528"
+    },
+    {
+      "asset": "Crop_1159",
+      "phase": 3,
+      "file": "Crop_1159\\3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/5e/5e1b877b-46d0-4c66-abd4-fbce49e8e8fa.3ade2.png",
+      "sourceSpine": null,
+      "sha256": "836f86c46f5a91f40bbd4070325cc09176d76ce3c7e33fca76a10597d805bce7"
+    },
+    {
+      "asset": "Crop_1159",
+      "phase": 4,
+      "file": "Crop_1159\\4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/60/60c0fb14-b10b-4a12-8661-00d49d340819.bb860.png",
+      "sourceSpine": null,
+      "sha256": "150ce0856015e766ef1b30a97b5b92abe1bc64ed7cec1908c8b321fba99afb33"
+    },
+    {
+      "asset": "Crop_1159",
+      "phase": 5,
+      "file": "Crop_1159\\5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/aa/aa5a1c56-fa0a-492d-b385-da5718a5d065.1ed1a.png",
+      "sourceSpine": null,
+      "sha256": "d122268a171617aaa4ddad195b237b0c3c1094b646bfaff1769a317a4b2df00b"
+    },
+    {
+      "asset": "Crop_1159",
+      "phase": 6,
+      "file": "Crop_1159\\6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/d4/d491f611-cf30-486f-acb9-1107a94f2c32.f3183.png",
+      "sourceSpine": null,
+      "sha256": "adfa2acd9c180f6bceaf2d4177d6db40c265aee44bb77f6cf2e4f5d80dce674d"
+    },
+    {
+      "asset": "gold/Crop_1159",
+      "phase": 1,
+      "file": "gold\\Crop_1159\\1.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/86/86ef6de9-965b-4b5c-b824-3cc7a2bcc31c.170ab.png",
+      "sourceSpine": null,
+      "sha256": "1224684b954dc709362964e69fccc6c19860e107f13a420b38599d0ad942cc33"
+    },
+    {
+      "asset": "gold/Crop_1159",
+      "phase": 2,
+      "file": "gold\\Crop_1159\\2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/46/46f26f41-1cdd-4f6e-9645-b67aaf82cdda.c72b0.png",
+      "sourceSpine": null,
+      "sha256": "33bc887db979200314f09ca6a67b3c57373109e38b55c683daab8db43db6a8b8"
+    },
+    {
+      "asset": "gold/Crop_1159",
+      "phase": 3,
+      "file": "gold\\Crop_1159\\3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/09/091a0f53-76c0-4a00-9014-f530193bf769.e3673.png",
+      "sourceSpine": null,
+      "sha256": "17054182c6b85148f04b13cef5fef117c991e24db205a3b4d2bf6e5aefc3999b"
+    },
+    {
+      "asset": "gold/Crop_1159",
+      "phase": 4,
+      "file": "gold\\Crop_1159\\4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/67/679187dd-eda4-412d-bfc2-5d564cbf8d10.7f1f7.png",
+      "sourceSpine": null,
+      "sha256": "ca1d86fefe585f43f1a1093c7108e6c2c137a47201a47625f6e14d481cdbbf4b"
+    },
+    {
+      "asset": "gold/Crop_1159",
+      "phase": 5,
+      "file": "gold\\Crop_1159\\5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/50/500c6d77-30de-4e67-adee-3a04af12f072.07c6b.png",
+      "sourceSpine": null,
+      "sha256": "5a025c78ff7071b2b16f920b3d13c7a6897d5fbaff5928bc41f331e7403a6b68"
+    },
+    {
+      "asset": "gold/Crop_1159",
+      "phase": 6,
+      "file": "gold\\Crop_1159\\6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/95/9553866b-3723-4345-90f7-05ae87ae95a0.d1a1e.png",
+      "sourceSpine": null,
+      "sha256": "d9112677f705ba4303ce4415ea2524c026a8a0fd0a2f64828a17b600b463abea"
+    },
+    {
+      "asset": "Crop_1394",
+      "phase": 1,
+      "file": "Crop_1394\\1.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/89/89185fe6-726a-48ce-a0a6-b04a872eb44b.9506c.png",
+      "sourceSpine": null,
+      "sha256": "7f34894d7c151828dffd8f62a9621e151cccfe0df90f8f47a7aac7637af3d2e1"
+    },
+    {
+      "asset": "Crop_1394",
+      "phase": 2,
+      "file": "Crop_1394\\2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/ef/efb58bcb-d7b8-4773-b0b4-caf15036ba4c.78ecb.png",
+      "sourceSpine": null,
+      "sha256": "b9a8405652cacbb570aa27250c416f48d265a2fe4cacd82261ec69375dc82da4"
+    },
+    {
+      "asset": "Crop_1394",
+      "phase": 3,
+      "file": "Crop_1394\\3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/4e/4e3043c6-82d2-42ab-819e-33cfe326ab1c.8db53.png",
+      "sourceSpine": null,
+      "sha256": "31da6196943bfecd9a17d8a3536b81df871ed6ab43e9ed306df03bd2263e4db2"
+    },
+    {
+      "asset": "Crop_1394",
+      "phase": 4,
+      "file": "Crop_1394\\4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/51/519f28c2-0327-4f31-a708-220851309282.fe3a0.png",
+      "sourceSpine": null,
+      "sha256": "7a5b0936b388e7b10936a8b1c930b1a6a44a0c068d5d6354ddd197a629ec650c"
+    },
+    {
+      "asset": "Crop_1394",
+      "phase": 5,
+      "file": "Crop_1394\\5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/3c/3c5ce508-ebd4-4a91-92f8-3639e8adbc24.613c5.png",
+      "sourceSpine": null,
+      "sha256": "cf588b73933ec099705499fc7e34cc2c84534a1f47fb2a31d23d2cca6860a83b"
+    },
+    {
+      "asset": "Crop_1394",
+      "phase": 6,
+      "file": "Crop_1394\\6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/af/af23365e-904f-40d1-a71b-8e36a2fae877.0a112.png",
+      "sourceSpine": null,
+      "sha256": "1a7a7e7aa9ab65510cc9f9f1fa4b75ddd27884d0bedd8c3b0668a0523159831c"
+    },
+    {
+      "asset": "gold/Crop_1394",
+      "phase": 1,
+      "file": "gold\\Crop_1394\\1.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/fb/fb7a003d-864e-4493-985b-694b87b51b3f.1ee6c.png",
+      "sourceSpine": null,
+      "sha256": "001162171c5d91af518afe09c576bce4e264ca309b544acea3140a50252d85a9"
+    },
+    {
+      "asset": "gold/Crop_1394",
+      "phase": 2,
+      "file": "gold\\Crop_1394\\2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/83/835ebd6e-43b8-4659-8725-b08874fe2e22.e882a.png",
+      "sourceSpine": null,
+      "sha256": "23e8eed0f7e5886dba453de25d846e1854fe91b44708b58a85f2b0d4649e949d"
+    },
+    {
+      "asset": "gold/Crop_1394",
+      "phase": 3,
+      "file": "gold\\Crop_1394\\3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/94/947dc2a2-bbf7-4b46-b2fb-db65f24c2550.183e9.png",
+      "sourceSpine": null,
+      "sha256": "915bec0f2938fb83a9c631b4c31b229c20be750665b82315078b2ec3c11da830"
+    },
+    {
+      "asset": "gold/Crop_1394",
+      "phase": 4,
+      "file": "gold\\Crop_1394\\4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/4e/4edf64e7-0b63-42e4-9574-82e010bc1ecf.4396e.png",
+      "sourceSpine": null,
+      "sha256": "f611530742ede95cca264b681d1446f4e7f94305db54f81f0219080dc05dbe0f"
+    },
+    {
+      "asset": "gold/Crop_1394",
+      "phase": 5,
+      "file": "gold\\Crop_1394\\5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/7b/7bf81639-8c2c-4b20-ac9b-84c90965655f.7aef6.png",
+      "sourceSpine": null,
+      "sha256": "ad67d44affd3431c6ad0a24f779f31489049979218e949e37dcc30798c0ff40a"
+    },
+    {
+      "asset": "gold/Crop_1394",
+      "phase": 6,
+      "file": "gold\\Crop_1394\\6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/52/52278029-23ab-418d-b714-abee5d05e9d1.0adda.png",
+      "sourceSpine": null,
+      "sha256": "1383d46a3b1a86bacced5d29923cbbe6b65b651d01649d62ac4203c5de550b4a"
+    },
+    {
+      "asset": "Crop_1467",
+      "phase": 1,
+      "file": "Crop_1467\\1.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/3b/3b2dee2c-8274-4f46-89ad-9fdf51a207da.a5d7d.png",
+      "sourceSpine": null,
+      "sha256": "ae037d21ed971f5e04eeedf0e7303c89088fdaf15b287fc65a8e57f24822870f"
+    },
+    {
+      "asset": "Crop_1467",
+      "phase": 2,
+      "file": "Crop_1467\\2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/d1/d132f3db-0f4f-4b68-b489-268606606d69.313d5.png",
+      "sourceSpine": null,
+      "sha256": "a464cb824aa519974e3700fd2a2686edb3d9465e249aec658475ac34d700b3c0"
+    },
+    {
+      "asset": "Crop_1467",
+      "phase": 3,
+      "file": "Crop_1467\\3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/58/58596c1e-a62a-40cd-b4dd-a2e5022c758f.4e128.png",
+      "sourceSpine": null,
+      "sha256": "cf28cd6c67e1e055193418ac02f199810b3bce54b30c528fa9296057f2f11751"
+    },
+    {
+      "asset": "Crop_1467",
+      "phase": 4,
+      "file": "Crop_1467\\4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/a4/a4bdd78d-ed36-44b5-956f-0af858f113b7.1da9d.png",
+      "sourceSpine": null,
+      "sha256": "f1a7e00585e900b40d8a49e8aca7e9b06e564ec4282161db12aeb55b3c508e7f"
+    },
+    {
+      "asset": "Crop_1467",
+      "phase": 5,
+      "file": "Crop_1467\\5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/81/81643144-588c-42d6-a724-0246e5c5a6de.06251.png",
+      "sourceSpine": null,
+      "sha256": "756016f2246c65c4f691ebc9efe2b9ad4b90a30d6ad2f9e31902ed24b100b662"
+    },
+    {
+      "asset": "Crop_1467",
+      "phase": 6,
+      "file": "Crop_1467\\6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/00/00f37c0d-fe0d-461c-b8dc-47a38da1ee56.24345.png",
+      "sourceSpine": null,
+      "sha256": "40e1f65bb492da2c2658f0f1753ad8b20d2f7d4f15c8e6586da247fc618a7493"
+    },
+    {
+      "asset": "gold/Crop_1467",
+      "phase": 1,
+      "file": "gold\\Crop_1467\\1.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/db/db41b239-39ff-4e46-8065-ab8a45880395.1a7d5.png",
+      "sourceSpine": null,
+      "sha256": "5b57c5ce67e87d7c38452bd10ea07a214d9856aca11b82a644f93936d8eb9c10"
+    },
+    {
+      "asset": "gold/Crop_1467",
+      "phase": 2,
+      "file": "gold\\Crop_1467\\2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/2e/2ea2e4ff-0c7e-433c-9190-cd54e02e9b3a.9117c.png",
+      "sourceSpine": null,
+      "sha256": "2aafe974ee3d70ff51c6447b8153e1464645008b6e6e28266c65eb976ae38867"
+    },
+    {
+      "asset": "gold/Crop_1467",
+      "phase": 3,
+      "file": "gold\\Crop_1467\\3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/48/4816e867-1959-4746-8615-6fe8b891eedb.d46d2.png",
+      "sourceSpine": null,
+      "sha256": "590f0fae3173f981d200156f73e6aa789b9ecacfa416b24347cf7f69a8e3b718"
+    },
+    {
+      "asset": "gold/Crop_1467",
+      "phase": 4,
+      "file": "gold\\Crop_1467\\4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/ba/ba0753ec-ae11-4890-9dfe-c912b4282e11.8eba3.png",
+      "sourceSpine": null,
+      "sha256": "52f2cda6b8ec94eadcf880616d8496451d6c91a0574e8ad2649ba38c38c27292"
+    },
+    {
+      "asset": "gold/Crop_1467",
+      "phase": 5,
+      "file": "gold\\Crop_1467\\5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/37/37d5ced4-b797-437e-b3ac-49e0608cfb17.5c32e.png",
+      "sourceSpine": null,
+      "sha256": "2c9416ba1d8a135d3f1201fd35a26d59c4e87ea87cd1af4fec7d3797f9297296"
+    },
+    {
+      "asset": "gold/Crop_1467",
+      "phase": 6,
+      "file": "gold\\Crop_1467\\6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/97/977d43a9-67c8-47c7-90d7-e49e4fc16b8a.9dc2f.png",
+      "sourceSpine": null,
+      "sha256": "96706136c207ae723383d47acf09d56e0b5ef2595aadcb48ae83f1172a245047"
+    },
+    {
+      "asset": "Crop_2990",
+      "phase": 1,
+      "file": "Crop_2990\\1.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/81/81991ee0-1f6f-4c64-b40b-099be38f03a3.b5720.png",
+      "sourceSpine": null,
+      "sha256": "95e35ce2bf635c42150a1ce5954fa22e325c0d2d24d111f4fe7f5aaa064d9076"
+    },
+    {
+      "asset": "Crop_2990",
+      "phase": 2,
+      "file": "Crop_2990\\2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/ee/ee72bcbd-b49b-4d88-9a58-073e7f6de3b3.363ad.png",
+      "sourceSpine": null,
+      "sha256": "2d47239ed8d452295040c0213f98ba7b3165c3f83ada1394069da7cb40e3eda9"
+    },
+    {
+      "asset": "Crop_2990",
+      "phase": 3,
+      "file": "Crop_2990\\3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/38/38cfbcf9-c8f3-4186-863c-cbe7fd436ea7.f5593.png",
+      "sourceSpine": null,
+      "sha256": "6cf66cfd23a74ccc2f8459efa8a9933e7adc69a251889cda90ac9a06660f3699"
+    },
+    {
+      "asset": "Crop_2990",
+      "phase": 4,
+      "file": "Crop_2990\\4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/fe/fe8d476b-6957-4399-bff0-e912243f8ddd.4dcec.png",
+      "sourceSpine": null,
+      "sha256": "4fc787c5fb35c9da478de10bc8eb98ac31cfcb1fa6f7339b664bc0124c42a9e0"
+    },
+    {
+      "asset": "Crop_2990",
+      "phase": 5,
+      "file": "Crop_2990\\5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/72/72aa5f40-5bf9-49b6-81ba-81ad11029783.fe5e7.png",
+      "sourceSpine": null,
+      "sha256": "a9cd17e4d6eb41c109e0b523b795786577627e3c638d6f55262a963a613b3517"
+    },
+    {
+      "asset": "Crop_2990",
+      "phase": 6,
+      "file": "Crop_2990\\6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/d8/d8116712-006c-4ab6-8799-648b7808210f.56383.png",
+      "sourceSpine": null,
+      "sha256": "960f1aa16617be3ddc4c16ec1b9196ef1d272656f958613d41f9dcf57463ecf2"
+    },
+    {
+      "asset": "gold/Crop_2990",
+      "phase": 1,
+      "file": "gold\\Crop_2990\\1.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/d8/d82d79cd-8bf4-498a-8965-8ed5f6cc38f4.ad386.png",
+      "sourceSpine": null,
+      "sha256": "a87f35f115b5bc530895e049c1218e8812a64dc2c70b85bf1325e75700455f49"
+    },
+    {
+      "asset": "gold/Crop_2990",
+      "phase": 2,
+      "file": "gold\\Crop_2990\\2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/7f/7fb4be9e-9575-48ef-a061-530ae76b5496.819ed.png",
+      "sourceSpine": null,
+      "sha256": "33c0a798278393bc0841224ea230f01b1da50295d0eb098368c6388307fbd0d3"
+    },
+    {
+      "asset": "gold/Crop_2990",
+      "phase": 3,
+      "file": "gold\\Crop_2990\\3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/cb/cb1e8d6e-c289-4b8a-9eae-6173f9ee9f5f.3487a.png",
+      "sourceSpine": null,
+      "sha256": "b3bb8c840dab7ec7bc8a156830a27d1f34d024fbf34e661f46048f83a81e39d1"
+    },
+    {
+      "asset": "gold/Crop_2990",
+      "phase": 4,
+      "file": "gold\\Crop_2990\\4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/6d/6dc2c3e4-3cba-4192-b588-bbc885b5a47a.606ca.png",
+      "sourceSpine": null,
+      "sha256": "88396d73060aac19616b44f816c5d00967bf3fbfbb14f90ca3b4773103b712a3"
+    },
+    {
+      "asset": "gold/Crop_2990",
+      "phase": 5,
+      "file": "gold\\Crop_2990\\5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/c9/c9a70c97-0227-41b2-9f70-22bcacea4ad2.78d92.png",
+      "sourceSpine": null,
+      "sha256": "de848ad45298c82d4bf509388c5f45240a345380e4348cbe06c0540f1deda212"
+    },
+    {
+      "asset": "gold/Crop_2990",
+      "phase": 6,
+      "file": "gold\\Crop_2990\\6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/dd/dd872cad-dc23-4d4e-b403-1f5840f9f239.e0f53.png",
+      "sourceSpine": null,
+      "sha256": "e128b2a4ca8e67384d67fc6f6a03e7a9dddb7eb3ecc6570e9110fb5099aaa3d6"
+    },
+    {
+      "asset": "Crop_6024",
+      "phase": 1,
+      "file": "Crop_6024\\1.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/a5/a5f5f98e-e5ec-4da6-93e6-0b4da81ae828.13b4f.png",
+      "sourceSpine": null,
+      "sha256": "35c5921cdd9a3eb9b66d47b07efe86f31ff00d1084aa8057daee3d234a67f239"
+    },
+    {
+      "asset": "Crop_6024",
+      "phase": 2,
+      "file": "Crop_6024\\2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/9c/9cb669f7-031f-48bb-84a9-a18fc72c5a46.f414f.png",
+      "sourceSpine": null,
+      "sha256": "0d71e9ec242b8134ebbc6ab8c1d197b588d083e80e8180d72de81d1595676846"
+    },
+    {
+      "asset": "Crop_6024",
+      "phase": 3,
+      "file": "Crop_6024\\3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/4f/4f6f7f2f-c604-4b3f-994f-7df18a0dd0fa.f0f30.png",
+      "sourceSpine": null,
+      "sha256": "2a17e9e6fb2da068160c48666d3b84d8af44aabb1d11c46d43b57cc952b678d6"
+    },
+    {
+      "asset": "Crop_6024",
+      "phase": 4,
+      "file": "Crop_6024\\4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/c0/c04ff839-7d26-48db-bef5-d9e96c6d84a2.59a82.png",
+      "sourceSpine": null,
+      "sha256": "ee99166e31287ff45ff7567aeeb26e76e1c3c4e76e1687e1da6cf35772f8297d"
+    },
+    {
+      "asset": "Crop_6024",
+      "phase": 5,
+      "file": "Crop_6024\\5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/f2/f2b941bc-da42-4245-9a2a-573af1c8aa82.e94d7.png",
+      "sourceSpine": null,
+      "sha256": "8e8d537de9cdfc75d463f1bfbce7ee40a011c2146b1a0a60a532e22800a6cfd3"
+    },
+    {
+      "asset": "Crop_6024",
+      "phase": 6,
+      "file": "Crop_6024\\6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/f5/f5ba24f5-2da4-4541-aa74-64845d654323.52d62.png",
+      "sourceSpine": null,
+      "sha256": "d0770e81217c28e3994716c370cf5f77d1aaf080c2738af455724ff752a476ef"
+    },
+    {
+      "asset": "gold/Crop_6024",
+      "phase": 1,
+      "file": "gold\\Crop_6024\\1.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/f7/f7d3aac0-d1a2-4af3-bd60-7db63e3d0e7f.c452c.png",
+      "sourceSpine": null,
+      "sha256": "4346b36b5f9b8d06e6d6e4cd7930b56bdf1da745b5af6bc7c5965748ca37e5be"
+    },
+    {
+      "asset": "gold/Crop_6024",
+      "phase": 2,
+      "file": "gold\\Crop_6024\\2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/e9/e955839e-997d-409d-ae45-b2e70ccebd42.3ab40.png",
+      "sourceSpine": null,
+      "sha256": "cb3e89add55ce9f1a6f95eaeb69e90b3b3518358a3a7e9348951898c7eb82e46"
+    },
+    {
+      "asset": "gold/Crop_6024",
+      "phase": 3,
+      "file": "gold\\Crop_6024\\3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/7c/7c2ad900-8d32-4e95-b62c-0e3e5a6dd217.57acc.png",
+      "sourceSpine": null,
+      "sha256": "afab74fc5f79c8680d0c1340935b05a2ff37ed5da991d3e92f0c20274ef82021"
+    },
+    {
+      "asset": "gold/Crop_6024",
+      "phase": 4,
+      "file": "gold\\Crop_6024\\4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/94/94fe85a1-16e3-4755-b283-1ffd55c6d8b9.df625.png",
+      "sourceSpine": null,
+      "sha256": "9cb2cf35a0bd5c484c4ab60612a7c0c0d05a577f5058045cb6e3778a6ead552f"
+    },
+    {
+      "asset": "gold/Crop_6024",
+      "phase": 5,
+      "file": "gold\\Crop_6024\\5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/02/020563c8-f678-41ce-a0e4-f50b8c752f8f.fb124.png",
+      "sourceSpine": null,
+      "sha256": "20d61ddfc67cf5092257ce6d7cdbc2aaa915f809647849d669f983b530cce766"
+    },
+    {
+      "asset": "gold/Crop_6024",
+      "phase": 6,
+      "file": "gold\\Crop_6024\\6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/61/61989747-86fd-4f82-929c-49615dc03555.a3e8b.png",
+      "sourceSpine": null,
+      "sha256": "485b0a556575f62b0074349997b261f4b3d6d068cc3fce0bed3cfd0049abdb46"
+    },
+    {
+      "asset": "Crop_6086",
+      "phase": 1,
+      "file": "Crop_6086\\1.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/5a/5ad2d85f-3b85-416a-ac02-784d3194a5a9.9b278.png",
+      "sourceSpine": null,
+      "sha256": "4bbd9fc76ef21571074081316eca7efd6e4ee7be901902bdc028b5e4aacef491"
+    },
+    {
+      "asset": "Crop_6086",
+      "phase": 2,
+      "file": "Crop_6086\\2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/56/56510ccc-988e-45f5-b29f-601d0482aad3.bd999.png",
+      "sourceSpine": null,
+      "sha256": "af5401ab815fef6ccd5a9aa4942ec3ca1d466e183f97b3ed7c26c0b696872322"
+    },
+    {
+      "asset": "Crop_6086",
+      "phase": 3,
+      "file": "Crop_6086\\3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/04/048abfaf-b393-406d-b9ec-d06e0c131aae.be3cb.png",
+      "sourceSpine": null,
+      "sha256": "936443e6e7dacb07386502fe4b572b04a1030453e6aa6ae39ffead4e21b836dc"
+    },
+    {
+      "asset": "Crop_6086",
+      "phase": 4,
+      "file": "Crop_6086\\4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/2d/2d700df2-d33c-4c6f-ae63-19228d5d8f7d.5bec4.png",
+      "sourceSpine": null,
+      "sha256": "535ad33c66e2bc2a4b1c27feb4a387ddfa1a0fa6a0e684d28c4f333262d757ac"
+    },
+    {
+      "asset": "Crop_6086",
+      "phase": 5,
+      "file": "Crop_6086\\5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/fd/fdab8444-e55c-47de-af6b-5a554359cde6.af2b2.png",
+      "sourceSpine": null,
+      "sha256": "998d9cb845fb1ee71e7ec075e0371d2d75105981ad74a7538c5ff0bd148143b4"
+    },
+    {
+      "asset": "Crop_6086",
+      "phase": 6,
+      "file": "Crop_6086\\6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/30/30e50742-3980-4257-88ec-5b9f6d488a8a.7dfea.png",
+      "sourceSpine": null,
+      "sha256": "f6774a6f84dcaca6f244ef27a6864b6d723b3e3ada51cef53f4cbba01a40e0b2"
+    },
+    {
+      "asset": "gold/Crop_6086",
+      "phase": 1,
+      "file": "gold\\Crop_6086\\1.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/06/067ff2d1-0c01-41b0-b911-35bcabcf7c8f.85b6c.png",
+      "sourceSpine": null,
+      "sha256": "2ffb2a35f3936c3a84174d0b2692f2b6cf0ca7876d234a920541767c12707519"
+    },
+    {
+      "asset": "gold/Crop_6086",
+      "phase": 2,
+      "file": "gold\\Crop_6086\\2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/0b/0b523d1e-9a7b-461b-ad69-75ea96fc0947.eba84.png",
+      "sourceSpine": null,
+      "sha256": "6db37cc18110707c0999ac96cc9e0030eb9f7b28b62daa7f98f9555116de6b79"
+    },
+    {
+      "asset": "gold/Crop_6086",
+      "phase": 3,
+      "file": "gold\\Crop_6086\\3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/67/67a276dc-880b-4272-8d86-8dded3c0627c.c1396.png",
+      "sourceSpine": null,
+      "sha256": "7eb2285a418f3a01dbbccd39ea4e676bd2bb8b8ce8dca34939a5fa174951664d"
+    },
+    {
+      "asset": "gold/Crop_6086",
+      "phase": 4,
+      "file": "gold\\Crop_6086\\4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/42/426bfd91-2d61-4cc5-9bf2-6d0c2601ae2f.03236.png",
+      "sourceSpine": null,
+      "sha256": "7622f97ee6de737ae2a23439797bb52a29ce52da4fe8cfb3adf2c92e2cee275f"
+    },
+    {
+      "asset": "gold/Crop_6086",
+      "phase": 5,
+      "file": "gold\\Crop_6086\\5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/86/8605404f-7b12-4a9d-be82-b8e7b02dcdf5.deb76.png",
+      "sourceSpine": null,
+      "sha256": "f3002a3962ef6c0f9d0c603ea293029cce088cc05df439d5820494be6bf19dd6"
+    },
+    {
+      "asset": "gold/Crop_6086",
+      "phase": 6,
+      "file": "gold\\Crop_6086\\6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/3c/3c89cbdd-abaf-497e-b66c-1b6d57b651d4.62875.png",
+      "sourceSpine": null,
+      "sha256": "7b5963b8189f05e037ed32feee010ad6bc54166c0c5cda1e3c59bd5244912d4c"
+    },
+    {
+      "asset": "Crop_9007",
+      "phase": 1,
+      "file": "Crop_9007\\1.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/c0/c07f57cc-94f3-4040-aaa3-714c2867c6f5.7fe87.png",
+      "sourceSpine": null,
+      "sha256": "5e692658d07fe97fe82db8ff67e407b8a20fbf0abccc379ead4f623d89468247"
+    },
+    {
+      "asset": "Crop_9007",
+      "phase": 2,
+      "file": "Crop_9007\\2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/86/86fda935-8471-45ad-a496-5b111c6b432e.e6ea8.png",
+      "sourceSpine": null,
+      "sha256": "cf2c94b612817f5dd82bf7761550b281ceba59fd0993c7604a2d78a08451fcbf"
+    },
+    {
+      "asset": "Crop_9007",
+      "phase": 3,
+      "file": "Crop_9007\\3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/5a/5aa007c1-3852-4fac-a413-df2dcfdc593e.4c4f1.png",
+      "sourceSpine": null,
+      "sha256": "d89794e0c95414b9103e73abf1c2eb52bf622538ee42b0155103a72b940d7d01"
+    },
+    {
+      "asset": "Crop_9007",
+      "phase": 4,
+      "file": "Crop_9007\\4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/38/38de9cf9-c4d5-4121-8bbd-08d6f82c14dc.b2094.png",
+      "sourceSpine": null,
+      "sha256": "8c42cc26c4b693f93a9cfb8ccac2bd389d9d7354ccf41f5a958530eda2d65139"
+    },
+    {
+      "asset": "Crop_9007",
+      "phase": 5,
+      "file": "Crop_9007\\5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/e6/e6c19768-2a60-4da9-aa9d-43e5d8451b01.4b0de.png",
+      "sourceSpine": null,
+      "sha256": "f22ba52c50fc75581f9b456bf39ced307380a2b79ce4e7077a179f88182ab124"
+    },
+    {
+      "asset": "Crop_9007",
+      "phase": 6,
+      "file": "Crop_9007\\6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/72/72441992-758e-4505-84ce-7af057b7d8f0.8e1a6.png",
+      "sourceSpine": null,
+      "sha256": "e655d0b5a39614a4741d320e22ddec8e24dc0d8cef6e43957cbe3a65c5f1e588"
+    },
+    {
+      "asset": "gold/Crop_9007",
+      "phase": 1,
+      "file": "gold\\Crop_9007\\1.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/34/34824164-afbb-4b3c-82e5-4b2d8eb63159.79591.png",
+      "sourceSpine": null,
+      "sha256": "e11297425cfac93458ef4f7a7c885eae853603c3aa7f5246a9e8a2477f25ba6c"
+    },
+    {
+      "asset": "gold/Crop_9007",
+      "phase": 2,
+      "file": "gold\\Crop_9007\\2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/ec/ec92904e-f72d-4fe1-b9eb-ec85e2f527f8.76035.png",
+      "sourceSpine": null,
+      "sha256": "567245a2931773883d25cf82da8ae4a004dddd6c9bac08a0e626f5b36540ade5"
+    },
+    {
+      "asset": "gold/Crop_9007",
+      "phase": 3,
+      "file": "gold\\Crop_9007\\3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/fa/fab3fc43-8e00-4b3e-806d-395d8f03e5de.14b10.png",
+      "sourceSpine": null,
+      "sha256": "fc38d7948716622cff62054951d4f4f6cbf81915702d363df3518c6a5e22172e"
+    },
+    {
+      "asset": "gold/Crop_9007",
+      "phase": 4,
+      "file": "gold\\Crop_9007\\4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/8a/8ae19ba1-2de9-433a-9fea-e7af94669675.6bf98.png",
+      "sourceSpine": null,
+      "sha256": "618065677632683f116db3110f190a692a4fc221c0f9b4df632269b2b7ed6db4"
+    },
+    {
+      "asset": "gold/Crop_9007",
+      "phase": 5,
+      "file": "gold\\Crop_9007\\5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/df/dfe9ba21-bb6e-4f7b-adf5-1e872af33a76.98fbf.png",
+      "sourceSpine": null,
+      "sha256": "83e27917d10f07f24c85b18953f2dc46abe635f41236c0e79f14db0481b75c83"
+    },
+    {
+      "asset": "gold/Crop_9007",
+      "phase": 6,
+      "file": "gold\\Crop_9007\\6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/75/75da3137-3423-4d41-9180-dc5349d8d8d5.d51d5.png",
+      "sourceSpine": null,
+      "sha256": "0463b1b1e505032e032d5be86953fd94c99fc4cdc4906eca86785ff71ffa5a33"
+    },
+    {
+      "asset": "Crop_9010",
+      "phase": 1,
+      "file": "Crop_9010\\1.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/22/2206a3ce-7ba1-4ef1-aee4-8f725b7aadc2.284ad.png",
+      "sourceSpine": null,
+      "sha256": "292440b3419e8ed867a71e0d0879ea806afee8f289e9a4b280d4506d11787c7b"
+    },
+    {
+      "asset": "Crop_9010",
+      "phase": 2,
+      "file": "Crop_9010\\2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/9b/9bb68377-d033-4e5c-8be5-ac9e3428f67a.4a7b1.png",
+      "sourceSpine": null,
+      "sha256": "5e696b8d3569bcfde883a6a74d9be9f9df6ad12f414850a5c5bde35541963a88"
+    },
+    {
+      "asset": "Crop_9010",
+      "phase": 3,
+      "file": "Crop_9010\\3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/7f/7fb10a43-5afe-40f4-b554-d9fa7cdc041f.71d89.png",
+      "sourceSpine": null,
+      "sha256": "ad596d8480e97c016c9ce9761554630a22b75382185c00e84ee37a7f4355a04a"
+    },
+    {
+      "asset": "Crop_9010",
+      "phase": 4,
+      "file": "Crop_9010\\4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/a9/a96b5ae3-e6cf-459a-8dc5-219dfb704d33.54f58.png",
+      "sourceSpine": null,
+      "sha256": "fb6a3b669ac20b2aafd2678b5542fdff4b4199ac0b0f866a77401fba3fc4daf8"
+    },
+    {
+      "asset": "Crop_9010",
+      "phase": 5,
+      "file": "Crop_9010\\5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/d9/d98b5709-113b-4260-ba64-fe04952d1d20.18769.png",
+      "sourceSpine": null,
+      "sha256": "4223473f3538d44b673f97b52c860b56250fcbed789e6f78cb106f0575d1522b"
+    },
+    {
+      "asset": "Crop_9010",
+      "phase": 6,
+      "file": "Crop_9010\\6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/4a/4a89819b-2161-4bb6-bca0-9bacb95633da.e53bb.png",
+      "sourceSpine": null,
+      "sha256": "ebc4c13413ddf31dd268352e2b812b2cd4d9fc8436ede26ce16c0a4ad9cf7465"
+    },
+    {
+      "asset": "gold/Crop_9010",
+      "phase": 1,
+      "file": "gold\\Crop_9010\\1.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/c3/c39b3d01-d716-4c7a-b0e0-3d3cbe3d4e57.9e944.png",
+      "sourceSpine": null,
+      "sha256": "a11c28f03f549972b42685c0e5b673bd1e85601d926c4a0ecde7f35362fece59"
+    },
+    {
+      "asset": "gold/Crop_9010",
+      "phase": 2,
+      "file": "gold\\Crop_9010\\2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/6a/6a6cf6ee-e034-4d53-8df9-394b68920a4e.04938.png",
+      "sourceSpine": null,
+      "sha256": "d72dd5632c5fc4ddfd5cb283cb894f908480c52a23cbf84ccf380f52f542460b"
+    },
+    {
+      "asset": "gold/Crop_9010",
+      "phase": 3,
+      "file": "gold\\Crop_9010\\3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/78/786eb739-ce5a-47b4-938e-1b4ec4faf8e7.a9791.png",
+      "sourceSpine": null,
+      "sha256": "6ae7816a34d210f94627524fc0d6f81d52046cc26fe2bb3a1f924b066d7800d2"
+    },
+    {
+      "asset": "gold/Crop_9010",
+      "phase": 4,
+      "file": "gold\\Crop_9010\\4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/a1/a1af861a-a57f-4e96-8443-882a4db5e550.38c4b.png",
+      "sourceSpine": null,
+      "sha256": "f280137ca84924a9aed72cc6dfd5c481bcd0bffd9659f30776dd2a1c5140dae6"
+    },
+    {
+      "asset": "gold/Crop_9010",
+      "phase": 5,
+      "file": "gold\\Crop_9010\\5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/49/49c8b6f1-8a89-4d31-96e8-17e1759751cd.314be.png",
+      "sourceSpine": null,
+      "sha256": "41c5a1a6e846043a4a860986e60aa311aae6874c72d8d3eb001ebc4f99349627"
+    },
+    {
+      "asset": "gold/Crop_9010",
+      "phase": 6,
+      "file": "gold\\Crop_9010\\6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/98/981eb5eb-3853-49cb-af66-95777f095947.df106.png",
+      "sourceSpine": null,
+      "sha256": "e5f5eaf5191e804cf6c4bb051e33306202bed8c6d5937872e89b066e6ec58019"
+    },
+    {
+      "asset": "Crop_9011",
+      "phase": 1,
+      "file": "Crop_9011\\1.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/fb/fb6ef192-a73a-4352-b8d8-a74d43e3a89d.c15db.png",
+      "sourceSpine": null,
+      "sha256": "4e82ff6d3be4967251f590994977845c0a8ea88365a76bde514cf0874cfd0d1a"
+    },
+    {
+      "asset": "Crop_9011",
+      "phase": 2,
+      "file": "Crop_9011\\2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/a7/a7f255a7-5943-4bca-b9f0-a875d0609241.95b86.png",
+      "sourceSpine": null,
+      "sha256": "1340e323f162666a6240e4f1ec80583a5e1ca1ca61e754ba3a92d18c33314426"
+    },
+    {
+      "asset": "Crop_9011",
+      "phase": 3,
+      "file": "Crop_9011\\3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/42/4265cb40-b68b-4e06-ac0e-8d5e93f232ad.54555.png",
+      "sourceSpine": null,
+      "sha256": "69855814d3633b8a176d95479e2cd223361316b02263fb0f5df399f396aea916"
+    },
+    {
+      "asset": "Crop_9011",
+      "phase": 4,
+      "file": "Crop_9011\\4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/99/9977b2e6-4a7f-4e63-a784-c4df123aa143.42af8.png",
+      "sourceSpine": null,
+      "sha256": "60ea1010a9803ab54e55b70d6b5ba1fa4aef84a2fc685aeac45f941bd27ebb18"
+    },
+    {
+      "asset": "Crop_9011",
+      "phase": 5,
+      "file": "Crop_9011\\5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/12/1233ac49-bf00-41c9-97ec-c0abc3f9882e.76a55.png",
+      "sourceSpine": null,
+      "sha256": "6a3df90269603b4f4eca1d38437195df388e74231746adf0fd0205794f972dad"
+    },
+    {
+      "asset": "Crop_9011",
+      "phase": 6,
+      "file": "Crop_9011\\6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/a7/a7cf5c21-52d9-4e99-aee5-0b9b89e889e7.aa4d9.png",
+      "sourceSpine": null,
+      "sha256": "c7ff63ab44af2a50b162e3441070bd6ae45098561fc64166c8f19b0c291dceb5"
+    },
+    {
+      "asset": "gold/Crop_9011",
+      "phase": 1,
+      "file": "gold\\Crop_9011\\1.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/ed/ed36c9ef-b819-4e59-998c-0286c0d39a6c.329b7.png",
+      "sourceSpine": null,
+      "sha256": "aab36eb31c4134bd0a70377b1e5f2c433d18f522d778b717e73ba93a22ff5f27"
+    },
+    {
+      "asset": "gold/Crop_9011",
+      "phase": 2,
+      "file": "gold\\Crop_9011\\2.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/27/2738a32f-615d-4349-9676-725ade40ce2f.86172.png",
+      "sourceSpine": null,
+      "sha256": "d254952614b26a7d67f3cc31fc191d99f8996d1858fa2a923f12de0299f74242"
+    },
+    {
+      "asset": "gold/Crop_9011",
+      "phase": 3,
+      "file": "gold\\Crop_9011\\3.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/20/207da153-63bb-4c14-8761-eef4b506dfa1.9fc5c.png",
+      "sourceSpine": null,
+      "sha256": "c56256eb206d1d4a66078b5d43758d0146f20c8e47657d2965b6bc32bc944c17"
+    },
+    {
+      "asset": "gold/Crop_9011",
+      "phase": 4,
+      "file": "gold\\Crop_9011\\4.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/9d/9d5e9d28-3c14-4a19-8365-4351369b524e.fd5da.png",
+      "sourceSpine": null,
+      "sha256": "1ffd0d4e70b3d18f678ca9bd572010259359ef2b232b64150bedcd1aea9f0650"
+    },
+    {
+      "asset": "gold/Crop_9011",
+      "phase": 5,
+      "file": "gold\\Crop_9011\\5.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/5d/5da9ddc2-5881-4c35-963e-b653d08d77fa.61765.png",
+      "sourceSpine": null,
+      "sha256": "aa9271c3372de7cd679195da10b48c4df2e0d7797ebc08a84d6de4dd72fd3a3b"
+    },
+    {
+      "asset": "gold/Crop_9011",
+      "phase": 6,
+      "file": "gold\\Crop_9011\\6.png",
+      "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/6e/6eb60d18-0527-4ad5-8cb3-7e191b9e4376.2b2d9.png",
+      "sourceSpine": null,
+      "sha256": "fbada84a6958ce6eb40e37ba173b056d5df5859cb59adaef72abb72b001243e0"
+    }
+  ]
+}
