@@ -55,8 +55,6 @@ export interface AutomationConfig extends RanchAutomationConfig {
     solar_calendar_claim_events: boolean;
     solar_calendar_claim_seasons: boolean;
     solar_calendar_answer_quiz: boolean;
-    muge_claim_rewards: boolean;
-    muge_finish_survey: boolean;
     yishu_claim_seed: boolean;
     yishu_share: boolean;
     yishu_auto_sell: boolean;
@@ -76,6 +74,12 @@ export interface AutomationConfig extends RanchAutomationConfig {
      * 卖太早好友还没暴击、价格排后面；卖太晚高价铺子的额度又可能被别人吃满。
      */
     yishu_sell_after_time: string;
+    close_friend_auto_enabled: boolean;
+    close_friend_auto_interval_minutes: number;
+    /** 选定密友 GID；留空表示只领奖、不对任何好友放道具。 */
+    close_friend_auto_gids: string[];
+    close_friend_auto_place_item: boolean;
+    close_friend_auto_claim_reward: boolean;
 }
 export interface IntervalConfig {
     farm: number;

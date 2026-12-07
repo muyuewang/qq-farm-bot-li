@@ -158,11 +158,32 @@ test('看广告刷新（诊断）：result=1/0 均被拒且未换架时如实抛
     forceReportSuccess = false;               // 两种 result 都回 success=false
     const startedAt = Date.now();
     try {
-        await assert.rejects(() => rareShop.refreshWithAd(), /未被服务端认可/);
+        await assert.rejects(() => rareShop.refreshWithAd(), /广告上报被拒.*未换架/);
         assert.ok(Date.now() - startedAt >= 9000, '未换架时应轮询满等待窗口再如实报错');
         const reports = captured.filter(item => item.method === 'ReportAd');
         assert.deepEqual(reports.map(item => Number(types.ReportAdRequest.decode(Buffer.from(item.body)).result)), [1, 0]);
         assert.ok(!captured.some(item => item.method === 'RefreshShopBuy'), '诊断流程不应触发购买');
+    } finally {
+        forcedInfoReply = null;
+        forceReportSuccess = null;
+    }
+});
+
+test('看广告刷新（诊断）：ReportAd 成功但未换架时如实说明广告服务已接受', async () => {
+    await loadProto();
+    captured.length = 0;
+    forcedInfoReply = REFRESH_INFO_REPLY_HEX; // 货架始终不变
+    forceReportSuccess = true;                // 广告服务收下请求
+    try {
+        await assert.rejects(() => rareShop.refreshWithAd(), (error) => {
+            const message = String(error?.message || '');
+            assert.match(message, /广告奖励请求已返回成功/);
+            assert.match(message, /剩余广告刷新次数/);
+            assert.match(message, /未换架/);
+            return true;
+        });
+        assert.deepEqual(captured.filter(item => item.method === 'ReportAd')
+            .map(item => Number(types.ReportAdRequest.decode(Buffer.from(item.body)).result)), [1]);
     } finally {
         forcedInfoReply = null;
         forceReportSuccess = null;
@@ -231,6 +252,28 @@ test('每日自动化：按剩余颗数买整格，余额不足时按余额压�
 
     assert.deepEqual(calls, [[1, 3], [2, 3]], '每格买剩余颗数，余额只够 3 颗时买 3 颗');
     assert.equal(result.bought.length, 2);
+});
+
+test('执行时段历史 false 归一为不限时段，错峰 0 不被折成 false', () => {
+    const { normalizeAccountConfig } = require('../dist/models/store/shared-state');
+
+    const legacy = normalizeAccountConfig({
+        automation: {
+            rare_shop_execute_time: false,
+            rare_shop_stagger_minutes: 0,
+        },
+    }).automation;
+    assert.equal(legacy.rare_shop_execute_time, '', '历史 false 必须还原成不限时段，否则界面显示 false');
+    assert.equal(legacy.rare_shop_stagger_minutes, 0);
+
+    const valid = normalizeAccountConfig({
+        automation: {
+            rare_shop_execute_time: '08:30',
+            rare_shop_stagger_minutes: 12,
+        },
+    }).automation;
+    assert.equal(valid.rare_shop_execute_time, '08:30');
+    assert.equal(valid.rare_shop_stagger_minutes, 12);
 });
 
 test('执行时段：到点前 waiting，到点后才允许刷新与购买', async () => {

@@ -282,11 +282,11 @@ onBeforeUnmount(() => {
       >
         <div v-if="!rareRefreshing" class="rare-dialog__body">
           <p>本架未购买的稀有种子会被替换。</p>
-          <p>看广告刷新需要你在手机上自行看完广告；这里只是代为提交广告奖励请求，服务端按广告平台回执判定，自动领取大概率失败。每自然日只尝试一次。</p>
+          <p>看广告刷新需要你在手机上自行看完广告；这里只是代为提交广告奖励请求，服务端按广告平台回执判定，自动领取大概率失败。提交后最长等待约 12 秒，每自然日只尝试一次。</p>
         </div>
         <div v-else class="rare-dialog__playing">
           <span class="i-svg-spinners-90-ring-with-bg" />
-          <p>正在提交广告奖励领取，请稍候…</p>
+          <p>正在提交广告奖励领取并等待服务端确认，最长约 12 秒…</p>
         </div>
         <template #footer>
           <div class="rare-dialog__actions">

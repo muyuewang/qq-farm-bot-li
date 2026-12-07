@@ -3,7 +3,6 @@ export type RanchFeedStage = typeof RANCH_FEED_STAGES[number];
 export declare const RANCH_NEAR_HARVEST_MS: number;
 export declare const RANCH_AUTOMATION_DEFAULTS: {
     ranch_harvest: boolean;
-    ranch_produce: boolean;
     ranch_buy: boolean;
     ranch_activate_shed: boolean;
     ranch_upgrade: boolean;
@@ -29,7 +28,6 @@ export declare const RANCH_AUTOMATION_DEFAULTS: {
     ranch_illustrated: boolean;
     ranch_share: boolean;
     ranch_daily_benefit: boolean;
-    ranch_muge: boolean;
     ranch_check_minutes: number;
     ranch_strategy: "level" | "preferred" | "bag_priority";
     ranch_bag_fallback: "level" | "preferred";

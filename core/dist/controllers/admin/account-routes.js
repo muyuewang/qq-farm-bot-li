@@ -254,6 +254,10 @@ function mountAccountRoutes(app, ctx) {
             // 明确报错（微信 Code 一次性，旧码必然连不上，报错比沉默有用）。
             const submittedCode = typeof payload.code === 'string' ? String(payload.code).trim() : '';
             const codeChanged = !!submittedCode && submittedCode !== previousCode;
+            // 编辑态微信扫码：/api/wx-login/tasks/:id/code 已经把新 Code 写回账号，
+            // 这里收到的必然是「同一个 Code」。前端显式带标记，避免被当成旧码拒绝，
+            // 同时仍要负责把停止中的账号拉起来。
+            const qrCodeAlreadySaved = payload.wxQrCodeSaved === true;
             const data = addOrUpdateAccount(payload);
             if (ctx.provider.addAccountLog) {
                 const accountId = isUpdate ? String(payload.id) : String((data.accounts.at(-1) || {}).id || '');
@@ -276,9 +280,9 @@ function mountAccountRoutes(app, ctx) {
                 // 如果是更新，且之前在运行，且不是仅修改备注，则重启
                 await ctx.provider.restartAccount(payload.id);
             }
-            else if (!wasRunning && codeChanged) {
-                // 停止中的账号拿到了新登录码 ⇒ 直接拉起来：提交登录码就是想上线，
-                // 不启动的话面板上看起来就是「登录不上」。
+            else if (!wasRunning && submittedCode && (codeChanged || qrCodeAlreadySaved)) {
+                // 停止中的账号拿到了新登录码（或扫码接口已写回的新码）⇒ 直接拉起来：
+                // 提交登录码就是想上线，不启动的话面板上看起来就是「登录不上」。
                 await ctx.provider.startAccount(payload.id);
             }
             else if (!wasRunning && submittedCode && !codeChanged) {

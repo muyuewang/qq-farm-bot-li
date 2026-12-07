@@ -9,7 +9,6 @@ const RANCH_FEED_STAGES = ['any', 'longest', 'to_production', 'near_harvest'];
 exports.RANCH_NEAR_HARVEST_MS = 10 * 60_000;
 exports.RANCH_AUTOMATION_DEFAULTS = {
     ranch_harvest: true,
-    ranch_produce: true,
     ranch_buy: true,
     ranch_activate_shed: true,
     ranch_upgrade: true,
@@ -37,7 +36,6 @@ exports.RANCH_AUTOMATION_DEFAULTS = {
     ranch_illustrated: true,
     ranch_share: true,
     ranch_daily_benefit: true,
-    ranch_muge: true,
     ranch_check_minutes: 5,
     ranch_strategy: 'level',
     ranch_bag_fallback: 'level',
