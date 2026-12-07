@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { SettingsState } from '@/stores/setting'
 import { NCheckbox, NCheckboxGroup } from 'naive-ui/es/checkbox'
-import { computed, onMounted, watch } from 'vue'
+import { storeToRefs } from 'pinia'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useAccountStore } from '@/stores/account'
 import { useFriendStore } from '@/stores/friend'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
@@ -55,6 +57,18 @@ const settings = defineModel<AutomationSettingsFormModel>({ required: true })
 
 // 放道具的目标从好友列表选（普通好友即可，不必先成为密友）；密友列表只用于领奖。
 const friendStore = useFriendStore()
+const accountStore = useAccountStore()
+const { currentAccountId } = storeToRefs(accountStore)
+/**
+ * 设置页与牧场策略页渲染这个表单时不一定传 accountId（设置页那处就没传），
+ * 早先靠 props.accountId + props.connected 做前置判空，结果「刷新好友」永远在
+ * 第一行 return，列表只能等好友页自己加载过才显示。
+ * 这里优先用账号 store 的当前账号——它正是 fetchFriends 内部校验的那个 id，
+ * 传参只在 store 尚未就绪时兜底，避免再次出现「id 不匹配 ⇒ 静默 return」。
+ */
+const effectiveAccountId = computed(() => String(currentAccountId.value || props.accountId || ''))
+const friendsLoading = ref(false)
+const friendsError = ref('')
 const friendChoices = computed(() => (friendStore.friends || []).map(friend => ({
   label: `${friend.name || `GID:${friend.gid}`}（${friend.gid}）`,
   value: String(friend.gid),
@@ -66,15 +80,28 @@ const selectedFriendGids = computed<string[]>({
   set: value => { settings.value.automation.close_friend_auto_gids = [...value] },
 })
 async function reloadFriends(forceSync = false): Promise<void> {
-  if (!props.accountId || !props.connected) return
+  const accountId = effectiveAccountId.value
+  if (!accountId) {
+    friendsError.value = '请先在左上角选择账号'
+    return
+  }
+  friendsLoading.value = true
+  friendsError.value = ''
   try {
-    await friendStore.fetchFriends(props.accountId, forceSync)
-  } catch {
-    // 好友列表读不到不阻塞设置保存，稍后可点「刷新好友」重试。
+    await friendStore.fetchFriends(accountId, forceSync)
+    // fetchFriends 内部吞掉异常、只写状态，这里回读一次给用户明确结果。
+    if (friendStore.friendsListState === 'error')
+      friendsError.value = friendStore.friendsError || '读取好友列表失败'
+    else if (!friendStore.friends.length)
+      friendsError.value = '好友列表为空，确认该账号已登录后再刷新'
+  } catch (error: any) {
+    friendsError.value = error?.message || '读取好友列表失败'
+  } finally {
+    friendsLoading.value = false
   }
 }
 onMounted(() => { void reloadFriends() })
-watch(() => [props.accountId, props.connected], () => { void reloadFriends() })
+watch(effectiveAccountId, () => { void reloadFriends() })
 
 // 出售时间：30 分钟一档，空串 = 不限。到点之后每一轮自动任务都会按原逻辑卖，
 // 不是一次性定时任务，所以不需要秒级精度，也不存在调度卡点失败的问题。
@@ -532,7 +559,7 @@ const ranchFeedStages = [
         <div v-if="settings.automation.close_friend_auto_place_item" class="mt-4">
           <div class="mb-2 flex items-center justify-between">
             <span class="text-sm text-gray-800 font-medium dark:text-gray-200">选定好友（只有勾选的才会放道具，普通好友即可）</span>
-            <BaseButton size="sm" variant="ghost" @click="reloadFriends(true)">刷新好友</BaseButton>
+            <BaseButton size="sm" variant="ghost" :loading="friendsLoading" @click="reloadFriends(true)">刷新好友</BaseButton>
           </div>
           <NCheckboxGroup v-model:value="selectedFriendGids">
             <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -545,7 +572,10 @@ const ranchFeedStages = [
               </NCheckbox>
             </div>
           </NCheckboxGroup>
-          <p v-if="friendChoices.length === 0" class="mt-2 text-xs text-gray-500 dark:text-gray-400">
+          <p v-if="friendsError" class="mt-2 text-xs text-rose-500 dark:text-rose-400">
+            {{ friendsError }}
+          </p>
+          <p v-else-if="friendChoices.length === 0" class="mt-2 text-xs text-gray-500 dark:text-gray-400">
             没有读到好友列表。确认该账号已连接后点「刷新好友」。
           </p>
         </div>
