@@ -7,30 +7,10 @@ const protobuf = require('protobufjs');
 const network = require('../dist/utils/network');
 const captured = [];
 let forcedInfoReply = null;
-// 诊断流程模拟开关：ReportAd 发出后切换货架回包（模拟服务端换架）/ 强制上报被拒。
-let switchShelfAfterReport = false;
-let forceReportSuccess = null;
 const originalSend = network.sendMsgAsync;
 network.sendMsgAsync = async (service, method, body) => {
     captured.push({ service, method, body: Buffer.from(body) });
-    if (method === 'RefreshShopInfo' && switchShelfAfterReport && captured.some(item => item.method === 'ReportAd')) {
-        return { body: Buffer.from(REFRESH_INFO_REPLY_HEX_2234, 'hex') };
-    }
     if (method === 'RefreshShopInfo' && forcedInfoReply) return { body: Buffer.from(forcedInfoReply, 'hex') };
-    if (method === 'RequestAd') {
-        const { types } = require('../dist/utils/proto');
-        return {
-            body: Buffer.from(types.RequestAdReply.encode(types.RequestAdReply.create({
-                token: 'test-ad-token',
-                extra: '',
-                ad_unit: 'adunit-test',
-            })).finish()),
-        };
-    }
-    if (method === 'ReportAd') {
-        const { types } = require('../dist/utils/proto');
-        return { body: Buffer.from(types.ReportAdReply.encode(types.ReportAdReply.create({ success: forceReportSuccess === null ? true : forceReportSuccess })).finish()) };
-    }
     return { body: Buffer.alloc(0) };
 };
 
@@ -127,67 +107,68 @@ test('已售罄的货架不再下单', async () => {
     }
 });
 
-test('看广告刷新（诊断）：以「看完」语义上报，服务端换架后立即返回', async () => {
+test('看广告刷新不可用：直接快速失败并给出友好提示，不发任何协议请求', async () => {
     await loadProto();
     captured.length = 0;
-    forcedInfoReply = REFRESH_INFO_REPLY_HEX;
-    switchShelfAfterReport = true;
     const startedAt = Date.now();
-    try {
-        await rareShop.refreshWithAd();
-        assert.ok(Date.now() - startedAt < 2000, '货架变化后应立即返回，不空等');
-        assert.deepEqual(captured.map(item => item.method), [
-            'RefreshShopInfo', 'RequestAd', 'ReportAd', 'RefreshShopInfo',
-        ]);
-        assert.equal(captured[1].service, 'gamepb.iaapb.IaaService');
-        const adReq = types.RequestAdRequest.decode(captured[1].body);
-        assert.equal(Number(adReq.ad_unit_id), 10002);
-        const reportReq = types.ReportAdRequest.decode(captured[2].body);
-        assert.equal(reportReq.token, 'test-ad-token');
-        assert.equal(Number(reportReq.result), 1, '首选「看完」语义上报');
-    } finally {
-        forcedInfoReply = null;
-        switchShelfAfterReport = false;
-    }
+    await assert.rejects(() => rareShop.refreshWithAd(), (error) => {
+        assert.equal(error.code, 'RARE_SHOP_AD_UNAVAILABLE');
+        const message = String(error?.message || '');
+        assert.match(message, /暂不可用/);
+        assert.match(message, /真实播放的广告回执/);
+        assert.match(message, /游戏内看完广告/);
+        assert.match(message, /自动购买不受影响/);
+        return true;
+    });
+    assert.ok(Date.now() - startedAt < 2000, '应立即失败，不空等');
+    assert.deepEqual(captured, [], '广告刷新不可用时不应发出 RequestAd / ReportAd / RefreshShopInfo 请求');
 });
 
-test('看广告刷新（诊断）：result=1/0 均被拒且未换架时如实抛错', async () => {
-    await loadProto();
-    captured.length = 0;
-    forcedInfoReply = REFRESH_INFO_REPLY_HEX; // 货架始终不变
-    forceReportSuccess = false;               // 两种 result 都回 success=false
-    const startedAt = Date.now();
-    try {
-        await assert.rejects(() => rareShop.refreshWithAd(), /广告上报被拒.*未换架/);
-        assert.ok(Date.now() - startedAt >= 9000, '未换架时应轮询满等待窗口再如实报错');
-        const reports = captured.filter(item => item.method === 'ReportAd');
-        assert.deepEqual(reports.map(item => Number(types.ReportAdRequest.decode(Buffer.from(item.body)).result)), [1, 0]);
-        assert.ok(!captured.some(item => item.method === 'RefreshShopBuy'), '诊断流程不应触发购买');
-    } finally {
-        forcedInfoReply = null;
-        forceReportSuccess = null;
-    }
-});
+test('广告刷新确定性失败当日不再重试，自动购买照常执行', async () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const { getSystemDateKey } = require('../dist/utils/utils');
+    const filePath = path.join(os.tmpdir(), `rare-shop-ad-unavailable-${process.pid}-${Date.now()}.json`);
+    const dateKey = getSystemDateKey();
+    fs.rmSync(filePath, { force: true });
 
-test('看广告刷新（诊断）：ReportAd 成功但未换架时如实说明广告服务已接受', async () => {
-    await loadProto();
-    captured.length = 0;
-    forcedInfoReply = REFRESH_INFO_REPLY_HEX; // 货架始终不变
-    forceReportSuccess = true;                // 广告服务收下请求
-    try {
-        await assert.rejects(() => rareShop.refreshWithAd(), (error) => {
-            const message = String(error?.message || '');
-            assert.match(message, /广告奖励请求已返回成功/);
-            assert.match(message, /剩余广告刷新次数/);
-            assert.match(message, /未换架/);
-            return true;
-        });
-        assert.deepEqual(captured.filter(item => item.method === 'ReportAd')
-            .map(item => Number(types.ReportAdRequest.decode(Buffer.from(item.body)).result)), [1]);
-    } finally {
-        forcedInfoReply = null;
-        forceReportSuccess = null;
-    }
+    const shop = {
+        goods: [
+            { index: 1, remaining: 2, totalLimit: 2, reward: { id: 21353, name: '紫薇种子' }, price: { id: 1001, name: '金币', count: 100, balance: 1000 }, available: true, affordable: true },
+        ],
+    };
+    const refreshError = Object.assign(new Error('看广告刷新暂不可用：服务端只认手机端真实播放的广告回执'), { code: 'RARE_SHOP_AD_UNAVAILABLE' });
+    let refreshCalls = 0;
+    const buyCalls = [];
+    const common = {
+        automation: { rare_shop_auto_refresh: true, rare_shop_allow_gold: true, rare_shop_allow_diamond: false },
+        accountId: 'test',
+        filePath,
+        getShop: async () => shop,
+        refresh: async () => {
+            refreshCalls++;
+            throw refreshError;
+        },
+        buy: async (index, count) => {
+            buyCalls.push([index, count]);
+            return { purchase: { reward: { name: '种子', count } } };
+        },
+    };
+
+    // 第一轮：刷新失败（不可用）应被记录为当日已处理，购买仍执行。
+    const first = await rareAuto.checkRareShopTick(common);
+    assert.equal(first.refreshed, false);
+    assert.deepEqual(buyCalls, [[1, 2]], '刷新不可用不影响自动购买');
+
+    // 第二轮：同日不再发起刷新（state.refreshed 已置位），也不会重复购买同一格。
+    const second = await rareAuto.checkRareShopTick(common);
+    assert.equal(second.refreshed, false);
+    assert.equal(refreshCalls, 1, '看广告刷新不可用时同日只尝试一次');
+    assert.deepEqual(buyCalls, [[1, 2]], '已购买的货架不重复买');
+
+    const saved = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    assert.equal(saved.test.refreshed, true, '不可用状态应落盘，防止 30 分钟轮询反复重试');
+    fs.rmSync(filePath, { force: true });
 });
 
 test('每日一次：同日已刷新不再刷新，买过的货架不重复买', () => {

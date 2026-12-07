@@ -4,9 +4,8 @@ export {};
  *
  * 协议来自 2026-12-04 抓包：
  * - ShopService.RefreshShopInfo({ shop_id: 8 }) 读当前 4 格货架；
- * - IaaService.RequestAd({ ad_unit_id: 10002, scene: 0 }) 领广告凭据；
- * - IaaService.ReportAd({ token, result: 0 }) 领取奖励；服务端以广告平台回执判定
- *   「已观看」，纯协议客户端没有真实播放，等待多久都不会换架，故不做人为等待；
+ * - IaaService.RequestAd / ReportAd：看广告刷新链路。服务端以广告平台回执判定「已观看」，
+ *   纯协议客户端无法真实播放，该入口暂不可用（refreshWithAd 直接返回友好提示）；
  * - ShopService.RefreshShopBuy({ shop_id: 8, source: 1, index, count }) 购买。
  *
  * 所有写操作串行，避免并发请求撞上同一份货架状态。
@@ -14,7 +13,7 @@ export {};
 
 const { sendMsgAsync } = require('../utils/network');
 const { types } = require('../utils/proto');
-const { toLong, toNum, sleep, log } = require('../utils/utils');
+const { toLong, toNum, log } = require('../utils/utils');
 
 const SHOP_SERVICE = 'gamepb.shoppb.ShopService';
 const IAA_SERVICE = 'gamepb.iaapb.IaaService';
@@ -92,59 +91,23 @@ async function reportAd(token: string, result = 0): Promise<{ success: boolean }
     return { success: reply?.success === true };
 }
 
-function goodsSignature(shop: any): string {
-    return (Array.isArray(shop?.goods) ? shop.goods : [])
-        .map((item: any) => `${item.index}:${item.itemId}:${item.remaining}:${item.priceId}:${item.price}`)
-        .sort()
-        .join('|');
-}
-
 /**
- * 看广告刷新（诊断版）：RequestAd 领凭据 → ReportAd 以「看完」语义上报 → 轮询等服务端换架。
+ * 看广告刷新：目前不可用，直接返回友好提示，不再发起注定失败的协议请求。
  *
- * 背景：真实客户端流程是 RequestAd → 真看激励视频 → 广告平台 S2S 回调游戏服 →
- * 服务端推送 RefreshShopRefreshedNotify（2026-12-05 HAR 实证，客户端全程不发 RefreshShopRefresh）。
- * 此处验证纯协议客户端的 ReportAd 是否被认可：result=1（疑似 isEnded=true 语义）优先，
- * 被拒后再试 result=0。全程不碰钻石刷新档位，不会扣钻；未换架时如实抛错。
+ * 背景（Issue #61 + 2026-12-05/07 实测）：真实客户端流程是 RequestAd → 真看激励视频 →
+ * 广告平台 S2S 回调游戏服 → 服务端推送 RefreshShopRefreshedNotify。纯协议客户端没有
+ * 真实播放，拿不到广告平台回执：ReportAd 要么被网关以 1044006 拒绝，要么 result=1
+ * 返回 success=true 但服务端同样不换架。重试、等待、修改 result / ad_unit_id 都无效。
+ * 待确认官方广告回执链路（extra 字段语义）或抓到付费刷新请求后再恢复此入口。
  */
 async function refreshWithAd(): Promise<any> {
     return serialize(async () => {
-        const before = await getShopInfo();
-        log('稀有商店', `刷新前: adRemaining=${before.adRemaining} 付费档位=${JSON.stringify(before.refreshOptions)}`);
-        const token = await requestAd();
-        log('稀有商店', `已领广告凭据 token=${token}`);
-
-        const reports: Array<{ result: number; success: boolean }> = [];
-        for (const result of [1, 0]) {
-            const reply = await reportAd(token, result);
-            reports.push({ result, success: reply.success });
-            log('稀有商店', `ReportAd(result=${result}) 回复: success=${reply.success}`);
-            if (reply.success) break;
-        }
-
-        // 轮询 10 秒观察换架；服务端若推送 RefreshShopRefreshedNotify，network.ts 会同步打日志。
-        const beforeSig = goodsSignature(before);
-        let after = await getShopInfo();
-        const deadline = Date.now() + 10_000;
-        while (goodsSignature(after) === beforeSig && Date.now() < deadline) {
-            await sleep(1000);
-            after = await getShopInfo();
-        }
-        if (goodsSignature(after) === beforeSig) {
-            const summary = reports.map(r => `result=${r.result} success=${r.success}`).join(', ');
-            const accepted = reports.some(r => r.success);
-            // 2026-12-07 本机实测：ReportAd(result=1) 返回 success=true，
-            // 但 10 秒内没有换架也没有 RefreshShopRefreshedNotify 推送。
-            // 这时说「上报被拒」是错的：广告服务收下了请求，游戏服没换架，
-            // 可能是广告平台 S2S 回调缺失，也可能是免费刷新次数已经为 0。
-            const detail = accepted
-                ? `广告奖励请求已返回成功（${summary}），但 10 秒未换架（剩余广告刷新次数=${Number(before.adRemaining ?? 0)}）；需在手机端真实看完广告触发广告平台回调`
-                : `广告上报被拒（${summary}），未换架；服务端仅认广告平台回调`;
-            log('稀有商店', `等待 10 秒未换架：${detail}`);
-            throw businessError('RARE_SHOP_AD_NOT_CONFIRMED', detail);
-        }
-        log('稀有商店', '货架已变化，广告刷新成功');
-        return after;
+        log('稀有商店', '看广告刷新不可用：纯协议客户端无法真实播放广告，服务端只认广告平台回执', {
+            module: 'shop', event: '稀有商店广告刷新', result: 'skipped',
+        });
+        throw businessError('RARE_SHOP_AD_UNAVAILABLE',
+            '看广告刷新暂不可用：服务端只认手机端真实播放的广告回执，本工具无法代看广告。'
+            + '请在游戏内看完广告完成换架，回来点击「重新读取」即可同步最新货架；自动购买不受影响。');
     });
 }
 

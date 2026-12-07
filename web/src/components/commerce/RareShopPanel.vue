@@ -16,9 +16,8 @@ const accountStore = useAccountStore()
 const commerceStore = useCommerceStore()
 const toast = useToastStore()
 const { currentAccountId } = storeToRefs(accountStore)
-const { rare, rareLoading, rareRefreshing, rarePurchasingIndex, error, notice } = storeToRefs(commerceStore)
+const { rare, rareLoading, rarePurchasingIndex, error, notice } = storeToRefs(commerceStore)
 
-const refreshOpen = ref(false)
 const selected = ref<RareShopSlotDto | null>(null)
 const count = ref(1)
 const loadedAt = ref(Date.now())
@@ -72,7 +71,7 @@ const status = computed(() => {
   if (!rare.value)
     return ''
   if (refreshAt.value <= 0)
-    return '稀有货架 · 看广告可换一架'
+    return '稀有货架 · 等待服务端轮换'
   if (remainingMs.value <= 0)
     return `${formatClock(refreshAt.value)} 应已轮换 · 重新读取`
   const totalMinutes = Math.floor(remainingMs.value / 60000)
@@ -109,15 +108,6 @@ function choose(slot: RareShopSlotDto) {
   count.value = maxCount.value
 }
 
-async function confirmRefresh() {
-  const ok = await commerceStore.refreshRare(String(currentAccountId.value || ''))
-  refreshOpen.value = false
-  if (ok)
-    toast.success('已看完广告，稀有种子已刷新')
-  else
-    toast.error(error.value || '广告刷新失败，请稍后重试')
-}
-
 async function confirmPurchase() {
   const slot = selected.value
   if (!slot)
@@ -133,7 +123,6 @@ async function confirmPurchase() {
 }
 
 watch(currentAccountId, () => {
-  refreshOpen.value = false
   selected.value = null
   load()
 })
@@ -173,25 +162,36 @@ onBeforeUnmount(() => {
           服务端广告刷新次数：{{ adRemaining }}
         </p>
       </div>
-      <NButton
-        type="primary"
-        secondary
-        size="small"
-        :disabled="!currentAccountId || rareRefreshing || rarePurchasingIndex !== null"
-        :loading="rareRefreshing"
-        @click="refreshOpen = true"
+      <span
+        class="rare-ad-locked"
+        title="看广告刷新暂不可用：服务端只认手机端真实播放的广告回执，本工具无法代看广告；请在游戏内看完广告换架后点「重新读取」。"
       >
-        <template #icon>
-          <span class="i-carbon-video" />
-        </template>
-        看广告刷新
-      </NButton>
+        <NButton
+          type="primary"
+          secondary
+          size="small"
+          disabled
+        >
+          <template #icon>
+            <span class="i-carbon-video" />
+          </template>
+          看广告刷新
+        </NButton>
+      </span>
+    </div>
+
+    <div class="rare-ad-notice" role="status">
+      <span class="i-carbon-warning-alt" />
+      <span>
+        看广告刷新<strong>暂不可用</strong>：服务端只认手机端真实播放的广告回执，本工具无法代看。
+        需要换架时请在<strong>游戏内看完广告</strong>，回来点上方「重新读取」即可同步最新货架；自动购买不受影响。
+      </span>
     </div>
 
     <ul class="rare-notes">
       <li>
         <span class="i-carbon-mobile" />
-        <span>看广告刷新需要你在<strong>手机上自行看完广告</strong>：服务端只认广告平台回执，本工具无法代看。</span>
+        <span>换架只能在<strong>手机游戏内看广告</strong>完成：服务端按广告平台回执判定，重试或等待都不会换架。</span>
       </li>
       <li>
         <span class="i-carbon-information" />
@@ -199,7 +199,7 @@ onBeforeUnmount(() => {
       </li>
       <li>
         <span class="i-carbon-repeat" />
-        <span>自动流程每自然日只尝试一次广告刷新，失败即停，不会重复消耗。</span>
+        <span>自动流程的<strong>自动购买</strong>照常执行；广告刷新失败当日不再重试，不会刷屏日志。</span>
       </li>
     </ul>
 
@@ -219,7 +219,7 @@ onBeforeUnmount(() => {
         重新读取
       </NButton>
     </EmptyState>
-    <EmptyState v-else-if="!rare?.goods.length" title="当前没有稀有种子" description="看一次广告刷新货架后再试" icon="i-carbon-flash" />
+    <EmptyState v-else-if="!rare?.goods.length" title="当前没有稀有种子" description="可在游戏内看广告换架后再来购买" icon="i-carbon-flash" />
     <section v-else class="rare-grid" aria-live="polite">
       <article
         v-for="slot in rare.goods"
@@ -262,44 +262,6 @@ onBeforeUnmount(() => {
         </div>
       </article>
     </section>
-
-    <NModal
-      :show="refreshOpen"
-      :auto-focus="false"
-      :mask-closable="!rareRefreshing"
-      :close-on-esc="!rareRefreshing"
-      @update:show="show => refreshOpen = !!show"
-    >
-      <NCard
-        class="rare-dialog"
-        role="dialog"
-        aria-modal="true"
-        title="广告刷新"
-        size="medium"
-        :bordered="false"
-        :closable="!rareRefreshing"
-        @close="refreshOpen = false"
-      >
-        <div v-if="!rareRefreshing" class="rare-dialog__body">
-          <p>本架未购买的稀有种子会被替换。</p>
-          <p>看广告刷新需要你在手机上自行看完广告；这里只是代为提交广告奖励请求，服务端按广告平台回执判定，自动领取大概率失败。提交后最长等待约 12 秒，每自然日只尝试一次。</p>
-        </div>
-        <div v-else class="rare-dialog__playing">
-          <span class="i-svg-spinners-90-ring-with-bg" />
-          <p>正在提交广告奖励领取并等待服务端确认，最长约 12 秒…</p>
-        </div>
-        <template #footer>
-          <div class="rare-dialog__actions">
-            <NButton secondary :disabled="rareRefreshing" @click="refreshOpen = false">
-              取消
-            </NButton>
-            <NButton type="primary" :loading="rareRefreshing" @click="confirmRefresh">
-              {{ rareRefreshing ? '提交中…' : '看广告刷新' }}
-            </NButton>
-          </div>
-        </template>
-      </NCard>
-    </NModal>
 
     <NModal
       :show="!!selected"
@@ -391,6 +353,37 @@ onBeforeUnmount(() => {
 
 .rare-hint--ad.is-empty {
   color: var(--ui-warning);
+}
+
+.rare-ad-locked {
+  display: inline-flex;
+  flex: none;
+  cursor: not-allowed;
+}
+
+.rare-ad-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--ui-warning-soft, var(--ui-border));
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-soft);
+  color: var(--ui-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.rare-ad-notice > span:first-child {
+  flex: none;
+  margin-top: 1px;
+  color: var(--ui-warning);
+  font-size: 14px;
+}
+
+.rare-ad-notice strong {
+  color: var(--ui-ink);
+  font-weight: var(--fw-650);
 }
 
 .rare-notes {
@@ -586,11 +579,6 @@ onBeforeUnmount(() => {
   line-height: 1.6;
 }
 
-.rare-dialog__body {
-  display: grid;
-  gap: 8px;
-}
-
 .rare-dialog__item {
   display: flex;
   align-items: center;
@@ -636,14 +624,6 @@ onBeforeUnmount(() => {
   border-left: 1px solid var(--ui-border) !important;
   color: var(--ui-primary) !important;
   font-size: 12px;
-}
-
-.rare-dialog__playing {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--ui-primary);
-  font-size: 22px;
 }
 
 .rare-stepper button:disabled {
