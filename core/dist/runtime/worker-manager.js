@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 const { createScheduler } = require('../services/scheduler');
+const { setAccountRuntimeState } = require('../services/account-runtime-state');
 const { BackendChildTracker } = require('@qq-farm-bot/session-contract');
 const { accountSessionKey, findAccountSession, listHostedSessions, stopHostedAccount } = require('../session/ipc');
 const { getRuntimePaths } = require('../config/runtime-paths');
@@ -139,6 +140,10 @@ function createWorkerManager(options) {
             terminalHandled: false,
             wsError: null,
         };
+        // 进程已拉起、还没连上游戏：面板显示「登录中」。这一步同时把上一轮残留的
+        // offline / stopped 冲掉——掉线重登成功后必须靠确凿的启动事件回写，
+        // 否则账本停在 offline，按钮却因 worker 存在显示「停止」，自相矛盾。
+        setAccountRuntimeState(account.id, 'logging_in');
         const initialConfigSnapshot = buildConfigSnapshotForAccount(account.id);
         child.send({
             type: 'start',
@@ -183,6 +188,10 @@ function createWorkerManager(options) {
                 }
                 current.requests.clear();
             }
+            // 进程真的没了才落「已停止」。带 onlyFrom：掉线流程是先停进程再排重登，
+            // 若这里无条件写 stopped，会把晚到的 relogin_waiting / offline 覆盖掉。
+            // logging_in / running / stopping 之外的状态（等待重登、已掉线）保持原样。
+            setAccountRuntimeState(account.id, 'stopped', { onlyFrom: ['logging_in', 'running', 'stopping'] });
             if (current && current.process === child) {
                 delete workers[account.id];
             }
@@ -198,6 +207,10 @@ function createWorkerManager(options) {
             return;
         const proc = worker.process;
         worker.stopping = true;
+        // 手动 / 自动停止都先进「停止中」；进程 exit 时再收尾成 stopped。
+        // onlyFrom 保护：掉线重登流程也会 stopWorker，但那之后要写 relogin_waiting，
+        // 这里只从运行态转 stopping，不能覆盖已经排好的重登等待。
+        setAccountRuntimeState(accountId, 'stopping', { onlyFrom: ['logging_in', 'running'] });
         worker.process.send({ type: 'stop' });
         managerScheduler.setTimeoutTask(`force_kill_${accountId}`, 1000, () => {
             const current = workers[accountId];
@@ -356,6 +369,9 @@ function createWorkerManager(options) {
             }
             const connected = !!(msg.data && msg.data.connection && msg.data.connection.connected);
             if (connected) {
+                // 游戏连接真正建立：账本写回「运行中」。这是唯一确凿的「已连上」事实，
+                // 用它把启动时的 logging_in 和掉线后重登成功残留的 offline 冲掉。
+                setAccountRuntimeState(accountId, 'running');
                 worker.disconnectedSince = 0;
                 worker.autoDeleteTriggered = false;
                 worker.wsError = null;
