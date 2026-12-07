@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { SettingsState } from '@/stores/setting'
 import { NCheckbox, NCheckboxGroup } from 'naive-ui/es/checkbox'
-import { computed } from 'vue'
+import { computed, onMounted, watch } from 'vue'
+import { useFriendStore } from '@/stores/friend'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
@@ -25,7 +26,7 @@ export type AutomationSettingsFormModel = Pick<
   | 'autoAcceptHarvestStealSteal'
 > & { emailClaimHour: number | string }
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   inRanch?: boolean
   panel?: 'automation' | 'strategy'
   /** 页面级统一保存时隐藏表单自带的底部按钮。 */
@@ -51,6 +52,29 @@ const emit = defineEmits<{
 }>()
 
 const settings = defineModel<AutomationSettingsFormModel>({ required: true })
+
+// 放道具的目标从好友列表选（普通好友即可，不必先成为密友）；密友列表只用于领奖。
+const friendStore = useFriendStore()
+const friendChoices = computed(() => (friendStore.friends || []).map(friend => ({
+  label: `${friend.name || `GID:${friend.gid}`}（${friend.gid}）`,
+  value: String(friend.gid),
+})))
+const selectedFriendGids = computed<string[]>({
+  get: () => Array.isArray(settings.value.automation.close_friend_auto_gids)
+    ? settings.value.automation.close_friend_auto_gids
+    : [],
+  set: value => { settings.value.automation.close_friend_auto_gids = [...value] },
+})
+async function reloadFriends(forceSync = false): Promise<void> {
+  if (!props.accountId || !props.connected) return
+  try {
+    await friendStore.fetchFriends(props.accountId, forceSync)
+  } catch {
+    // 好友列表读不到不阻塞设置保存，稍后可点「刷新好友」重试。
+  }
+}
+onMounted(() => { void reloadFriends() })
+watch(() => [props.accountId, props.connected], () => { void reloadFriends() })
 
 // 出售时间：30 分钟一档，空串 = 不限。到点之后每一轮自动任务都会按原逻辑卖，
 // 不是一次性定时任务，所以不需要秒级精度，也不存在调度卡点失败的问题。
@@ -82,7 +106,6 @@ const ripeningEnabled = computed(() => ripeningOnly.value || settings.value.auto
 const ripeningFertilizerLabel = computed(() => settings.value.automation.fertilizer === 'normal_ripen' ? '普通化肥' : '有机化肥')
 const ranchSwitches = [
   ['ranch_harvest', '自动收获'],
-  ['ranch_produce', '自动生产'],
   ['ranch_buy', '自动补栏（金券）'],
   ['ranch_activate_shed', '自动解锁一级棚（免费）'],
   ['ranch_upgrade', '自动升级建筑（金券）'],
@@ -99,7 +122,6 @@ const ranchSwitches = [
   ['ranch_illustrated', '自动领取图鉴奖励'],
   ['ranch_share', '每日分享礼包'],
   ['ranch_daily_benefit', '每日商城福利'],
-  ['ranch_muge', '牧歌初启奖励'],
 ] as const
 const ranchFriendSwitches = [
   ['ranch_friend_steal', '自动偷取产物'],
@@ -472,36 +494,72 @@ const ranchFeedStages = [
       </details>
     </SettingsSection>
 
-    <!-- ==================== 农场：牧歌初启 ==================== -->
+    <!-- ==================== 农场：密友自动化 ==================== -->
     <SettingsSection
       v-if="!inRanch"
-      id="auto-muge"
-      :data-nav="nav ? '牧歌初启' : undefined"
-      title="牧歌初启"
-      subtitle="四类奖励领取与人格结算，只在服务端判定可做时才发请求"
-      icon="i-carbon-gift"
-      tone="amber"
+      id="auto-close-friend"
+      :data-nav="nav ? '好友互动自动化' : undefined"
+      title="好友互动自动化"
+      subtitle="对选定好友放互动道具、领取密友互动与等级奖励"
+      icon="i-carbon-friendship"
+      tone="rose"
     >
       <div class="automation-grid">
         <div class="automation-setting-item">
-          <BaseSwitch v-model="settings.automation.muge_claim_rewards" label="自动领取四类奖励（全服档位 / 好友助力 / 手册任务 / 手册积分档位）" />
-        </div>
-        <div class="automation-setting-item">
-          <BaseSwitch v-model="settings.automation.muge_finish_survey" label="答完题后自动结算人格并领首次分享奖励" />
+          <BaseSwitch v-model="settings.automation.close_friend_auto_enabled" label="开启好友互动自动化" />
         </div>
       </div>
-      <details class="automation-notes">
-        <summary>运行细节</summary>
-        <p>
-          半小时检查一次，一轮只读一次活动状态，四类领取排队执行、笔间隔 800ms，每类一次写就领完该类全部可领项。手册任务排在积分档位之前，这样同一轮里积分就能达标。不在开放窗口、或者这一步已经做过，只按天记一行跳过日志，不发写请求；某一笔写入回包未确认就中止本轮、绝不重试，剩下的下一轮重新读。
-        </p>
-        <p>
-          人格测试<strong>不会替你选答案</strong>：10 题全部作答是服务端结算的前置条件，只有你已经在游戏里答完、却没按结算时才会结算，随后领一次性的首次分享奖励。没答完就一行跳过，留给你在「牧歌初启」页面自己选——答案决定你的牧场人格，属于你的偏好。
-        </p>
-        <p>
-          牧歌是农场场景的活动（与节令同侧），全程不切场景；整个任务串进和农场/牧场同一把全局锁，任务之间留 1500ms 缝，不会并发抢连接。
-        </p>
-      </details>
+
+      <div v-if="settings.automation.close_friend_auto_enabled" class="automation-subpanel">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <BaseInput
+            v-model.number="settings.automation.close_friend_auto_interval_minutes"
+            label="执行间隔 (分钟)"
+            type="number"
+            min="5"
+            max="1440"
+          />
+        </div>
+        <div class="automation-grid mt-3">
+          <div class="automation-setting-item">
+            <BaseSwitch v-model="settings.automation.close_friend_auto_place_item" label="自动对选定好友放互动道具" />
+          </div>
+          <div class="automation-setting-item">
+            <BaseSwitch v-model="settings.automation.close_friend_auto_claim_reward" label="自动领取互动 / 等级提升奖励" />
+          </div>
+        </div>
+
+        <div v-if="settings.automation.close_friend_auto_place_item" class="mt-4">
+          <div class="mb-2 flex items-center justify-between">
+            <span class="text-sm text-gray-800 font-medium dark:text-gray-200">选定好友（只有勾选的才会放道具，普通好友即可）</span>
+            <BaseButton size="sm" variant="ghost" @click="reloadFriends(true)">刷新好友</BaseButton>
+          </div>
+          <NCheckboxGroup v-model:value="selectedFriendGids">
+            <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              <NCheckbox
+                v-for="option in friendChoices"
+                :key="option.value"
+                :value="option.value"
+              >
+                {{ option.label }}
+              </NCheckbox>
+            </div>
+          </NCheckboxGroup>
+          <p v-if="friendChoices.length === 0" class="mt-2 text-xs text-gray-500 dark:text-gray-400">
+            没有读到好友列表。确认该账号已连接后点「刷新好友」。
+          </p>
+        </div>
+
+        <details class="automation-notes mt-4">
+          <summary>运行细节</summary>
+          <p>
+            按你设置的间隔执行，首跑在连接就绪后约 2.5 分钟。仅使用背包里可放置到好友农场的道具（小兔子、烟花一类），每个好友每种道具每轮最多放一个，单轮最多放 8 个、笔间隔 800ms；放置前会查该好友的每周亲密度额度，额度为 0 或已达同时在场上限就跳过，不会反复发请求。
+          </p>
+          <p>
+            领奖只针对密友互动记录里实际出现的条目，同一条记录在进程内只尝试一次；服务端已领的不会重复提交。放道具和领奖互不影响：没有勾选任何好友时只领奖、不放道具。整个任务串进和农场 / 牧场同一把全局锁。
+          </p>
+        </details>
+      </div>
     </SettingsSection>
 
     <!-- ==================== 农场：以薯换福 ==================== -->
@@ -622,7 +680,7 @@ const ranchFeedStages = [
       id="auto-rare-shop"
       :data-nav="nav ? '稀有商店' : undefined"
       title="稀有商店"
-      subtitle="每周一、周五 00:00 刷新，看广告换架后按开关购买稀有种子"
+      subtitle="每周一、周五 00:00 刷新，看广告换架目前不支持"
       icon="i-carbon-flash"
       tone="green"
     >

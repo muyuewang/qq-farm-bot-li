@@ -6,7 +6,6 @@ type RanchFeedStage = 'any' | 'longest' | 'to_production' | 'near_harvest'
 
 export interface AutomationConfig {
   ranch_harvest?: boolean
-  ranch_produce?: boolean
   ranch_buy?: boolean
   ranch_upgrade?: boolean
   ranch_activate_shed?: boolean
@@ -32,7 +31,6 @@ export interface AutomationConfig {
   ranch_illustrated?: boolean
   ranch_share?: boolean
   ranch_daily_benefit?: boolean
-  ranch_muge?: boolean
   ranch_check_minutes?: number
   ranch_strategy?: string
   ranch_bag_fallback?: string
@@ -82,8 +80,6 @@ export interface AutomationConfig {
   solar_calendar_claim_events?: boolean
   solar_calendar_claim_seasons?: boolean
   solar_calendar_answer_quiz?: boolean
-  muge_claim_rewards?: boolean
-  muge_finish_survey?: boolean
   yishu_claim_seed?: boolean
   yishu_share?: boolean
   yishu_auto_sell?: boolean
@@ -94,6 +90,11 @@ export interface AutomationConfig {
   yishu_sell_min_count?: number
   /** 到点之后才开始卖薯（"HH:MM"，空串 = 不限）。 */
   yishu_sell_after_time?: string
+  close_friend_auto_enabled?: boolean
+  close_friend_auto_interval_minutes?: number
+  close_friend_auto_gids?: string[]
+  close_friend_auto_place_item?: boolean
+  close_friend_auto_claim_reward?: boolean
 }
 
 export interface IntervalsConfig {

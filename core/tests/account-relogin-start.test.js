@@ -21,7 +21,8 @@ const vm = require('node:vm');
  * 2) 运行中的账号 + 新登录码 ⇒ 仍走 restartAccount（不能被改成 start 而丢掉重连语义）；
  * 3) 只改备注（payload 只有 id + name）⇒ 不启动、不重启；
  * 4) 停止中的账号 + 提交用过的同一个码 ⇒ 不启动，且明确返回 ok:false（微信 Code 一次性）；
- * 5) 新增账号 ⇒ 仍走 startAccount。
+ * 5) 编辑态微信扫码后 Code 已由扫码接口写回账号（wxQrCodeSaved）⇒ 同一 Code 也要保存成功并启动；
+ * 6) 新增账号 ⇒ 仍走 startAccount。
  */
 
 function harness(options = {}) {
@@ -163,6 +164,23 @@ test('停止中的账号提交用过的同一个码 ⇒ 不启动，且明确报
     assert.equal(res.payload.ok, false, '同一个码必须明确告诉用户「码被用过」，不能沉默');
     assert.match(String(res.payload.error || ''), /Code|登录码/);
     assert.deepEqual(h.started(), []);
+    assert.deepEqual(h.restarted(), []);
+});
+
+test('编辑态微信扫码：同一 Code 已由扫码接口写回 ⇒ 保存成功并启动账号', async () => {
+    const h = harness({ running: [] });
+    h.mount();
+    const res = await h.submit({
+        id: '1',
+        name: 'breaker',
+        code: 'old-code',
+        platform: 'wx',
+        loginType: 'manual',
+        wxQrCodeSaved: true,
+        wxCredentialRefreshedAt: Date.now(),
+    });
+    assert.equal(res.payload.ok, true, '扫码接口已写回的新 Code 不能被当成旧码拒绝');
+    assert.deepEqual(h.started(), [['start', '1']], '扫码重登后停止中的账号必须被拉起来');
     assert.deepEqual(h.restarted(), []);
 });
 

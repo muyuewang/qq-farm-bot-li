@@ -71,6 +71,7 @@ function mountWxLoginRoutes(app: Application, ctx: AdminContext): void {
             // 只要拿到长效凭证就写回：部分环境不回传 refreshtoken，
             // 但 loginBuffer 仍可直接换 Code，不能因为缺 refreshtoken 就丢掉整套凭据。
             let credentialSaveError = '';
+            let codeSavedToAccount = false;
             if (accountId && (credential.refreshtoken || credential.loginBuffer)) {
                 // 编辑重扫场景：直接把新凭据写回账号，避免只更新 Code 导致下次续期用旧 token。
                 try {
@@ -87,6 +88,7 @@ function mountWxLoginRoutes(app: Application, ctx: AdminContext): void {
                         wxCredentialLastAttemptAt: Date.now(),
                         wxCredentialRefreshError: '',
                     });
+                    codeSavedToAccount = true;
                 } catch (error: any) {
                     // 账号不存在时 addOrUpdateAccount 是静默跳过（不抛错），能走到这里
                     // 说明是写盘失败：长效凭据没落盘，重启后必然丢，不能回报成功让前端
@@ -95,7 +97,9 @@ function mountWxLoginRoutes(app: Application, ctx: AdminContext): void {
                     console.error(`[微信登录] 账号 ${accountId} 长效凭据保存失败：${credentialSaveError}`);
                 }
             }
-            const data = { openid: task.session.openid, app_id: TARGET_APP_ID, code: task.code, nickname: task.session.nickname || '', credential, err_msg: 'login:ok' };
+            // 告诉前端这次 Code 是否已经随长效凭据写回账号：编辑态重扫时
+            // POST /api/accounts 会收到同一个 Code，不能因此被当成「用过旧码」拒绝。
+            const data = { openid: task.session.openid, app_id: TARGET_APP_ID, code: task.code, nickname: task.session.nickname || '', credential, code_saved: codeSavedToAccount, err_msg: 'login:ok' };
             destroy(task);
             if (credentialSaveError) {
                 return res.status(500).json({ ok: false, error: `凭据保存失败，请重试：${credentialSaveError}` });

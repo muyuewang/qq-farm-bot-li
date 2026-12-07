@@ -132,9 +132,16 @@ async function refreshWithAd(): Promise<any> {
         }
         if (goodsSignature(after) === beforeSig) {
             const summary = reports.map(r => `result=${r.result} success=${r.success}`).join(', ');
-            log('稀有商店', `等待 10 秒未换架，广告上报未被认可（${summary}）`);
-            throw businessError('RARE_SHOP_AD_NOT_CONFIRMED',
-                `广告上报未被服务端认可（${summary}），未换架；服务端仅认广告平台回调`);
+            const accepted = reports.some(r => r.success);
+            // 2026-12-07 本机实测：ReportAd(result=1) 返回 success=true，
+            // 但 10 秒内没有换架也没有 RefreshShopRefreshedNotify 推送。
+            // 这时说「上报被拒」是错的：广告服务收下了请求，游戏服没换架，
+            // 可能是广告平台 S2S 回调缺失，也可能是免费刷新次数已经为 0。
+            const detail = accepted
+                ? `广告奖励请求已返回成功（${summary}），但 10 秒未换架（剩余广告刷新次数=${Number(before.adRemaining ?? 0)}）；需在手机端真实看完广告触发广告平台回调`
+                : `广告上报被拒（${summary}），未换架；服务端仅认广告平台回调`;
+            log('稀有商店', `等待 10 秒未换架：${detail}`);
+            throw businessError('RARE_SHOP_AD_NOT_CONFIRMED', detail);
         }
         log('稀有商店', '货架已变化，广告刷新成功');
         return after;
