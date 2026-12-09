@@ -4,7 +4,7 @@ import { PUSHOO_CHANNELS } from '../../config/push-channels';
 import { defaultQqBotPushConfig } from '../../config/qq-bot-push';
 export {};
 
-const { DEFAULT_TIME_ZONE, normalizeTimeZone, resolveClientVersion } = require('../../config/config');
+const { DEFAULT_TIME_ZONE, normalizeAutoCodeRefresh, normalizeTimeZone, resolveClientVersion } = require('../../config/config');
 const { getDataFile, ensureDataDir } = require('../../config/runtime-paths');
 const { createConfigStorage } = require('./config-storage');
 const { storageError } = require('../../services/json-db');
@@ -735,6 +735,11 @@ function loadGlobalConfig(): void {
                         deviceId: String(srcDevice.deviceId || 'DESKTOP-PC<WPC>').trim(),
                         userAgent: String(srcDevice.userAgent || '').trim(),
                     },
+                    // setSystemConfig 会把这两个字段写进 store.json，但这里的白名单没把它们
+                    // 带回来，于是每次重启都被静默重置成默认值：用户关掉「掉线自动重登」
+                    // （或「重启自动登录账号」）后，过一次启动就又变成开启。
+                    autoCodeRefresh: normalizeAutoCodeRefresh(data.systemConfig.autoCodeRefresh),
+                    autoStartAccounts: data.systemConfig.autoStartAccounts !== false,
                 };
                 systemConfigMigrated = savedTopVersion !== deviceClientVersion
                     || savedDeviceVersion !== deviceClientVersion
