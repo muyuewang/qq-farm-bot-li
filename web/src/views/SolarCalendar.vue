@@ -9,6 +9,7 @@ import api, { getApiErrorMessage } from '@/api'
 import CommerceItemImage from '@/components/commerce/CommerceItemImage.vue'
 import { useAccountStore } from '@/stores/account'
 import { useToastStore } from '@/stores/toast'
+import { visibleEvents } from '@/utils/solar-season'
 
 const { currentAccountId, currentAccount } = storeToRefs(useAccountStore())
 const connected = computed(() => !!currentAccount.value?.running)
@@ -26,7 +27,7 @@ let refreshedBoundary = 0
 useIntervalFn(() => tick.value = Date.now(), 1000)
 const now = computed(() => Number(data.value?.serverTime || 0) + (tick.value - receivedAt.value) / 1000)
 const season = computed(() => data.value?.seasons.find((v: any) => v.id === seasonId.value))
-const events = computed<any[]>(() => (data.value?.events || []).filter((v: any) => !season.value || season.value.eventIds.includes(v.id)))
+const events = computed<any[]>(() => visibleEvents(data.value?.events || [], season.value, data.value?.seasons || []))
 const question = computed(() => data.value?.events.find((v: any) => v.id === questionId.value))
 const nextBoundary = computed(() => {
   const snapshotTime = Number(data.value?.serverTime || 0)
