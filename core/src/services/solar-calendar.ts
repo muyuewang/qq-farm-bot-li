@@ -45,7 +45,7 @@ async function getSolarCalendar() {
         serverTime, defaultEventId: toNum(reply.default_event_id), events: (reply.events || []).map((v: any) => eventDto(v, serverTime)),
         seasons: (reply.seasons || []).map((v: any) => {
             const entry = config.seasons.find((c: any) => c.id === toNum(v.id));
-            return { id: toNum(v.id), name: entry?.name || '', year: entry?.year || '', description: entry?.description || '',
+            return { id: toNum(v.id), name: entry?.name || `季度 ${toNum(v.id)}`, year: entry?.year || '', description: entry?.description || '',
                 eventIds: (v.event_ids || []).map(toNum), litCount: toNum(v.lit_count), totalCount: toNum(v.total_count),
                 claimed: !!v.reward_claimed, canClaim: !!v.reward_claimable && !v.reward_claimed && !!v.rewards?.length, rewards: rewards(v.rewards) };
         }),
