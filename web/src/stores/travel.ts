@@ -68,7 +68,17 @@ export interface TravelInviteDto {
   nickname: string
   avatar: string
   level: number
+  /** 1=可邀请 3=好友旅行中 6=已同行 */
   state: number
+  beginTime: number
+  endTime: number
+  /** 好友已旅行秒数（界面「旅行中 2时44分」= 该值，不是剩余时间） */
+  elapsedSec: number
+  remainingSec: number
+  /** 收到邀请时：整段行程秒数 / 分钟数（界面「总时长 3.3时」） */
+  durationSec: number
+  durationMin: number
+  inviteCode: string
   invitedAt: number
   gifts: TravelItemDto[]
 }
@@ -103,6 +113,13 @@ export interface TravelActivityDto {
     sent: TravelInviteDto[]
     received: TravelInviteDto[]
     inviteCode: string
+    /** 本次已结伴的同游人数（TravelData.field 11.4），>0 时不能再邀请 */
+    companionCount: number
+    alreadyCompanion: boolean
+    /** 出发后 60 分钟内可邀请 */
+    inviteWindowSec: number
+    inviteDeadline: number
+    inviteOpen: boolean
   }
 }
 
@@ -227,14 +244,17 @@ export const useTravelStore = defineStore('travel', () => {
     }
   }
 
-  function place(accountId: string, input: { foodId?: string, toyId?: string, dogId?: string }) {
+  function place(
+    accountId: string,
+    input: { foodId?: string, toyId?: string, dogId?: string, companionUid?: string, inviteCode?: string },
+  ) {
     const id = String(accountId || '')
     return mutate('place', async () => {
       const response = await api.post('/api/activity-center/travel/place', input, {
         headers: { 'x-account-id': id },
         skipErrorToast: true,
       } as any)
-      notice.value = '已出发，宠物开始旅行'
+      notice.value = input.companionUid ? '已与好友结伴出发' : '已出发，宠物开始旅行'
       return payload<any>(response)
     }, () => load(id, true))
   }

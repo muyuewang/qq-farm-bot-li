@@ -216,3 +216,73 @@ test('旅行路由用到的每个方法在 provider 与 worker 都有实现', ()
     assert.deepEqual(missingProvider, [], 'data-provider 缺少这些方法');
     assert.deepEqual(missingWorker, [], 'worker 缺少这些 case');
 });
+
+// ===== 同游（2026-12-11 15:04 大小号实测，fixture.coop） =====
+
+const coop = fixture.coop;
+
+test('同游出发：PlaceItem 带邀请人 uid 与邀请码，报文与抓包 68B 逐字节一致', async () => {
+    const types = await loadTypes();
+    const { service, sent } = buildHarness(types, { PlaceItem: coop.replies.PlaceItem });
+    const trip = await service.placeTravelItem(undefined, {
+        foodId: '8010011',
+        toyId: '70110003',
+        dogId: '90031',
+        companionUid: '1220537209',
+        inviteCode: '9c5cdb1e-3f0c-483b-8b7a-035e1e84c03b',
+    });
+    const call = sent.find(entry => entry.method === 'PlaceItem');
+    assert.equal(call.body.toString('hex'), coop.requests.PlaceItem, 'field 4/5/6 = 邀请人 uid / 1 / 邀请码');
+    assert.equal(trip.status, 1);
+});
+
+test('同游出发缺少邀请码时直接拒绝，不发请求', async () => {
+    const types = await loadTypes();
+    const { service, sent } = buildHarness(types, { PlaceItem: coop.replies.PlaceItem });
+    await assert.rejects(
+        () => service.placeTravelItem(undefined, {
+            foodId: '8010011', toyId: '70110003', dogId: '90031', companionUid: '1220537209',
+        }),
+        /缺少邀请码/,
+    );
+    assert.equal(sent.length, 0);
+});
+
+test('收到邀请是扁平结构：uid / 昵称 / 总时长 / 邀请码', async () => {
+    const types = await loadTypes();
+    const decoded = decode(types, 'ListReceivedInvitesReply', hex(coop.replies.ListReceivedInvites));
+    const row = decoded.invites[0];
+    assert.equal(String(row.uid), '1220537209');
+    assert.equal(row.nickname, '沐月');
+    assert.equal(String(row.duration_sec), '11952', '总秒数，界面显示「总时长 3.3时」');
+    assert.equal(String(row.duration_min), '240', '与出发页「约 4 小时」一致');
+    assert.equal(row.invite_code, '9c5cdb1e-3f0c-483b-8b7a-035e1e84c03b');
+});
+
+test('好友状态位：3=好友旅行中，带出发/归家时刻，顺序按可邀请优先', async () => {
+    const types = await loadTypes();
+    const { service } = buildHarness(types, {
+        GetTravelInfo: coop.replies.PlaceItem,
+        ListSentInvites: coop.replies.ListSentInvites,
+        ListReceivedInvites: coop.replies.ListReceivedInvites,
+    });
+    const activity = await service.getTravelActivity(undefined);
+    const rows = activity.invites.sent;
+    assert.equal(rows.length, 4);
+
+    const traveling = rows.filter(row => row.state === 3);
+    assert.equal(traveling.length, 1);
+    assert.equal(traveling[0].nickname, '沐月');
+    assert.equal(traveling[0].beginTime, 1796972487);
+    assert.equal(traveling[0].endTime, 1796984439);
+
+    // 可邀请的必须排在旅行中的前面（与客户端列表一致）
+    const firstTraveling = rows.findIndex(row => row.state === 3);
+    const lastInvitable = rows.map(row => row.state).lastIndexOf(1);
+    assert.ok(firstTraveling > lastInvitable, '可邀请的好友应排在旅行中的好友之前');
+
+    assert.equal(activity.invites.received[0].uid, '1220537209');
+    assert.equal(activity.invites.received[0].durationSec, 11952);
+    assert.equal(activity.invites.inviteWindowSec, 3600, 'TravelBase.invite_minutes = 60');
+    assert.equal(activity.invites.inviteDeadline, activity.trip.beginTime + 3600);
+});

@@ -141,7 +141,11 @@ message TravelFriend {
 
 message TravelInvite {
     TravelFriend friend = 1;
-    int64 state = 5;   // 实测 1 / 6（1=待接受，6=已同行，未证实）
+    // 仅 state=3（好友在旅行中）时下发：好友本次出发时刻 / 预计归家时刻。
+    // 2026-12-11 15:04 实测：1796962642 → 1796975890，界面显示「旅行中 2时44分」= now - begin_time。
+    int64 begin_time = 3;
+    int64 end_time = 4;
+    int64 state = 5;   // 实测 1=可邀请 / 3=好友旅行中 / 6=已同行
 }
 
 message ListSentInvitesReply {
@@ -149,8 +153,22 @@ message ListSentInvitesReply {
     int64 total = 3;
 }
 
+// 收到的邀请是扁平结构，与 ListSentInvites 的 {friend + state} 完全不同
+// （2026-12-11 15:04 实测 147B，此前的抓包里该接口一直返回空，所以没暴露）。
+message TravelReceivedInvite {
+    int64 state = 1;          // 实测 1 = 待处理
+    int64 uid = 2;            // 邀请人 uid
+    string nickname = 3;
+    string avatar = 4;
+    int64 duration_sec = 5;   // 实测 11952 = 整段行程秒数（出发→归家）
+    int64 field_6 = 6;        // 实测 51，语义未知
+    int64 duration_min = 7;   // 实测 240，与出发页「约 4 小时」一致
+    int64 field_8 = 8;        // 实测 1
+    string invite_code = 9;   // 邀请码 uuid，等于发送方的 TravelData.invite_code
+}
+
 message ListReceivedInvitesReply {
-    repeated TravelInvite invites = 1;
+    repeated TravelReceivedInvite invites = 1;
     int64 total = 3;
 }
 
@@ -159,9 +177,12 @@ message PlaceItemRequest {
     corepb.Item food = 1;
     corepb.Item toy = 2;
     int64 dog_id = 3;
-    int64 field_4 = 4;
-    int64 field_5 = 5;
-    string field_6 = 6;
+    // 同游出发参数（2026-12-11 15:04 小号接受邀请后出发实测，请求体 68B）：
+    //   4 = 邀请人 uid（1220537209），5 = 1，6 = 邀请码 uuid（与 ListReceivedInvites.field 9 一致）
+    // 单人出发时三者分别为 0 / 0 / ""（28B）。
+    int64 companion_uid = 4;
+    int64 companion_flag = 5;
+    string invite_code = 6;
 }
 
 message PlaceItemReply {

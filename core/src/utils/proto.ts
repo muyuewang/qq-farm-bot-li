@@ -92,6 +92,7 @@ async function loadProto(): Promise<void> {
         'GetDiariesReply',
         'ListSentInvitesReply',
         'ListReceivedInvitesReply',
+        'TravelReceivedInvite',
         'PlaceItemRequest',
         'PlaceItemReply',
         'SendInviteRequest',

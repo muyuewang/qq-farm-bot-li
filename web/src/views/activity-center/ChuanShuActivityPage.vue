@@ -5,7 +5,6 @@ import { computed, onMounted, ref, watch } from 'vue'
 import ActivityShell from '@/components/activity/ActivityShell.vue'
 import { ChuanshuMapTab, ChuanshuMemoryTab, ChuanshuPassTab, ChuanshuTripTab } from '@/components/activity/gameplays/chuanshu'
 import { useAccountStore } from '@/stores/account'
-import { useFriendStore } from '@/stores/friend'
 import { useTravelStore } from '@/stores/travel'
 
 const props = withDefaults(defineProps<{ entryTab?: ActivityTabKey }>(), { entryTab: 'trip' })
@@ -13,10 +12,11 @@ const emit = defineEmits<{ back: [] }>()
 
 const accountStore = useAccountStore()
 const travelStore = useTravelStore()
-const friendStore = useFriendStore()
 const { currentAccountId } = storeToRefs(accountStore)
-const { friends, loading: friendsLoading } = storeToRefs(friendStore)
 const { activity, pass, loading, error, actionError, notice, pending, claimableCount } = storeToRefs(travelStore)
+
+/** 接受邀请后待出发的同游伙伴：服务端没有独立的「接受」接口，出发时把 uid + 邀请码一起带上即可。 */
+const companion = ref<{ uid: string, inviteCode: string, nickname: string } | null>(null)
 
 const TABS: Array<{ key: ActivityTabKey, label: string }> = [
   { key: 'trip', label: '宠物旅行' },
@@ -52,8 +52,6 @@ async function refresh() {
     return
   await travelStore.load(id, true)
   await travelStore.loadPass(id)
-  // 同游右栏直接列好友，走 store 自带 TTL 缓存，不阻塞主数据渲染
-  void friendStore.fetchFriends(id)
 }
 
 onMounted(() => {
@@ -68,8 +66,15 @@ watch(activeTab, (tab) => {
     travelStore.loadPass(accountId())
 })
 
-function place(input: { foodId: string, toyId: string, dogId: string }) {
-  travelStore.place(accountId(), input)
+function place(input: { foodId: string, toyId: string, dogId: string, companionUid?: string, inviteCode?: string }) {
+  travelStore.place(accountId(), input).then(() => { companion.value = null }).catch(() => {})
+}
+function joinPartner(partner: { uid: string, inviteCode: string, nickname: string }) {
+  companion.value = partner
+  activeTab.value = 'trip'
+}
+function unjoinPartner() {
+  companion.value = null
 }
 function invite(uid: string) {
   travelStore.sendInvite(accountId(), uid)
@@ -147,12 +152,13 @@ function claimInitial() {
           :pending="pendingMap"
           :action-error="actionError"
           :notice="notice"
-          :friends="friends"
-          :friends-loading="friendsLoading"
+          :companion="companion"
           @place="place"
           @invite="invite"
           @accept="accept"
           @reject="reject"
+          @join="joinPartner"
+          @unjoin="unjoinPartner"
           @initial="claimInitial"
         />
         <ChuanshuPassTab
