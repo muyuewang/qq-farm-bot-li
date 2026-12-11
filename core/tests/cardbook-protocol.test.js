@@ -19,6 +19,8 @@ async function loadTypes() {
     const root = new protobuf.Root();
     await root.load([path.join(__dirname, '../src/proto/cardbookpb.proto')], { keepCase: true });
     return {
+        bookRequest: root.lookupType('gamepb.cardbookpb.GetCardBookRequest'),
+        bookReply: root.lookupType('gamepb.cardbookpb.GetCardBookReply'),
         quotaReply: root.lookupType('gamepb.cardbookpb.GetDailyQuotaReply'),
         holdersRequest: root.lookupType('gamepb.cardbookpb.GetFriendCardCountsRequest'),
         holdersReply: root.lookupType('gamepb.cardbookpb.GetFriendCardCountsReply'),
@@ -36,6 +38,27 @@ test('GetDailyQuota 回包 08031001 = {giveLeft:3, askLeft:1}', async () => {
         types.quotaReply.encode(types.quotaReply.fromObject({ give_left: 3, ask_left: 1 })).finish().toString('hex'),
         '08031001',
     );
+});
+
+test('GetCardBook 请求 08011000 = {1:book_id=1, 2:0}', async () => {
+    const types = await loadTypes();
+    const request = hex('08011000');
+    assert.equal(request.length, 4);
+    assert.equal(Number(types.bookRequest.decode(request).book_id), 1);
+    assert.equal(Number(types.bookRequest.decode(request).field_2), 0);
+});
+
+test('GetCardBook 回包（图标解锁.har 原始 24B）解析出已收录的「茶馆」', async () => {
+    const types = await loadTypes();
+    const reply = types.bookReply.decode(hex('0a1608a1e167100120b69defd80628013093bf0540afbf05'));
+    assert.equal(reply.cards.length, 1);
+    assert.equal(String(reply.cards[0].card_id), '1700001'); // 茶馆
+    assert.equal(Number(reply.cards[0].count), 1);
+    assert.equal(Number(reply.cards[0].field_4), 1796984502);
+    assert.equal(Number(reply.cards[0].field_6), 90003);
+    assert.equal(Number(reply.cards[0].field_8), 90031);
+    // 卡册为空时回包 0B（早前抓包实测），解析结果同样是空列表
+    assert.equal(types.bookReply.decode(hex('')).cards.length, 0);
 });
 
 test('UnlockCardByFragment / GetFriendCardCounts 请求都是 {1:card_id}，4 字节', async () => {
