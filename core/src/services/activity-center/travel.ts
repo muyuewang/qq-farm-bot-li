@@ -718,7 +718,10 @@ function createTravelService(deps: any) {
         const dogId = str(dogIdInput);
         if (!dogId || dogId === '0')
             fail('宠物犬 id 无效', 'TRAVEL_INPUT_INVALID');
-        if (!dogById.has(dogId))
+        // dogById 是配置目录的本地缓存，只在已加载时做校验。
+        // 目录为空时不能拦：否则目录未初始化会把合法请求挡成「宠物犬不存在」，
+        // 用户只看到一句和真实原因无关的报错。是否可上场交给服务端判定。
+        if (dogById.size && !dogById.has(dogId))
             fail('宠物犬不存在', 'TRAVEL_INPUT_INVALID');
         return serializeMutation(async () => {
             const type = types.DeployDogRequest;

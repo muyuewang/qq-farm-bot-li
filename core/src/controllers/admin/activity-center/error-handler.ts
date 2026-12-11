@@ -125,6 +125,12 @@ function activityErrorResponse(error: any): { code: string; message: string; det
     if (rawMessage.includes('不匹配的活动 ID') || rawMessage.includes('未知操作类型') || rawMessage.includes('回包缺少动态状态')) {
         return { code: 'ACTIVITY_DATA_CHANGED', message: '活动数据已经更新，请刷新页面后再试' };
     }
+    // 业务错误（TRAVEL_REJECTED / TRAVEL_INPUT_INVALID 等）自带可读中文原因，
+    // 例如「启用看护被拒绝（code=1000019 卡牌碎片不足）」「宠物犬不存在」。
+    // 这类原因必须原样给到界面，否则用户只看到一句「活动操作失败」，无从判断。
+    if (/[\u4e00-\u9fa5]/.test(rawMessage) && rawMessage !== '活动操作失败') {
+        return { code: protocolCode || 'ACTIVITY_OPERATION_FAILED', message: rawMessage };
+    }
     // 兜底时把服务端原始原因一并透出，避免“活动操作失败，请刷新页面后重试”把真实原因吞掉。
     return {
         code: protocolCode || 'ACTIVITY_OPERATION_FAILED',

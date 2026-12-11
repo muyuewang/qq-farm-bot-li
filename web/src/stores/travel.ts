@@ -282,7 +282,12 @@ function payload<T>(response: any): T {
 function failMessage(error: unknown): string {
   const value = (error as ActivityRecord)?.response as ActivityRecord | undefined
   const data = (value?.data ?? {}) as ActivityRecord
-  return String(data.error || (error as Error)?.message || '请求失败')
+  const message = String(data.error || (error as Error)?.message || '请求失败')
+  // 兜底文案没有信息量，能拿到服务端原始原因就用原始原因
+  const detail = String(data.errorDetail || '').trim()
+  if (detail && /^活动操作失败/.test(message))
+    return detail
+  return message
 }
 
 export const useTravelStore = defineStore('travel', () => {
