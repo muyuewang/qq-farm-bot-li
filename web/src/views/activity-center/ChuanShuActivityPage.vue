@@ -32,6 +32,10 @@ function accountId() {
   return String(currentAccountId.value || '')
 }
 
+/** 旅行中「自己」的那张头像：账号资料里的头像与昵称 */
+const selfAvatar = computed(() => String(accountStore.currentAccount?.avatar || ''))
+const selfName = computed(() => String(accountStore.currentAccount?.nick || accountStore.currentAccount?.name || '我'))
+
 const remainingText = computed(() => {
   const end = activity.value?.endTime ?? 0
   if (!end)
@@ -70,6 +74,12 @@ function place(input: { foodId: string, foodCount?: number, toyId: string, dogId
   travelStore.place(accountId(), input).then(() => { companion.value = null }).catch(() => {})
 }
 /** 收回守护中的宠物犬，收回后同一只狗才能出门旅行。 */
+/** 启用看护：另一只狗在旅行中也能启用空闲的这只（守护与旅行只对同一只狗互斥）。 */
+function deployDog(dogId: string) {
+  if (!dogId)
+    return
+  travelStore.deployGuardDog(accountId(), dogId)
+}
 function withdrawDog() {
   travelStore.withdrawGuardDog(accountId())
 }
@@ -157,6 +167,8 @@ function claimInitial() {
           :action-error="actionError"
           :notice="notice"
           :companion="companion"
+          :self-avatar="selfAvatar"
+          :self-name="selfName"
           @place="place"
           @invite="invite"
           @accept="accept"
@@ -165,6 +177,7 @@ function claimInitial() {
           @unjoin="unjoinPartner"
           @initial="claimInitial"
           @withdraw-dog="withdrawDog"
+          @deploy-dog="deployDog"
         />
         <ChuanshuPassTab
           v-else-if="activeTab === 'pass'"

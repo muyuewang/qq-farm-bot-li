@@ -220,9 +220,19 @@ function createTravelService(deps: any) {
         };
     }
 
+    /**
+     * 宠物犬显示名。
+     *
+     * 以前给的是「宠物犬 90002（速度 100）」，界面上一眼看不出是哪只狗在旅行；
+     * 配置表 TravelPetDog 里有 name（田园犬/牧羊犬/斑点狗/柯基/护主犬/比熊犬），
+     * 直接用真实名字，速度换算成百分比后由前端在卡片上显示「旅行加快 +X%」。
+     */
     function dogName(dogId: string) {
         const dog = dogById.get(String(dogId));
-        return dog ? `宠物犬 ${dogId}（速度 ${dog.speed}）` : `宠物犬 ${dogId}`;
+        const name = String(dog?.name || '').trim();
+        if (name)
+            return name;
+        return dog ? `宠物犬 ${dogId}` : `宠物犬 ${dogId}`;
     }
 
     function foodDto(food: any, data: any) {
@@ -447,6 +457,17 @@ function createTravelService(deps: any) {
             })),
             invites: {
                 ...invites,
+                /**
+                 * 正在同游的好友名单。
+                 *
+                 * 服务端只在 TravelData.field 11.4 下发「同行人数」，不下发名单；
+                 * 名单只能从 ListSentInvites 的 state=6（已同行）行取（friend.uid/nickname/avatar 都有）。
+                 * 接受邀请的一方可能没有 sent 行，此时 companions 为空、只剩 companionCount，
+                 * 界面按「同行中 N 人」降级展示。
+                 */
+                companions: (invites.sent || [])
+                    .filter((row: any) => Number(row.state) === FRIEND_STATE.COMPANION)
+                    .map((row: any) => ({ uid: row.uid, nickname: row.nickname, avatar: row.avatar })),
                 inviteCode: String(data?.invite_code || ''),
                 companionCount,
                 alreadyCompanion: companionCount > 0,
@@ -566,6 +587,40 @@ function createTravelService(deps: any) {
         });
     }
 
+    /**
+     * 启用守护（看护）。
+     *
+     * 抓包「看护和收回.har」2026-12-11：DogService.DeployDog
+     *   请求 `08 af bf 05` = {dog_id: 90031}（bodyLen 4）
+     *   回包 `08 af bf 05` = {dog_id: 90031}，与请求同值。
+     * 守护与旅行只对「同一只狗」互斥：另一只狗在旅行时仍然可以启用这只狗看护，
+     * 所以这里不检查 trip 状态，只校验狗存在。
+     */
+    async function deployGuardDog(dogIdInput: unknown) {
+        const dogId = str(dogIdInput);
+        if (!dogId || dogId === '0')
+            fail('宠物犬 id 无效', 'TRAVEL_INPUT_INVALID');
+        if (!dogById.has(dogId))
+            fail('宠物犬不存在', 'TRAVEL_INPUT_INVALID');
+        return serializeMutation(async () => {
+            const type = types.DeployDogRequest;
+            if (!type)
+                fail('协议类型缺失: DeployDogRequest', 'TRAVEL_PROTO_MISSING');
+            const request = type.encode(type.fromObject({ dog_id: Number(dogId) })).finish();
+            const { body, meta } = await sendMsgAsync(DOG_SERVICE, 'DeployDog', Buffer.from(request));
+            const errorCode = Number(meta?.error_code ?? 0);
+            if (errorCode !== 0) {
+                const detail = String(meta?.error_message || '');
+                fail(`启用看护被拒绝（code=${errorCode}${detail ? ` ${detail}` : ''}）`, 'TRAVEL_REJECTED');
+            }
+            const reply = types.DeployDogReply ? types.DeployDogReply.decode(body) : {};
+            const raw = reply?.dog_id;
+            const deployed = raw == null ? '' : String(str(raw));
+            const guardId = deployed === '0' ? dogId : deployed;
+            return { ok: true, dogId: guardId, guardDogId: guardId, name: dogName(guardId) };
+        });
+    }
+
     async function claimInitialItem() {
         return serializeMutation(async () => {
             const reply = await rpc('ClaimInitialItem', 'TravelClaimInitialItemReply', 'TravelClaimInitialItemReply');
@@ -681,6 +736,7 @@ function createTravelService(deps: any) {
         refuseTravelInvite: (_accountId: any, uid: any) => replyInvite(uid, false),
         claimTravelInitialItem: () => claimInitialItem(),
         withdrawTravelDog: (_accountId: any) => withdrawGuardDog(),
+        deployTravelDog: (_accountId: any, dogId: unknown) => deployGuardDog(dogId),
         getTravelMap: () => getTravelMap(),
         getTravelDiaries: () => getTravelDiaries(),
         getTravelPass: () => getTravelPass(),

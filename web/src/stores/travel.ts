@@ -172,6 +172,8 @@ export interface TravelActivityDto {
     inviteCode: string
     /** 本次已结伴的同游人数（TravelData.field 11.4），>0 时不能再邀请 */
     companionCount: number
+    /** 正在同游的好友（ListSentInvites state=6 的行；接受方可能为空，只剩人数） */
+    companions: Array<{ uid: string, nickname: string, avatar: string }>
     alreadyCompanion: boolean
     /** 出发后 60 分钟内可邀请 */
     inviteWindowSec: number
@@ -380,6 +382,23 @@ export const useTravelStore = defineStore('travel', () => {
     }, () => load(id, true))
   }
 
+  /**
+   * 启用看护（DogService.DeployDog）。守护与旅行只对同一只狗互斥：
+   * 另一只狗在旅途中也能给这只狗启用看护，所以这里不做旅行前置判断。
+   */
+  function deployGuardDog(accountId: string, dogId: string) {
+    const id = String(accountId || '')
+    return mutate('deployDog', async () => {
+      const response = await api.post('/api/activity-center/travel/dog/deploy', { dogId }, {
+        headers: { 'x-account-id': id },
+        skipErrorToast: true,
+      } as any)
+      const result = payload<{ ok: boolean, dogId: string, name?: string }>(response)
+      notice.value = `${result.name || '宠物'} 已开始看护，可随时收回`
+      return result
+    }, () => load(id, true))
+  }
+
   function claimInitial(accountId: string) {
     const id = String(accountId || '')
     return mutate('initial', async () => {
@@ -417,6 +436,7 @@ export const useTravelStore = defineStore('travel', () => {
     claimPass,
     claimInitial,
     withdrawGuardDog,
+    deployGuardDog,
     clearFeedback,
   }
 })
