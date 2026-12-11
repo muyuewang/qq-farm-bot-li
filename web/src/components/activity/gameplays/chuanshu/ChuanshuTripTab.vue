@@ -285,9 +285,12 @@ watch(selectedFood, () => {
     foodCount.value = maxPortion.value
 })
 
-/** 已解锁但库存为 0 的食物可以点开购买；未解锁只能看等级条件。 */
+/**
+ * 已解锁且上架商店的食物随时可买，和库存无关——买过一份后仍要能继续补货。
+ * 未解锁只显示等级条件，不开放购买。
+ */
 function canBuyFood(food?: TravelFoodDto | null): boolean {
-  return !!food && food.unlocked && food.owned <= 0 && !!food.shop?.goodsId && food.price > 0
+  return !!food && food.unlocked && !!food.shop?.goodsId && food.price > 0
 }
 
 const buyTargetId = ref('')
@@ -333,14 +336,13 @@ function priceText(value: number): string {
   return n.toLocaleString('zh-CN')
 }
 
+/** 点卡片只做选中；购买走卡片上独立的「购买」按钮。 */
 function selectFood(food: TravelFoodDto) {
-  if (foodUsable(food)) {
-    if (foodId.value !== food.id)
-      foodCount.value = 1
-    foodId.value = food.id
+  if (!foodUsable(food))
     return
-  }
-  openBuy(food)
+  if (foodId.value !== food.id)
+    foodCount.value = 1
+  foodId.value = food.id
 }
 
 function setCount(next: number) {
@@ -670,15 +672,17 @@ function submitInvite() {
           <span class="field__hint">可带多份，时长按份数叠加</span>
         </div>
         <div class="picks">
-          <button
+          <div
             v-for="food in foods"
             :key="food.id"
-            type="button"
-            class="pick"
-            :class="{ 'pick--on': foodId === food.id, 'pick--off': !food.unlocked, 'pick--buy': canBuyFood(food) }"
-            :disabled="!foodUsable(food) && !canBuyFood(food)"
-            :title="canBuyFood(food) ? `点击购买并放入行囊（${food.currency || '金币'} ${priceText(food.price)}/份）` : undefined"
+            class="pick pick--food"
+            :class="{ 'pick--on': foodId === food.id, 'pick--off': !food.unlocked }"
+            role="button"
+            :aria-label="`选中 ${food.name}`"
+            :tabindex="foodUsable(food) ? 0 : -1"
             @click="selectFood(food)"
+            @keydown.enter.prevent="selectFood(food)"
+            @keydown.space.prevent="selectFood(food)"
           >
             <span class="pick__art">
               <img v-if="food.image" :src="travelAsset(food.image)" alt="" loading="lazy">
@@ -693,15 +697,20 @@ function submitInvite() {
               <b>{{ food.name }}</b>
               <small>{{ durationShort(food.travelMinutes) }}/份 · {{ food.owned > 0 ? `库存 ${food.owned}` : '库存 0' }}</small>
               <small v-if="!food.unlocked" class="pick__lock">Lv.{{ food.unlockLevel }} 解锁</small>
-              <small v-else-if="canBuyFood(food)" class="pick__price pick__price--buy">
-                <span class="cur" :class="food.shop?.currencyId === '1004' ? 'cur--diamond' : 'cur--gold'">{{ food.currency || '金币' }}</span>
-                {{ priceText(food.price) }} · 点击购买
-              </small>
               <small v-else-if="food.price > 0" class="pick__price">
-                {{ food.currency }} {{ priceText(food.price) }}
+                <span class="cur" :class="food.shop?.currencyId === '1004' ? 'cur--diamond' : 'cur--gold'">{{ food.currency || '金币' }}</span>
+                {{ priceText(food.price) }}/份
               </small>
             </span>
-          </button>
+            <button
+              v-if="canBuyFood(food)"
+              type="button"
+              class="pick__buy"
+              :aria-label="`购买 ${food.name}`"
+              :title="`购买 ${food.name}（${food.currency || '金币'} ${priceText(food.price)}/份）`"
+              @click.stop="openBuy(food)"
+            >购买</button>
+          </div>
         </div>
       </div>
 
@@ -1640,7 +1649,7 @@ function submitInvite() {
   cursor: pointer;
   transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
 }
-.pick:hover:not(:disabled) {
+.pick:hover:not(:disabled):not(.pick--off) {
   border-color: var(--ui-border-strong);
   transform: translateY(-1px);
 }
@@ -2338,22 +2347,27 @@ function submitInvite() {
   background: linear-gradient(180deg, #8ecb62, #66a844);
 }
 
-/* 库存为 0 但已解锁的食物：卡片本身变成购买入口 */
-.pick--buy {
-  border-style: dashed;
-  border-color: color-mix(in srgb, var(--chuanshu-accent) 46%, var(--ui-border));
-  background: color-mix(in srgb, var(--chuanshu-accent) 6%, var(--ui-surface-solid));
-}
-.pick--buy:hover:not(:disabled) {
-  border-style: solid;
-  border-color: var(--chuanshu-accent);
-}
-.pick__price--buy {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
+/* 食物卡片：左侧选中区 + 右侧常驻「购买」按钮 */
+.pick__buy {
+  flex: none;
+  align-self: center;
+  margin-left: auto;
+  padding: 5px 10px;
+  border: 1px solid color-mix(in srgb, var(--chuanshu-accent) 52%, var(--ui-border));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--chuanshu-accent) 10%, var(--ui-surface-solid));
   color: var(--chuanshu-accent);
-  font-weight: 600;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.pick__buy:hover {
+  background: var(--chuanshu-accent);
+  border-color: var(--chuanshu-accent);
+  color: #fff;
 }
 .cur {
   display: inline-grid;
