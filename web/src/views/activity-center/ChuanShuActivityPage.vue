@@ -12,7 +12,7 @@ const emit = defineEmits<{ back: [] }>()
 const accountStore = useAccountStore()
 const travelStore = useTravelStore()
 const { currentAccountId } = storeToRefs(accountStore)
-const { pass, passLoading, error, actionError, notice, pending } = storeToRefs(travelStore)
+const { pass, passLoading, error, pending } = storeToRefs(travelStore)
 
 const now = ref(Math.floor(Date.now() / 1000))
 
@@ -84,12 +84,6 @@ function claimPass() {
       </div>
 
       <main v-else class="chuanshu__body">
-        <div v-if="actionError" class="chuanshu__message chuanshu__message--error" role="status">
-          {{ actionError }}
-        </div>
-        <div v-else-if="notice" class="chuanshu__message" role="status">
-          {{ notice }}
-        </div>
         <ChuanshuPassTab
           :pass="pass"
           :pending="pendingMap.claimPass"
@@ -191,20 +185,6 @@ function claimPass() {
   color: var(--ui-ink);
   background: var(--ui-surface-solid);
   cursor: pointer;
-}
-.chuanshu__message {
-  margin-bottom: 10px;
-  padding: 8px 12px;
-  border: 1px solid var(--ui-border);
-  border-radius: 10px;
-  font-size: 11.5px;
-  color: var(--ui-primary);
-  background: var(--ui-primary-soft);
-}
-.chuanshu__message--error {
-  color: var(--ui-danger);
-  background: var(--ui-danger-soft);
-  border-color: color-mix(in srgb, var(--ui-danger) 26%, transparent);
 }
 @media (max-width: 720px) {
   .chuanshu__head {
