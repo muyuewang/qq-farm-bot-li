@@ -275,6 +275,25 @@ function createDataProvider(options: DataProviderOptions) {
         importYishuHuanfuShareKey: (accountRef: string, gid: unknown, text: unknown) => (
             callWorkerApi(resolveAccountRefId(accountRef), 'importYishuHuanfuShareKey', gid, text)
         ),
+        // 川蜀纪行 · 宠物旅行（活动 2026122501）。路由方法名与 activity-center 导出一一对应。
+        getTravelActivity: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'getTravelActivity'),
+        getTravelMap: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'getTravelMap'),
+        getTravelDiaries: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'getTravelDiaries'),
+        getTravelPass: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'getTravelPass'),
+        claimTravelPass: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'claimTravelPass'),
+        placeTravelItem: (accountRef: string, input: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'placeTravelItem', input)
+        ),
+        sendTravelInvite: (accountRef: string, uid: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'sendTravelInvite', uid)
+        ),
+        acceptTravelInvite: (accountRef: string, uid: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'acceptTravelInvite', uid)
+        ),
+        refuseTravelInvite: (accountRef: string, uid: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'refuseTravelInvite', uid)
+        ),
+        claimTravelInitialItem: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'claimTravelInitialItem'),
         giftQixiSachet: (accountRef: string, friendGid: unknown, messageTextId: unknown = 15) => (
             callWorkerApi(resolveAccountRefId(accountRef), 'giftQixiSachet', friendGid, messageTextId)
         ),

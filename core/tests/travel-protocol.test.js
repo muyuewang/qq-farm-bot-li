@@ -171,7 +171,7 @@ test('旅行中的 GetTravelInfo 给出完整时间窗', async () => {
     assert.equal(activity.trip.inviteCode, 'cc29ddc1-1aa5-4d6e-976c-7222cd9c790d');
 });
 
-test('活动 DTO 汇总配置表：11 城、10 食物、40 张明信片', async () => {
+test('活动 DTO 汇总配置表：11 城、10 食物、5 玩具、40 张明信片', async () => {
     const types = await loadTypes();
     const { service } = buildHarness(types, replies);
     const activity = await service.getTravelActivity(undefined);
@@ -179,7 +179,7 @@ test('活动 DTO 汇总配置表：11 城、10 食物、40 张明信片', async 
     assert.equal(activity.cities.length, 11);
     assert.equal(activity.cities.filter(city => city.hidden).length, 1, '熊猫基地是隐藏地点');
     assert.equal(activity.foods.length, 10);
-    assert.equal(activity.toys.length, 4);
+    assert.equal(activity.toys.length, 5);
     assert.equal(activity.collection.total, 40);
     assert.equal(activity.collection.owned, 0);
     assert.deepEqual(
@@ -193,4 +193,26 @@ test('活动 DTO 汇总配置表：11 城、10 食物、40 张明信片', async 
     assert.equal(teahouse.owned, false);
     assert.equal(activity.diaries.length, 20);
     assert.equal(activity.invites.sent.length, 5);
+});
+
+// 路由 → provider → worker 是两段手写白名单，漏一处就只会在运行时炸
+// `ctx.provider[providerMethod] is not a function`（2026-12-11 真实踩过）。
+// 这条用例把三处方法名钉在一起，新增路由时不用靠记性。
+test('旅行路由用到的每个方法在 provider 与 worker 都有实现', () => {
+    const routeSrc = fs.readFileSync(
+        path.join(__dirname, '..', 'src', 'controllers', 'admin', 'activity-center', 'travel-routes.ts'),
+        'utf8',
+    );
+    const providerSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'runtime', 'data-provider.ts'), 'utf8');
+    const workerSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'core', 'worker.ts'), 'utf8');
+
+    const names = new Set();
+    for (const match of routeSrc.matchAll(/mountGet\([^,]+,\s*'([A-Za-z0-9_]+)'/g)) names.add(match[1]);
+    for (const match of routeSrc.matchAll(/ctx\.provider\.([A-Za-z0-9_]+)\(/g)) names.add(match[1]);
+
+    assert.ok(names.size >= 10, `应解析出至少 10 个方法，实际 ${names.size}`);
+    const missingProvider = [...names].filter(name => !new RegExp(`\\b${name}:`).test(providerSrc));
+    const missingWorker = [...names].filter(name => !workerSrc.includes(`case '${name}':`));
+    assert.deepEqual(missingProvider, [], 'data-provider 缺少这些方法');
+    assert.deepEqual(missingWorker, [], 'worker 缺少这些 case');
 });
