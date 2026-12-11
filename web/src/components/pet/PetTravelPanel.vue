@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ActivityTabKey } from '@/stores/activity-center'
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ChuanshuMapTab, ChuanshuMemoryTab, ChuanshuTripTab } from '@/components/activity/gameplays/chuanshu'
 import { useAccountStore } from '@/stores/account'
 import { useTravelStore } from '@/stores/travel'
@@ -11,7 +11,7 @@ import { useTravelStore } from '@/stores/travel'
  * 只保留 trip / map / memory 三个 tab，川蜀纪行(pass) 仍留在活动中心。
  */
 
-type TravelTab = Extract<ActivityTabKey, 'trip' | 'map' | 'memory'>
+type TravelTab = Extract<ActivityTabKey, 'trip' | 'map' | 'memory'> | 'coop' | 'diary'
 
 const accountStore = useAccountStore()
 const travelStore = useTravelStore()
@@ -23,13 +23,13 @@ const companion = ref<{ uid: string, inviteCode: string, nickname: string } | nu
 
 const TABS: Array<{ key: TravelTab, label: string }> = [
   { key: 'trip', label: '宠物旅行' },
+  { key: 'coop', label: '同游' },
   { key: 'map', label: '游历地图' },
   { key: 'memory', label: '旅行纪念' },
+  { key: 'diary', label: '游历日记' },
 ]
 
 const activeTab = ref<TravelTab>('trip')
-const now = ref(Math.floor(Date.now() / 1000))
-let clockTimer: ReturnType<typeof setInterval> | null = null
 
 function accountId() {
   return String(currentAccountId.value || '')
@@ -38,18 +38,6 @@ function accountId() {
 /** 旅行中「自己」的那张头像：账号资料里的头像与昵称 */
 const selfAvatar = computed(() => String(accountStore.currentAccount?.avatar || ''))
 const selfName = computed(() => String(accountStore.currentAccount?.nick || accountStore.currentAccount?.name || '我'))
-
-const remainingText = computed(() => {
-  const end = activity.value?.endTime ?? 0
-  if (!end)
-    return ''
-  const left = end - now.value
-  if (left <= 0)
-    return '本轮旅行活动已结束'
-  const days = Math.floor(left / 86400)
-  const hours = Math.floor((left % 86400) / 3600)
-  return days > 0 ? `剩余 ${days} 天 ${hours} 小时` : `剩余 ${hours} 小时`
-})
 
 const pendingMap = computed<Record<string, boolean>>(() => pending.value ?? {})
 
@@ -60,16 +48,7 @@ async function refresh() {
   await travelStore.load(id, true)
 }
 
-onMounted(() => {
-  refresh()
-  clockTimer = setInterval(() => {
-    now.value = Math.floor(Date.now() / 1000)
-  }, 30000)
-})
-onUnmounted(() => {
-  if (clockTimer)
-    clearInterval(clockTimer)
-})
+refresh()
 
 watch(currentAccountId, () => {
   companion.value = null
@@ -153,7 +132,7 @@ function claimInitial() {
     <div class="pet-travel__head">
       <div class="pet-travel__title">
         <h2>宠物旅行</h2>
-        <p>{{ remainingText || '带上食物与玩具，让宠物出门游历' }}</p>
+        <p>常驻玩法 · 带上食物与玩具，让宠物出门游历</p>
       </div>
       <button type="button" class="pet-travel__refresh" :disabled="loading" @click="refresh">
         {{ loading ? '刷新中…' : '刷新' }}
@@ -197,7 +176,8 @@ function claimInitial() {
       </div>
 
       <ChuanshuTripTab
-        v-if="activeTab === 'trip'"
+        v-if="activeTab === 'trip' || activeTab === 'coop'"
+        :section="activeTab === 'coop' ? 'coop' : 'main'"
         :activity="activity"
         :pending="pendingMap"
         :action-error="actionError"
@@ -221,7 +201,8 @@ function claimInitial() {
       />
       <ChuanshuMapTab v-else-if="activeTab === 'map'" :activity="activity" />
       <ChuanshuMemoryTab
-        v-else
+        v-else-if="activeTab === 'memory' || activeTab === 'diary'"
+        :section="activeTab === 'diary' ? 'diary' : 'memory'"
         :activity="activity"
         :card-holders="travelStore.cardHolders"
         :pending="pendingMap"

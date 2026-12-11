@@ -15,6 +15,8 @@ const props = defineProps<{
   selfName?: string
   /** 已领取的信件记录（服务端领完即删，本地留档） */
   letterLog?: TravelLetterLogDto[]
+  /** main = 出行准备；coop = 拆出来的同游页（结构共用，样式不必复制） */
+  section?: 'main' | 'coop'
 }>()
 const emit = defineEmits<{
   'place': [{ foodId: string, foodCount: number, toyId: string, dogId: string, companionUid?: string, inviteCode?: string }]
@@ -492,7 +494,7 @@ function submitInvite() {
 
 <template>
   <div class="trip">
-    <section class="hero" :class="{ 'hero--running': running }">
+    <section v-if="section !== 'coop'" class="hero" :class="{ 'hero--running': running }">
       <div class="hero__top">
         <div class="hero__who">
           <span class="hero__avatar">
@@ -577,7 +579,7 @@ function submitInvite() {
     </section>
 
     <!-- 宠物寄回来的信：有就置顶提醒，点领取拿奖励（抓包 20 金豆豆） -->
-    <section v-if="letters.length" class="mailbox">
+    <section v-if="section !== 'coop' && letters.length" class="mailbox">
       <span class="mailbox__badge" aria-hidden="true">信</span>
       <div class="mailbox__text">
         <b>{{ firstLetter?.dogName }} 寄来一封信</b>
@@ -594,7 +596,7 @@ function submitInvite() {
     </section>
 
     <!-- 来信记录：信件领完服务端就删了，这里留一份本地账，能看到领过什么 -->
-    <section v-if="letterRecords.length" class="letterlog">
+    <section v-if="section !== 'coop' && letterRecords.length" class="letterlog">
       <button type="button" class="letterlog__head" :aria-expanded="logOpen" @click="logOpen = !logOpen">
         <span class="letterlog__icon" aria-hidden="true">✉</span>
         <span class="letterlog__title">来信记录</span>
@@ -612,7 +614,7 @@ function submitInvite() {
       </ul>
     </section>
 
-    <section class="picker">
+    <section v-if="section !== 'coop'" class="picker">
       <header class="picker__head">
         <h3>准备出发</h3>
         <span>食物决定去向，玩具影响事件</span>
@@ -821,7 +823,7 @@ function submitInvite() {
       </div>
     </section>
 
-    <section class="company">
+    <section v-if="section === 'coop'" class="company">
       <header class="picker__head">
         <h3>同游</h3>
         <span>{{ alreadyCompanion ? '已有同行，不能再邀请好友' : '邀请好友一起旅行，同游可加速行程' }}</span>
