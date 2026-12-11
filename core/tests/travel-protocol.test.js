@@ -202,7 +202,9 @@ test('活动 DTO 汇总配置表：11 城、10 食物、5 玩具、40 张明信�
     assert.equal(teahouse.rarity, 1);
     assert.equal(teahouse.city, '成都');
     assert.equal(teahouse.owned, false);
-    assert.equal(activity.diaries.length, 20);
+    // 信纸模板来自 catalog.letters；真正的游记日记走 GetDiaries（夹具里未提供，为空）
+    assert.equal(activity.letterTemplates.length, 20);
+    assert.ok(Array.isArray(activity.diaries));
     assert.equal(activity.invites.sent.length, 5);
 });
 
@@ -486,4 +488,29 @@ test('同行名单：TravelData.field 11 是 repeated 好友，人数 = 列表�
     assert.equal(dto.invites.companions[0].nickname, '非仙');
     assert.equal(dto.invites.companionCount, 1);
     assert.equal(dto.invites.alreadyCompanion, true);
+});
+
+test('行囊购买：BuyGoodsRequest {goods_id:30001,num:1} 与抓包字节一致', async () => {
+    const root = new protobuf.Root();
+    await root.load([
+        path.join(__dirname, '../src/proto/shoppb.proto'),
+        path.join(__dirname, '../src/proto/corepb.proto'),
+    ], { keepCase: true });
+    const request = root.lookupType('gamepb.shoppb.BuyGoodsRequest');
+    const bytes = request.encode(request.fromObject({ goods_id: 30001, num: 1 })).finish();
+    // 2026-12-11「购买行囊食物2.har」SEND 解密后的 6 字节真实请求体
+    assert.equal(bytes.toString('hex'), '08b1ea011001');
+    const decoded = request.decode(bytes);
+    assert.equal(String(decoded.goods_id), '30001');
+    assert.equal(String(decoded.num), '1');
+
+    // 回包 get_items / cost_items 是 repeated corepb.Item，字段号与项目内其他奖励一致
+    const reply = root.lookupType('gamepb.shoppb.BuyGoodsReply');
+    const replyBytes = reply.encode(reply.fromObject({
+        get_items: [{ id: 8010011, count: 1 }],
+        cost_items: [{ id: 1001, count: 10000 }],
+    })).finish();
+    const replyDecoded = reply.decode(replyBytes);
+    assert.equal(String(replyDecoded.get_items[0].id), '8010011');
+    assert.equal(String(replyDecoded.cost_items[0].count), '10000');
 });

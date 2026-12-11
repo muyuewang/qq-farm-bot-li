@@ -1,7 +1,7 @@
 {
     "activity_id": "2026122501",
     "group_id": "2026122500",
-    "generated_at": "2026-12-11T10:03:14.248Z",
+    "generated_at": "2026-12-11T10:48:58.160Z",
     "source": "tools/json/allconfig/Travel*.json + core/src/gameConfig/ItemInfo.json",
     "area": {
         "area_id": 1,
@@ -873,10 +873,13 @@
             "rarity_color": "D2C5AC",
             "desc": "有概率去到成都或者都江堰",
             "shop": {
+                "goods_id": "30001",
                 "price": 10000,
                 "currency_id": "1001",
                 "currency": "金币",
-                "cond": "最低旅行等级:1"
+                "cond": "最低旅行等级:1",
+                "item_count": 1,
+                "one_buy_count": 99
             }
         },
         {
@@ -893,10 +896,13 @@
             "rarity_color": "D1A21E",
             "desc": "有概率去到成都或者都江堰；并有概率获得更丰厚的奖励。",
             "shop": {
+                "goods_id": "30004",
                 "price": 20,
                 "currency_id": "1004",
                 "currency": "钻石",
-                "cond": "最低旅行等级:1"
+                "cond": "最低旅行等级:1",
+                "item_count": 1,
+                "one_buy_count": 99
             }
         },
         {
@@ -913,10 +919,13 @@
             "rarity_color": "D2C5AC",
             "desc": "有概率去到自贡或者宜宾",
             "shop": {
+                "goods_id": "30005",
                 "price": 10000,
                 "currency_id": "1001",
                 "currency": "金币",
-                "cond": "最低旅行等级:6"
+                "cond": "最低旅行等级:6",
+                "item_count": 1,
+                "one_buy_count": 99
             }
         },
         {
@@ -933,10 +942,13 @@
             "rarity_color": "D1A21E",
             "desc": "有概率旅行去自贡和宜宾；并有概率获得更丰厚的奖励。",
             "shop": {
+                "goods_id": "30008",
                 "price": 20,
                 "currency_id": "1004",
                 "currency": "钻石",
-                "cond": "最低旅行等级:6"
+                "cond": "最低旅行等级:6",
+                "item_count": 1,
+                "one_buy_count": 99
             }
         },
         {
@@ -953,10 +965,13 @@
             "rarity_color": "D2C5AC",
             "desc": "有概率旅行去广元和南充。",
             "shop": {
+                "goods_id": "30009",
                 "price": 10000,
                 "currency_id": "1001",
                 "currency": "金币",
-                "cond": "最低旅行等级:11"
+                "cond": "最低旅行等级:11",
+                "item_count": 1,
+                "one_buy_count": 99
             }
         },
         {
@@ -973,10 +988,13 @@
             "rarity_color": "D1A21E",
             "desc": "有概率旅行去广元和南充；并有概率获得更丰厚的奖励。",
             "shop": {
+                "goods_id": "30012",
                 "price": 20,
                 "currency_id": "1004",
                 "currency": "钻石",
-                "cond": "最低旅行等级:11"
+                "cond": "最低旅行等级:11",
+                "item_count": 1,
+                "one_buy_count": 99
             }
         },
         {
@@ -993,10 +1011,13 @@
             "rarity_color": "D2C5AC",
             "desc": "有概率旅行去绵阳和康定。",
             "shop": {
+                "goods_id": "30013",
                 "price": 10000,
                 "currency_id": "1001",
                 "currency": "金币",
-                "cond": "最低旅行等级:16"
+                "cond": "最低旅行等级:16",
+                "item_count": 1,
+                "one_buy_count": 99
             }
         },
         {
@@ -1013,10 +1034,13 @@
             "rarity_color": "D1A21E",
             "desc": "有概率旅行去绵阳和康定；并有概率获得更丰厚的奖励。",
             "shop": {
+                "goods_id": "30016",
                 "price": 20,
                 "currency_id": "1004",
                 "currency": "钻石",
-                "cond": "最低旅行等级:16"
+                "cond": "最低旅行等级:16",
+                "item_count": 1,
+                "one_buy_count": 99
             }
         },
         {
@@ -1033,10 +1057,13 @@
             "rarity_color": "D2C5AC",
             "desc": "有概率旅行去攀枝花和稻城。",
             "shop": {
+                "goods_id": "30017",
                 "price": 10000,
                 "currency_id": "1001",
                 "currency": "金币",
-                "cond": "最低旅行等级:21"
+                "cond": "最低旅行等级:21",
+                "item_count": 1,
+                "one_buy_count": 99
             }
         },
         {
@@ -1053,10 +1080,13 @@
             "rarity_color": "D1A21E",
             "desc": "有概率旅行去攀枝花和稻城；并有概率获得更丰厚的奖励。",
             "shop": {
+                "goods_id": "30020",
                 "price": 20,
                 "currency_id": "1004",
                 "currency": "钻石",
-                "cond": "最低旅行等级:21"
+                "cond": "最低旅行等级:21",
+                "item_count": 1,
+                "one_buy_count": 99
             }
         }
     ],
@@ -1125,10 +1155,13 @@
             "skill_desc": "特长：看护率+30%",
             "icon": "icon_petTravel_dog_1",
             "shop": {
+                "goods_id": "13",
                 "price": 500000,
                 "currency_id": "1001",
                 "currency": "金币",
-                "cond": "最低等级:12"
+                "cond": "最低等级:12",
+                "item_count": 1,
+                "one_buy_count": 1
             }
         },
         {
@@ -1139,10 +1172,13 @@
             "skill_desc": "特长：看护率+50%",
             "icon": "icon_petTravel_dog_2",
             "shop": {
+                "goods_id": "14",
                 "price": 1000000,
                 "currency_id": "1001",
                 "currency": "金币",
-                "cond": "最低等级:20"
+                "cond": "最低等级:20",
+                "item_count": 1,
+                "one_buy_count": 1
             }
         },
         {
@@ -1153,10 +1189,13 @@
             "skill_desc": "特长：看护率+50%",
             "icon": "icon_petTravel_dog_3",
             "shop": {
+                "goods_id": "90011",
                 "price": 4800,
                 "currency_id": "1005",
                 "currency": "金豆豆",
-                "cond": "最低等级:8"
+                "cond": "最低等级:8",
+                "item_count": 1,
+                "one_buy_count": 1
             }
         },
         {

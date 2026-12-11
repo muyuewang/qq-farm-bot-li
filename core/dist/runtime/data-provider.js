@@ -185,6 +185,8 @@ function createDataProvider(options) {
         refuseTravelInvite: (accountRef, uid) => (callWorkerApi(resolveAccountRefId(accountRef), 'refuseTravelInvite', uid)),
         claimTravelInitialItem: (accountRef) => callWorkerApi(resolveAccountRefId(accountRef), 'claimTravelInitialItem'),
         claimTravelLetter: (accountRef) => callWorkerApi(resolveAccountRefId(accountRef), 'claimTravelLetter'),
+        /** 行囊食物购买：goods_id 来自 Goods.json，num 是购买份数 */
+        buyTravelFood: (accountRef, goodsId, count) => (callWorkerApi(resolveAccountRefId(accountRef), 'buyTravelFood', goodsId, count)),
         withdrawTravelDog: (accountRef) => callWorkerApi(resolveAccountRefId(accountRef), 'withdrawTravelDog'),
         deployTravelDog: (accountRef, dogId) => callWorkerApi(resolveAccountRefId(accountRef), 'deployTravelDog', dogId),
         /** 明信片碎片解锁 / 好友持卡查询（CardBookService） */

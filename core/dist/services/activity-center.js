@@ -605,6 +605,8 @@ module.exports = {
     refuseTravelInvite: travelService.refuseTravelInvite,
     claimTravelInitialItem: travelService.claimTravelInitialItem,
     claimTravelLetter: travelService.claimTravelLetter,
+    /** 行囊食物购买（TravelService.BuyGoods） */
+    buyTravelFood: travelService.buyTravelFood,
     /** 明信片：碎片解锁 + 好友持卡查询（CardBookService） */
     unlockTravelCard: travelService.unlockTravelCard,
     getTravelCardHolders: travelService.getTravelCardHolders,

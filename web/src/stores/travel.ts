@@ -13,6 +13,33 @@ export interface TravelItemDto {
   rarity: number
 }
 
+/**
+ * 游历日记（TravelService.GetDiaries）：每次旅行结束生成一条。
+ * 内容里的 <b> / <color=#rrggbb> 已在服务端拆成 segments，前端不碰 v-html。
+ */
+export interface TravelDiaryDto {
+  /** 1 = 已查看（界面盖「已查看」印章） */
+  state: number
+  createdAt: number
+  segments: Array<{ text: string, color: string, bold: boolean }>
+  /** 去标签纯文本：列表标题用（「我和【非仙】的比熊犬…」） */
+  text: string
+  city: string
+  cityId: string
+  dogName: string
+  dogId: string
+  /** 本次旅行的全部奖励 */
+  rewards: TravelItemDto[]
+  /** 「2026年12月11日」 */
+  dateText: string
+  /** 「晴」 */
+  weather: string
+  /** 同游好友昵称，单人旅行为空 */
+  companionName: string
+  /** 有同游好友：界面打「同游」标签 */
+  together: boolean
+}
+
 export interface TravelCardDto {
   id: string
   name: string
@@ -92,10 +119,16 @@ export interface TravelCollectionDto {
 }
 
 export interface TravelShopDto {
+  /** Goods.id，TravelService.BuyGoods 请求的 goods_id */
+  goodsId: string
   price: number
   currencyId: string
   currency: string
   cond: string
+  /** 每份商品实际给的食物数量 */
+  itemCount: number
+  /** 单次购买上限（Goods.one_buy_count，实测 99） */
+  oneBuyCount: number
 }
 
 export interface TravelFoodDto extends TravelItemDto {
@@ -107,6 +140,8 @@ export interface TravelFoodDto extends TravelItemDto {
   travelMinutes: number
   tag: string
   effects: string
+  /** 配置里的食物说明（如「有概率去到成都或者都江堰」） */
+  desc: string
   unlocked: boolean
   owned: number
   /** 解锁所需旅行等级（服务端档位 + 条件文案） */
@@ -138,11 +173,17 @@ export interface TravelDogDto {
   image: string
   /** 已拥有（未拥有的不能选） */
   unlocked: boolean
-  /** trip.field 2 的原始状态：0 空闲 / 2 旅行中 / 3 已归家待领取 / 4 疲劳中 */
+  /** trip.field 2 的原始状态：0 空闲 / 2 旅行中 / 3 休息中 / 4 疲劳中 */
   state: number
   /** 正在旅行 */
   busy: boolean
-  /** 已归家待领取结算（结案后回到 0） */
+  /** 休息中（旅行回来要歇，期间不能出游，界面显示倒计时） */
+  resting: boolean
+  /** 休息结束时间戳（trip.owned_dogs.field 2），0 表示不在休息 */
+  restEndTime: number
+  /** 距离休息结束还剩多少秒（服务端按当前时间算好） */
+  restRemainingSec: number
+  /** 兼容旧字段，恒为 false */
   pendingClaim: boolean
   /** 疲劳中（按好友侧枚举同义处理） */
   fatigued: boolean
@@ -219,6 +260,8 @@ export interface TravelActivityDto {
   }
   /** 每日赠送 / 索要剩余次数（GetDailyQuota）；卡册服务不可用时为 null */
   cardQuota: { giveLeft: number, askLeft: number } | null
+  /** 钱包余额：1001 金币 / 1004 钻石 / 1005 金豆豆 */
+  wallet: { gold: number, diamond: number, goldBean: number }
   trip: TravelTripDto
   /** 宠物游历等级 / 当前等级内经验 / 升到下一级所需经验 */
   level: number
@@ -238,7 +281,10 @@ export interface TravelActivityDto {
     cards: TravelCardDto[]
     rewards: TravelCollectionRewardDto[]
   }
-  diaries: Array<{ id: string, content: string, rewards: string }>
+  /** 游历日记（每次旅行结束一条，按时间倒序） */
+  diaries: TravelDiaryDto[]
+  /** 宠物寄信的信纸模板（与日记无关，只是文案表） */
+  letterTemplates: Array<{ id: string, content: string, rewards: string }>
   invites: {
     sent: TravelInviteDto[]
     received: TravelInviteDto[]
@@ -579,6 +625,34 @@ export const useTravelStore = defineStore('travel', () => {
     }, async () => {})
   }
 
+  /**
+   * 行囊食物购买（TravelService.BuyGoods）。
+   * 成功后整页刷新：背包库存、钱包余额、旅行进度都由 GetTravelInfo 重新下发。
+   */
+  function buyFood(accountId: string, input: { goodsId: string, count: number }) {
+    const id = String(accountId || '')
+    return mutate('buyFood', async () => {
+      const response = await api.post('/api/activity-center/travel/food/buy', {
+        goodsId: input.goodsId,
+        count: input.count,
+      }, {
+        headers: { 'x-account-id': id },
+        skipErrorToast: true,
+      } as any)
+      const result = payload<{
+        ok: boolean
+        goodsId: string
+        count: number
+        gained: Array<{ id: string, count: number, name: string }>
+      }>(response)
+      const gained = (result.gained || [])
+        .map(item => `${item.name || '道具'} ×${item.count}`)
+        .join('、')
+      notice.value = gained ? `已购买并放入行囊：${gained}` : '已购买并放入行囊'
+      return result
+    }, () => load(id, true))
+  }
+
   function claimInitial(accountId: string) {
     const id = String(accountId || '')
     return mutate('initial', async () => {
@@ -620,6 +694,7 @@ export const useTravelStore = defineStore('travel', () => {
     claimPass,
     claimInitial,
     claimLetter,
+    buyFood,
     unlockCard,
     loadCardHolders,
     withdrawGuardDog,
