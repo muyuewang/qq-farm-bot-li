@@ -6,8 +6,6 @@ import { GRAY_FILTER, travelAsset } from './assets'
 const props = defineProps<{
   activity: TravelActivityDto | null
   pending?: Record<string, boolean>
-  actionError?: string
-  notice?: string
   /** 接受邀请后待出发的同游伙伴，出发时原样带给服务端 */
   companion?: { uid: string, inviteCode: string, nickname: string } | null
   /** 当前账号头像/昵称：旅行中要与同行好友一起展示，区分单人和结伴 */
@@ -854,12 +852,6 @@ function submitInvite() {
       </div>
 
       <div class="picker__foot">
-        <p v-if="actionError" class="feedback feedback--error">
-          {{ actionError }}
-        </p>
-        <p v-else-if="notice" class="feedback">
-          {{ notice }}
-        </p>
         <button
           type="button"
           class="picker__go"
@@ -1971,14 +1963,6 @@ function submitInvite() {
   justify-content: space-between;
   gap: 12px;
   margin-top: 4px;
-}
-.feedback {
-  margin: 0;
-  font-size: 11.5px;
-  color: var(--ui-primary);
-}
-.feedback--error {
-  color: var(--ui-danger);
 }
 .picker__go {
   margin-left: auto;

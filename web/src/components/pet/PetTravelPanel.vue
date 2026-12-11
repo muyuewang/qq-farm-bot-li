@@ -16,7 +16,7 @@ type TravelTab = Extract<ActivityTabKey, 'trip' | 'map' | 'memory'> | 'coop' | '
 const accountStore = useAccountStore()
 const travelStore = useTravelStore()
 const { currentAccountId } = storeToRefs(accountStore)
-const { activity, loading, error, actionError, notice, pending } = storeToRefs(travelStore)
+const { activity, loading, error, pending } = storeToRefs(travelStore)
 
 /** 接受邀请后待出发的同游伙伴：服务端没有独立的「接受」接口，出发时把 uid + 邀请码一起带上即可。 */
 const companion = ref<{ uid: string, inviteCode: string, nickname: string } | null>(null)
@@ -53,11 +53,7 @@ refresh()
 watch(currentAccountId, () => {
   companion.value = null
   activeTab.value = 'trip'
-  travelStore.clearFeedback()
   void refresh()
-})
-watch(activeTab, () => {
-  travelStore.clearFeedback()
 })
 
 function place(input: { foodId: string, foodCount?: number, toyId: string, dogId: string, companionUid?: string, inviteCode?: string }) {
@@ -71,8 +67,9 @@ function place(input: { foodId: string, foodCount?: number, toyId: string, dogId
  */
 async function recallAndPlace(input: { foodId: string, foodCount?: number, toyId: string, dogId: string, companionUid?: string, inviteCode?: string }) {
   if (activity.value?.guardDogId) {
-    await travelStore.withdrawGuardDog(accountId())
-    if (travelStore.actionError)
+    // mutate 失败返回 null（并已弹失败 toast），收回没成功就别继续出发
+    const withdrawn = await travelStore.withdrawGuardDog(accountId())
+    if (!withdrawn)
       return
   }
   place(input)
@@ -158,20 +155,11 @@ function claimInitial() {
     </div>
 
     <div v-else class="pet-travel__body">
-      <div v-if="actionError" class="pet-travel__message pet-travel__message--error" role="status">
-        {{ actionError }}
-      </div>
-      <div v-else-if="notice" class="pet-travel__message" role="status">
-        {{ notice }}
-      </div>
-
       <ChuanshuTripTab
         v-if="activeTab === 'trip' || activeTab === 'coop'"
         :section="activeTab === 'coop' ? 'coop' : 'main'"
         :activity="activity"
         :pending="pendingMap"
-        :action-error="actionError"
-        :notice="notice"
         :companion="companion"
         :self-avatar="selfAvatar"
         :self-name="selfName"
@@ -279,18 +267,5 @@ function claimInitial() {
   min-width: 0;
   flex-direction: column;
   gap: 12px;
-}
-.pet-travel__message {
-  padding: 8px 12px;
-  border: 1px solid var(--ui-border);
-  border-radius: 10px;
-  font-size: 11.5px;
-  color: var(--ui-primary);
-  background: var(--ui-primary-soft);
-}
-.pet-travel__message--error {
-  color: var(--ui-danger);
-  background: var(--ui-danger-soft);
-  border-color: color-mix(in srgb, var(--ui-danger) 26%, transparent);
 }
 </style>

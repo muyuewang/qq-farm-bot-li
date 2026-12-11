@@ -2,6 +2,7 @@ import type { ActivityRecord } from './activity-center'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import api from '@/api'
+import { useToastStore } from './toast'
 
 /** 川蜀纪行（宠物旅行）前端状态：独立 store，不复用活动中心快照，避免污染既有活动。 */
 
@@ -328,12 +329,14 @@ function payload<T>(response: any): T {
 function failMessage(error: unknown): string {
   const value = (error as ActivityRecord)?.response as ActivityRecord | undefined
   const data = (value?.data ?? {}) as ActivityRecord
-  const message = String(data.error || (error as Error)?.message || '请求失败')
-  // 兜底文案没有信息量，能拿到服务端原始原因就用原始原因
+  const message = String(data.error || (error as Error)?.message || '请求失败').trim()
+  // 服务端原始业务原因最清楚：兜底文案没信息量时直接用它，否则拼在后面
   const detail = String(data.errorDetail || '').trim()
-  if (detail && /^活动操作失败/.test(message))
+  if (!detail || detail === message)
+    return message
+  if (/^(活动操作失败|请求失败)/.test(message))
     return detail
-  return message
+  return `${message}：${detail}`
 }
 
 export const useTravelStore = defineStore('travel', () => {
@@ -342,8 +345,8 @@ export const useTravelStore = defineStore('travel', () => {
   const loading = ref(false)
   const passLoading = ref(false)
   const error = ref('')
-  const actionError = ref('')
-  const notice = ref('')
+  /** 操作成功/失败都走全局 toast，自动消失，不在页面里常驻 */
+  const toast = useToastStore()
   const pending = ref<Record<string, boolean>>({})
   const loadedAccountId = ref('')
   /** 已领信件记录：服务端领完就从 TravelData.field 9 删掉，只能自己在本地留档 */
@@ -439,15 +442,14 @@ export const useTravelStore = defineStore('travel', () => {
     if (pending.value[key])
       return null
     mark(key, true)
-    actionError.value = ''
-    notice.value = ''
     try {
       const result = await request()
       await reload()
       return result
     }
     catch (mutationError) {
-      actionError.value = failMessage(mutationError)
+      // 失败原因直接走 toast，描述清楚即可，不在页面里留常驻红条
+      toast.error(failMessage(mutationError))
       return null
     }
     finally {
@@ -474,7 +476,7 @@ export const useTravelStore = defineStore('travel', () => {
         skipErrorToast: true,
       } as any)
       const extra = input.foodCount && input.foodCount > 1 ? `（${input.foodCount} 份食物）` : ''
-      notice.value = input.companionUid ? `已与好友结伴出发${extra}` : `已出发，宠物开始旅行${extra}`
+      toast.success(input.companionUid ? `已与好友结伴出发${extra}` : `已出发，宠物开始旅行${extra}`)
       return payload<any>(response)
     }, () => load(id, true))
   }
@@ -487,7 +489,7 @@ export const useTravelStore = defineStore('travel', () => {
         skipErrorToast: true,
       } as any)
       const result = payload<{ inviteCode: string, expireMinutes: number }>(response)
-      notice.value = result.inviteCode ? `邀请已发出，邀请码 ${result.inviteCode.slice(0, 8)}…` : '邀请已发出'
+      toast.success(result.inviteCode ? `邀请已发出，邀请码 ${result.inviteCode.slice(0, 8)}…` : '邀请已发出')
       return result
     }, () => load(id, true))
   }
@@ -499,7 +501,7 @@ export const useTravelStore = defineStore('travel', () => {
         headers: { 'x-account-id': id },
         skipErrorToast: true,
       } as any)
-      notice.value = accept ? '已接受同游邀请' : '已拒绝同游邀请'
+      toast.success(accept ? '已接受同游邀请' : '已拒绝同游邀请')
       return payload<any>(response)
     }, () => load(id, true))
   }
@@ -512,7 +514,7 @@ export const useTravelStore = defineStore('travel', () => {
         skipErrorToast: true,
       } as any)
       const result = payload<{ claimed: number[], rewards: TravelItemDto[] }>(response)
-      notice.value = result.rewards.length ? `已领取 ${result.rewards.length} 份奖励` : '已领取'
+      toast.success(result.rewards.length ? `已领取 ${result.rewards.length} 份奖励` : '已领取')
       return result
     }, async () => {
       await load(id, true)
@@ -529,7 +531,7 @@ export const useTravelStore = defineStore('travel', () => {
         skipErrorToast: true,
       } as any)
       const result = payload<{ ok: boolean, dogId: string }>(response)
-      notice.value = result.dogId ? '宠物已收回，可以出门旅行了' : '已收回守护宠物'
+      toast.success(result.dogId ? '宠物已收回，可以出门旅行了' : '已收回守护宠物')
       return result
     }, () => load(id, true))
   }
@@ -546,7 +548,7 @@ export const useTravelStore = defineStore('travel', () => {
         skipErrorToast: true,
       } as any)
       const result = payload<{ ok: boolean, dogId: string, name?: string }>(response)
-      notice.value = `${result.name || '宠物'} 已开始看护，可随时收回`
+      toast.success(`${result.name || '宠物'} 已开始看护，可随时收回`)
       return result
     }, () => load(id, true))
   }
@@ -584,7 +586,7 @@ export const useTravelStore = defineStore('travel', () => {
         name: letter?.rewards.find(row => row.id === item.id)?.name || '',
       }))
       const gained = rewards.map(item => `${item.name || '道具'} ×${item.count}`).join('、')
-      notice.value = rewards.length ? `已领取信件奖励：${gained}` : '已领取信件'
+      toast.success(rewards.length ? `已领取信件奖励：${gained}` : '已领取信件')
       if (letter)
         rememberLetterClaim(id, letter, rewards)
       return result
@@ -600,9 +602,9 @@ export const useTravelStore = defineStore('travel', () => {
         skipErrorToast: true,
       } as any)
       const result = payload<{ ok: boolean, cardId: string, name: string, cost: number }>(response)
-      notice.value = result.cost
+      toast.success(result.cost
         ? `已用 ${result.cost} 个碎片解锁「${result.name}」`
-        : `已解锁「${result.name}」`
+        : `已解锁「${result.name}」`)
       return result
     }, () => load(id, true))
   }
@@ -648,7 +650,7 @@ export const useTravelStore = defineStore('travel', () => {
       const gained = (result.gained || [])
         .map(item => `${item.name || '道具'} ×${item.count}`)
         .join('、')
-      notice.value = gained ? `已购买并放入行囊：${gained}` : '已购买并放入行囊'
+      toast.success(gained ? `已购买并放入行囊：${gained}` : '已购买并放入行囊')
       return result
     }, () => load(id, true))
   }
@@ -660,14 +662,9 @@ export const useTravelStore = defineStore('travel', () => {
         headers: { 'x-account-id': id },
         skipErrorToast: true,
       } as any)
-      notice.value = '已领取初始道具'
+      toast.success('已领取初始道具')
       return payload<any>(response)
     }, () => load(id, true))
-  }
-
-  function clearFeedback() {
-    actionError.value = ''
-    notice.value = ''
   }
 
   return {
@@ -676,8 +673,6 @@ export const useTravelStore = defineStore('travel', () => {
     loading,
     passLoading,
     error,
-    actionError,
-    notice,
     pending,
     loadedAccountId,
     /** 已领信件记录（本地留档，按账号隔离） */
@@ -699,6 +694,5 @@ export const useTravelStore = defineStore('travel', () => {
     loadCardHolders,
     withdrawGuardDog,
     deployGuardDog,
-    clearFeedback,
   }
 })
