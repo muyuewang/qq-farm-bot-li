@@ -165,8 +165,8 @@ watch(() => props.activity, (value) => {
       || value.foods.find(food => food.owned > 0)?.id
       || ''
   }
-  if (!toyId.value) {
-    toyId.value = value.toys[0]?.id || ''
+  if (!toyId.value || !(value.toys.find(toy => toy.id === toyId.value)?.count > 0)) {
+    toyId.value = value.toys.find(toy => toy.count > 0)?.id || ''
   }
   if (!dogId.value || dogBlocked(value.dogs.find(dog => dog.id === dogId.value)).value) {
     dogId.value = value.dogs.find(dog => dog.unlocked && !dog.busy && !dog.guarding)?.id
@@ -675,7 +675,7 @@ function submitInvite() {
             :key="food.id"
             type="button"
             class="pick"
-            :class="{ 'pick--on': foodId === food.id, 'pick--off': !foodUsable(food), 'pick--buy': canBuyFood(food) }"
+            :class="{ 'pick--on': foodId === food.id, 'pick--off': !food.unlocked, 'pick--buy': canBuyFood(food) }"
             :disabled="!foodUsable(food) && !canBuyFood(food)"
             :title="canBuyFood(food) ? `点击购买并放入行囊（${food.currency || '金币'} ${priceText(food.price)}/份）` : undefined"
             @click="selectFood(food)"
@@ -736,7 +736,8 @@ function submitInvite() {
             :key="toy.id"
             type="button"
             class="pick pick--sm"
-            :class="{ 'pick--on': toyId === toy.id }"
+            :class="{ 'pick--on': toyId === toy.id, 'pick--off': toy.count <= 0 }"
+            :disabled="toy.count <= 0"
             @click="toyId = toy.id"
           >
             <span class="pick__art">
@@ -746,6 +747,7 @@ function submitInvite() {
             <span class="pick__body">
               <b>{{ toy.name }}</b>
               <small>{{ toy.desc || toy.type }}</small>
+              <small class="pick__stock">库存 {{ toy.count }}</small>
             </span>
           </button>
         </div>
@@ -1650,6 +1652,15 @@ function submitInvite() {
 .pick--off {
   cursor: not-allowed;
   background: var(--ui-surface-soft);
+}
+/* 没库存 / 未解锁：整卡灰掉，和游戏里一致的置灰态 */
+.pick--off .pick__art,
+.pick--off .pick__body {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+.pick__stock {
+  color: var(--ui-muted);
 }
 /* 未获得：唯一使用灰图/灰字的态 */
 .pick--lock {

@@ -1480,7 +1480,9 @@ async function handleApiCall(msg: any): Promise<void> {
                     result = await require('../services/activity-center').withdrawTravelDog();
                     break;
                 case 'deployTravelDog':
-                    result = await require('../services/activity-center').deployTravelDog(args[0]);
+                    // 服务层签名是 (accountId, dogId)，accountId 由 worker 持有，
+                    // 这里必须显式占位，否则 dogId 会被塞进 accountId 槽变成 undefined。
+                    result = await require('../services/activity-center').deployTravelDog(undefined, args[0]);
                     break;
                 case 'unlockTravelCard':
                     result = await require('../services/activity-center').unlockTravelCard(undefined, args[0]);
