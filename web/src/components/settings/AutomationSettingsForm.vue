@@ -521,6 +521,74 @@ const ranchFeedStages = [
       </details>
     </SettingsSection>
 
+    <!-- ==================== 常驻玩法：宠物旅行自动化 ==================== -->
+    <SettingsSection
+      v-if="!inRanch"
+      id="auto-travel"
+      :data-nav="nav ? '宠物旅行自动化' : undefined"
+      title="宠物旅行自动化"
+      subtitle="按加点自动选狗出游、缺货买食物，并自动领信件 / 游历结算 / 川蜀纪行奖励"
+      icon="i-carbon-earth"
+      tone="sky"
+    >
+      <div class="automation-grid automation-grid--wide">
+        <div class="automation-setting-item">
+          <BaseSwitch v-model="settings.automation.travel_auto_enabled" label="开启宠物旅行自动化" />
+        </div>
+        <div class="automation-setting-item">
+          <BaseSwitch v-model="settings.automation.travel_auto_start_trip" label="自动出游（已有旅行中的会跳过）" />
+        </div>
+        <div class="automation-setting-item">
+          <BaseSwitch v-model="settings.automation.travel_auto_claim_letter" label="自动领取信件奖励" />
+        </div>
+        <div class="automation-setting-item">
+          <BaseSwitch v-model="settings.automation.travel_auto_claim_settle" label="自动领取游历结算 / 日记奖励" />
+        </div>
+        <div class="automation-setting-item">
+          <BaseSwitch v-model="settings.automation.travel_auto_claim_pass" label="自动领取川蜀纪行战令" />
+        </div>
+      </div>
+
+      <div v-if="settings.automation.travel_auto_enabled && settings.automation.travel_auto_start_trip" class="automation-subpanel">
+        <div class="automation-grid">
+          <div class="automation-setting-item">
+            <BaseSwitch v-model="settings.automation.travel_auto_guard_swap" label="高加点狗在看护时自动收回并换岗" />
+          </div>
+          <div class="automation-setting-item">
+            <BaseSwitch v-model="settings.automation.travel_auto_buy_food" label="食物库存为 0 时自动购买" />
+          </div>
+        </div>
+        <div v-if="settings.automation.travel_auto_buy_food">
+          <div class="mb-2 text-sm text-gray-800 font-medium dark:text-gray-200">
+            允许用来买食物的货币（默认只开金币）
+          </div>
+          <div class="automation-grid automation-grid--wide">
+            <div class="automation-setting-item">
+              <BaseSwitch v-model="settings.automation.travel_auto_buy_allow_gold" label="金币" />
+            </div>
+            <div class="automation-setting-item">
+              <BaseSwitch v-model="settings.automation.travel_auto_buy_allow_coupon" label="点券" />
+            </div>
+            <div class="automation-setting-item">
+              <BaseSwitch v-model="settings.automation.travel_auto_buy_allow_diamond" label="钻石" />
+            </div>
+          </div>
+        </div>
+        <details class="automation-notes">
+          <summary>运行细节与出游条件</summary>
+          <p>
+            10 分钟检查一轮，首跑在连接就绪后约 3 分钟。先按「旅行加快 +X%」（加点）从高到低选狗：旅行中、休息中（带恢复倒计时）、疲劳中、未解锁、守护中的都不出游；如果加点最高的狗正在看护，先收回它，再重新按从高到低找狗，出发成功后让另一条空闲狗接替看护。已经有狗在旅行中就跳过本次出发。
+          </p>
+          <p>
+            食物优先选已解锁的高等级：库存为 0 时按上面允许使用的货币买 1 份，买完重读状态确认库存才出发；货币不在允许列表里就往下找下一份食物。玩具只从有库存的里挑，全没库存就不带玩具出发。领取、出发、购买都串行执行，笔间隔 800ms，整轮和其它自动任务共用同一把锁。
+          </p>
+        </details>
+      </div>
+      <p v-else class="mt-3 text-xs text-gray-500 dark:text-gray-400">
+        关闭后可在「个人 → 宠物 → 旅行」里手动出发与领取游历结算。
+      </p>
+    </SettingsSection>
+
     <!-- ==================== 农场：密友自动化 ==================== -->
     <SettingsSection
       v-if="!inRanch"

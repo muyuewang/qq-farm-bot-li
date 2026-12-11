@@ -23,6 +23,8 @@ const emit = defineEmits<{
   'withdraw-dog': []
   'deploy-dog': [string]
   'claim-letter': []
+  /** 归家后「游历结算 → 领取」（TravelService.ClaimSettle） */
+  'claim-settle': []
   /** 行囊食物库存为 0 时，点卡片打开购买弹层，确认后带 goods_id + 份数购买 */
   'buy-food': [{ goodsId: string, count: number }]
   'invite': [uid: string]
@@ -58,15 +60,17 @@ const toys = computed(() => props.activity?.toys ?? [])
 const dogs = computed(() => props.activity?.dogs ?? [])
 const trip = computed(() => props.activity?.trip ?? null)
 /**
- * 是否真的在旅行：以 dog_states 的 state=2（服务层映射为 busy）为准。
- * 不能再只看 trip.status——抓包里 status 有时仍是 0/2，但狗卡已显示「旅行中」，
- * 结果就是狗卡说在旅行、顶部却说「在家等你」，上下不一致。
+ * 是否真的在旅行：只看 dog_states 的 state=2（服务层映射为 busy）。
+ * status 是行程序号（第 1 次=1、第 2 次=2，领完结算=0），不是状态枚举：
+ * 归家待结算时 status 仍是上一次的序号，混进 running 会让领取按钮永远出不来。
  */
-const running = computed(() => dogs.value.some(dog => dog.busy) || trip.value?.status === 1)
+const running = computed(() => dogs.value.some(dog => dog.busy))
+/** 归家后弹出的「游历结算」待领：结算单 cities 非空且无已领标记（服务端算好下发） */
+const settlePending = computed(() => !running.value && props.activity?.settlePending === true)
 /** 本次出行的宠物犬（用它的头像替代文字占位） */
 const runningDog = computed(() => dogs.value.find(dog => dog.busy) || dogs.value.find(dog => dog.id === String(trip.value?.dogId || '')) || null)
 /** 回家休息中的狗：旅行归来要歇，顶部卡片同时给出休息倒计时 */
-const restingDog = computed(() => dogs.value.find(dog => dog.resting && !dog.busy) || null)
+const restingDog = computed(() => dogs.value.find(dog => isResting(dog) && !dog.busy) || null)
 /** 出行中的狗名：优先用配置名（牧羊犬），回退到后端 dogName，最后才是占位 */
 const runningDogName = computed(() => runningDog.value?.name || trip.value?.dogName || '宠物')
 /** 顶部标题与副标题：直接说清「哪只狗在旅行/在家」，不再出现 90002 这种编号 */
@@ -84,7 +88,7 @@ const missingMates = computed(() => Math.max(0, companionCount.value - mates.val
 /** 未出行时「宠物」栏显示当前选中的那只，出行中显示真正在路上的那只 */
 const selectedDogName = computed(() => dogs.value.find(dog => dog.id === dogId.value)?.name || '—')
 const factsDogName = computed(() => {
-  if (running.value)
+  if (running.value || settlePending.value)
     return runningDogName.value
   if (restingDog.value)
     return restingDog.value.name
@@ -140,6 +144,8 @@ function clockText(sec: number) {
 const heroTitle = computed(() => {
   if (running.value)
     return `${runningDogName.value}旅行中`
+  if (settlePending.value)
+    return `${runningDogName.value}旅行归来`
   if (restingDog.value)
     return `${restingDog.value.name}休息中`
   if (guardDog.value)
@@ -150,6 +156,8 @@ const heroTitle = computed(() => {
 const heroSubtitle = computed(() => {
   if (running.value)
     return `还需 ${durationText(remaining.value)} 归来，归家后带回明信片`
+  if (settlePending.value)
+    return '游历结算待领取，领完奖励才能再次出发'
   if (restingDog.value)
     return `还需 ${durationText(restLeft(restingDog.value))} 恢复，结束后可再次出发`
   if (guardDog.value)
@@ -166,11 +174,13 @@ watch(() => props.activity, (value) => {
       || value.foods.find(food => food.owned > 0)?.id
       || ''
   }
-  if (!toyId.value || !(value.toys.find(toy => toy.id === toyId.value)?.count > 0)) {
-    toyId.value = value.toys.find(toy => toy.count > 0)?.id || ''
+  if (!toyId.value || !(Number(value.toys.find(toy => toy.id === toyId.value)?.count ?? 0) > 0)) {
+    toyId.value = value.toys.find(toy => Number(toy.count) > 0)?.id || ''
   }
   if (!dogId.value || dogBlocked(value.dogs.find(dog => dog.id === dogId.value)).value) {
-    dogId.value = value.dogs.find(dog => dog.unlocked && !dog.busy && !dog.guarding)?.id
+    // 休息倒计时未走完的也不预选：服务端会拒绝让休息中的狗出发
+    dogId.value = value.dogs.find(dog => dog.unlocked && !dog.busy && !dog.guarding
+      && !dog.resting && !(dog.restRemainingSec > 0))?.id
       || value.trip.dogId
       || ''
   }
@@ -192,7 +202,7 @@ function dogBlocked(dog?: TravelDogDto | null): { value: boolean, reason: string
   if (dog.busy)
     return { value: true, reason: '旅行中' }
   // 旅行回来要休息，休息中不能出游（服务端同样拒绝），界面给倒计时
-  if (dog.resting)
+  if (isResting(dog))
     return { value: true, reason: `休息中 ${restClock(restLeft(dog))}` }
   if (dog.fatigued)
     return { value: true, reason: '疲劳中' }
@@ -213,6 +223,16 @@ function restLeft(dog: TravelDogDto): number {
     return dog.restRemainingSec || 0
   const nowSec = (props.activity?.serverTime ?? 0) + tickSinceLoad.value
   return Math.max(0, end - nowSec)
+}
+
+/**
+ * 是否休息中：state=3 或「休息结束时间戳还没到」都算。
+ * 2026-12-11「旅行首页看板狗狗怎么展示.har」实测：90003 的 owned_dogs.field 2
+ * 是未来的 1796998839，但 dog_states 已经是 0；只看 state 会把还在休息倒计时的狗
+ * 当成可出游，服务端却会拒绝。看板、狗卡、自动化三处统一用这个判定。
+ */
+function isResting(dog?: TravelDogDto | null): boolean {
+  return !!dog && (dog.resting === true || restLeft(dog) > 0)
 }
 
 /** 倒计时短格式：3:55:29 */
@@ -237,7 +257,7 @@ function dogTone(dog: TravelDogDto): DogTone {
     return 'guard'
   if (dog.busy)
     return 'trip'
-  if (dog.resting || dog.fatigued)
+  if (isResting(dog) || dog.fatigued)
     return 'rest'
   return 'idle'
 }
@@ -257,7 +277,7 @@ const guardDog = computed(() => {
 function canGuard(dog: TravelDogDto): boolean {
   if (!dog || !dog.unlocked)
     return false
-  if (dog.guarding || dog.busy || dog.resting || dog.fatigued)
+  if (dog.guarding || dog.busy || isResting(dog) || dog.fatigued)
     return false
   return !guardDog.value
 }
@@ -403,8 +423,8 @@ const heroClock = computed(() => {
   return ''
 })
 /** 宠物栏状态标签：和狗卡、标题用同一套判断，杜绝上下表述不一 */
-const heroTag = computed(() => running.value ? '旅行中' : restingDog.value ? '休息中' : guardDog.value ? '守护中' : '在家')
-const heroTone = computed(() => running.value ? 'go' : restingDog.value || guardDog.value ? 'rest' : 'home')
+const heroTag = computed(() => running.value ? '旅行中' : settlePending.value ? '结算待领' : restingDog.value ? '休息中' : guardDog.value ? '守护中' : '在家')
+const heroTone = computed(() => running.value || settlePending.value ? 'go' : restingDog.value || guardDog.value ? 'rest' : 'home')
 
 const received = computed<TravelInviteDto[]>(() => props.activity?.invites.received ?? [])
 const inviteCode = computed(() => props.activity?.invites.inviteCode ?? '')
@@ -504,7 +524,8 @@ function placePayload() {
 }
 
 function submitPlace() {
-  if (!foodId.value || !toyId.value || !dogId.value)
+  // 玩具是可选行囊位：没库存时允许不带玩具出发（与自动化的选法一致）
+  if (!foodId.value || !dogId.value || running.value || settlePending.value)
     return
   // 守护与旅行互斥：有狗在看家时必须先收回，否则服务端会直接拒绝
   if (guardDog.value) {
@@ -554,7 +575,16 @@ function submitInvite() {
             <p>{{ heroSubtitle }}</p>
           </div>
         </div>
-        <span v-if="heroClock" class="hero__clock">{{ heroClock }}</span>
+        <button
+          v-if="settlePending"
+          type="button"
+          class="hero__settle"
+          :disabled="busy.claimSettle"
+          @click="emit('claim-settle')"
+        >
+          {{ busy.claimSettle ? '领取中…' : '领取游历结算' }}
+        </button>
+        <span v-else-if="heroClock" class="hero__clock">{{ heroClock }}</span>
         <button v-else type="button" class="hero__ghost" :disabled="busy.initial" @click="emit('initial')">
           {{ busy.initial ? '领取中…' : '领初始道具' }}
         </button>
@@ -620,6 +650,29 @@ function submitInvite() {
           <dd class="hero__code">{{ inviteCode ? inviteCode.slice(0, 8) : '—' }}</dd>
         </div>
       </dl>
+    </section>
+
+    <!-- 游历结算：归家后 status=1，游戏里弹「游历结算」点领取才入账（ClaimSettle） -->
+    <section v-if="section !== 'coop' && settlePending" class="settle">
+      <span class="settle__badge" aria-hidden="true">结</span>
+      <div class="settle__body">
+        <div class="settle__head">
+          <b>游历结算待领取</b>
+          <span>{{ runningDogName }} 已归家，领取后即可再次出发</span>
+        </div>
+        <div class="settle__items">
+          <em v-for="label in ['基础奖励', '随机奖励', '事件奖励', '剩余道具']" :key="label">{{ label }}</em>
+          <span>游历经验</span>
+        </div>
+      </div>
+      <button
+        type="button"
+        class="settle__btn"
+        :disabled="busy.claimSettle"
+        @click="emit('claim-settle')"
+      >
+        {{ busy.claimSettle ? '领取中…' : '领取' }}
+      </button>
     </section>
 
     <!-- 宠物寄回来的信：有就置顶提醒，点领取拿奖励（抓包 20 金豆豆） -->
@@ -752,8 +805,8 @@ function submitInvite() {
             :key="toy.id"
             type="button"
             class="pick pick--sm"
-            :class="{ 'pick--on': toyId === toy.id, 'pick--off': toy.count <= 0 }"
-            :disabled="toy.count <= 0"
+            :class="{ 'pick--on': toyId === toy.id, 'pick--off': Number(toy.count) <= 0 }"
+            :disabled="Number(toy.count) <= 0"
             @click="toyId = toy.id"
           >
             <span class="pick__art">
@@ -827,7 +880,7 @@ function submitInvite() {
                   旅行中
                 </em>
                 <em
-                  v-else-if="dog.resting"
+                  v-else-if="isResting(dog)"
                   class="badge badge--busy badge--clock"
                   :title="`旅行回来要休息，${restClock(restLeft(dog))} 后才能再出游`"
                 >
@@ -863,10 +916,10 @@ function submitInvite() {
         <button
           type="button"
           class="picker__go"
-          :disabled="running || busy.place || !foodId || !toyId || !dogId"
+          :disabled="running || settlePending || busy.place || !foodId || !dogId"
           @click="submitPlace"
         >
-          {{ running ? `${runningDogName}旅途中，等待归家` : busy.place ? '出发中…' : '出发旅行' }}
+          {{ running ? `${runningDogName}旅途中，等待归家` : settlePending ? '先领取游历结算' : busy.place ? '出发中…' : '出发旅行' }}
         </button>
       </div>
     </section>
@@ -1216,6 +1269,23 @@ function submitInvite() {
   color: var(--ui-ink);
   border-color: var(--ui-border-strong);
 }
+.hero__settle {
+  flex: none;
+  padding: 6px 14px;
+  border: 1px solid color-mix(in srgb, var(--ui-primary) 45%, transparent);
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--ui-primary);
+  cursor: pointer;
+}
+.hero__settle:disabled {
+  color: var(--ui-subtle);
+  border-color: var(--ui-border);
+  background: var(--ui-surface-soft);
+  cursor: not-allowed;
+}
 .levelbar {
   display: flex;
   align-items: center;
@@ -1397,6 +1467,86 @@ function submitInvite() {
 .hero__code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   color: var(--chuanshu-accent);
+}
+/* 游历结算：主色描边的待领横幅，和下方「来信」卡区分，不套米黄渐变 */
+.settle {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 12px;
+  padding: 11px 13px;
+  border: 1px solid color-mix(in srgb, var(--ui-primary) 38%, var(--ui-border));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ui-primary) 7%, var(--ui-surface-solid));
+}
+.settle__badge {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ui-primary);
+  background: color-mix(in srgb, var(--ui-primary) 14%, var(--ui-surface-solid));
+  border: 1px solid color-mix(in srgb, var(--ui-primary) 30%, transparent);
+}
+.settle__body {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+}
+.settle__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+.settle__head b {
+  font-size: 12.5px;
+  color: var(--ui-ink);
+}
+.settle__head span {
+  font-size: 10.5px;
+  color: var(--ui-muted);
+}
+.settle__items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.settle__items em,
+.settle__items span {
+  padding: 1px 7px;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  font-size: 10px;
+  font-style: normal;
+  color: var(--ui-muted);
+  background: var(--ui-surface-solid);
+}
+.settle__items span {
+  color: var(--ui-primary);
+  border-color: color-mix(in srgb, var(--ui-primary) 30%, transparent);
+}
+.settle__btn {
+  flex: none;
+  padding: 6px 16px;
+  border: none;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--ui-primary);
+  cursor: pointer;
+}
+.settle__btn:disabled {
+  color: var(--ui-subtle);
+  background: var(--ui-surface-soft);
+  cursor: not-allowed;
 }
 .mailbox {
   display: flex;

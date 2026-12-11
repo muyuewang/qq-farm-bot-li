@@ -26,6 +26,8 @@ const TYPE_NAMES = [
     'SendInviteReply',
     'ClaimLetterRequest',
     'ClaimLetterReply',
+    'ClaimSettleRequest',
+    'ClaimSettleReply',
 ];
 
 async function loadTypes() {
@@ -513,4 +515,79 @@ test('行囊购买：BuyGoodsRequest {goods_id:30001,num:1} 与抓包字节一�
     const replyDecoded = reply.decode(replyBytes);
     assert.equal(String(replyDecoded.get_items[0].id), '8010011');
     assert.equal(String(replyDecoded.cost_items[0].count), '10000');
+});
+
+// ===== 游历结算 / 不带玩具出发（2026-12-11 15:21 抓包 + 逐帧对照） =====
+
+/** 构造一份 TravelData：settleClaimed=true 时带 0x65 已领标记。 */
+function travelInfoHex(types, { settle = 'pending', status = 1 } = {}) {
+    const replyType = types.TravelGetTravelInfoReply;
+    const settleData = settle === 'none' ? undefined : {
+        field_1: settle === 'claimed' ? Buffer.from([0x65]) : Buffer.alloc(0),
+        cities: [{ city_id: 4010101, end_time: 1796972728, field_3: 1, field_4: 1 }],
+        field_3: Buffer.from([1]),
+    };
+    const bytes = replyType.encode(replyType.fromObject({
+        data: {
+            status,
+            basic: { level: 2, exp: 59 },
+            trip: {
+                owned_dogs: [{ dog_id: 90031, state: 1796987128 }],
+                dog_states: [{ dog_id: 90031, state: 3 }],
+            },
+            settle: settleData,
+        },
+    })).finish();
+    return Buffer.from(bytes).toString('hex');
+}
+
+test('游历结算待领判据：settle.cities 非空且 field_1 没有 0x65 已领标记', async () => {
+    const types = await loadTypes();
+    // status 只是行程序号（归家待结算时仍保留上一次的 1），不能拿来判结算
+    const pending = buildHarness(types, { ...replies, GetTravelInfo: travelInfoHex(types, { settle: 'pending', status: 1 }) });
+    assert.equal((await pending.service.getTravelActivity(undefined)).settlePending, true);
+
+    const claimed = buildHarness(types, { ...replies, GetTravelInfo: travelInfoHex(types, { settle: 'claimed', status: 0 }) });
+    assert.equal((await claimed.service.getTravelActivity(undefined)).settlePending, false);
+
+    const traveling = buildHarness(types, { ...replies, GetTravelInfo: travelInfoHex(types, { settle: 'none', status: 2 }) });
+    assert.equal((await traveling.service.getTravelActivity(undefined)).settlePending, false);
+});
+
+test('ClaimSettle 请求体为空，回包是全量 TravelData（与 GetTravelInfo 同构）', async () => {
+    const types = await loadTypes();
+    const replyType = types.TravelClaimSettleReply;
+    const bytes = replyType.encode(replyType.fromObject({
+        data: {
+            status: 0,
+            basic: { level: 2, exp: 59 },
+            trip: { dog_states: [{ dog_id: 90031, state: 0 }] },
+            settle: {
+                field_1: Buffer.from([0x65]),
+                cities: [{ city_id: 4010101, end_time: 1796972728 }],
+            },
+        },
+    })).finish();
+    const harness = buildHarness(types, { ...replies, ClaimSettle: Buffer.from(bytes).toString('hex') });
+    const result = await harness.service.claimTravelSettle(undefined);
+    const call = harness.sent.find(entry => entry.method === 'ClaimSettle');
+    assert.ok(call, '应发出 ClaimSettle');
+    assert.equal(call.serviceName, 'gamepb.travelpb.TravelService');
+    assert.equal(call.body.length, 0, '抓包实测请求体 0 字节');
+    assert.equal(result.ok, true);
+    assert.equal(result.trip.status, 0, '领完结算 status 回到 0');
+});
+
+test('玩具没库存时出发请求省略 toy 子消息', async () => {
+    const types = await loadTypes();
+    const harness = buildHarness(types, replies);
+    await harness.service.placeTravelItem(undefined, { foodId: '8010011', toyId: '', dogId: '90031' });
+    const call = harness.sent.find(entry => entry.method === 'PlaceItem');
+    const decoded = types.TravelPlaceItemRequest.toObject(
+        types.TravelPlaceItemRequest.decode(call.body), { longs: String },
+    );
+    assert.equal(String(decoded.food.id), '8010011');
+    assert.equal(String(decoded.dog_id), '90031');
+    assert.equal(decoded.toy, undefined, '没玩具就不发 field 2');
+    assert.ok(!call.body.includes(0x12), '请求体里不应有 toy 的字段键');
 });
