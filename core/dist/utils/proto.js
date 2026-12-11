@@ -85,6 +85,7 @@ async function loadProto() {
         'GetDiariesReply',
         'ListSentInvitesReply',
         'ListReceivedInvitesReply',
+        'TravelReceivedInvite',
         'PlaceItemRequest',
         'PlaceItemReply',
         'SendInviteRequest',

@@ -41,6 +41,16 @@ const INVITE_ACTIONS = {
     refuse: 'RefuseInvite',
 };
 
+/** 好友状态位（ListSentInvites 的 entry.field 5），2026-12-11 15:04 大小号对战实测。 */
+const FRIEND_STATE = {
+    INVITABLE: 1,   // 可邀请
+    TRAVELING: 3,   // 好友自己在旅行中，按钮置灰并显示已旅行时长
+    COMPANION: 6,   // 已经结伴同行，不能重复邀请
+};
+
+/** 出发后 60 分钟内可邀请同游：配置 TravelBase.invite_minutes=60，界面从 59:48 开始倒数。 */
+const INVITE_WINDOW_SEC = 3600;
+
 const cardById: Map<string, any> = new Map((catalog.cards || []).map((card: any) => [String(card.id), card]));
 const cityById: Map<string, any> = new Map((catalog.cities || []).map((city: any) => [String(city.city_id), city]));
 const foodById: Map<string, any> = new Map((catalog.foods || []).map((food: any) => [String(food.food_id), food]));
@@ -211,14 +221,45 @@ function createTravelService(deps: any) {
     function inviteDto(row: any) {
         const friend = row?.friend || {};
         const uid = str(friend.uid);
+        const state = num(row?.state) || 0;
+        const beginTime = Number(str(row?.begin_time) || 0);
+        const endTime = Number(str(row?.end_time) || 0);
+        const now = getServerTimeSec();
         return {
             uid,
             nickname: String(friend.nickname || ''),
             avatar: String(friend.avatar || ''),
             level: num(friend.level) || 0,
-            state: num(row?.state) || 0,
+            state,
+            beginTime,
+            endTime,
+            // 界面「旅行中 2时44分」显示的是已经过去的时长，不是剩余时间：
+            // 实测两条好友分别为 now-begin 的 164/155 分钟，与截图 2时44分 / 2时35分完全一致。
+            elapsedSec: state === FRIEND_STATE.TRAVELING && beginTime > 0 ? Math.max(0, now - beginTime) : 0,
+            remainingSec: state === FRIEND_STATE.TRAVELING && endTime > 0 ? Math.max(0, endTime - now) : 0,
             invitedAt: Number(str(friend.invited_at) || 0),
             gifts: (friend.gifts || []).map(itemDto),
+        };
+    }
+
+    /** 收到的邀请是扁平结构：没有 friend 子消息，也没有等级字段。 */
+    function receivedDto(row: any): any {
+        const now = getServerTimeSec();
+        return {
+            uid: str(row?.uid),
+            nickname: String(row?.nickname || ''),
+            avatar: String(row?.avatar || ''),
+            level: 0,
+            state: num(row?.state) || 0,
+            durationSec: num(row?.duration_sec) || 0,
+            durationMin: num(row?.duration_min) || 0,
+            inviteCode: String(row?.invite_code || ''),
+            beginTime: 0,
+            endTime: 0,
+            elapsedSec: 0,
+            remainingSec: 0,
+            invitedAt: now,
+            gifts: [],
         };
     }
 
@@ -234,16 +275,23 @@ function createTravelService(deps: any) {
             rpc('ListSentInvites', 'TravelListSentInvitesReply', 'TravelListSentInvitesReply'),
             rpc('ListReceivedInvites', 'TravelListReceivedInvitesReply', 'TravelListReceivedInvitesReply'),
         ]);
-        const unpack = (result: any) => (result.status === 'fulfilled'
-            ? (result.value?.invites || []).map(inviteDto)
-            : []);
-        return { sent: unpack(sent), received: unpack(received) };
+        // 注意两份回包结构不同：sent 是 {friend, state, begin, end}，received 是扁平字段。
+        const sentList = sent.status === 'fulfilled' ? (sent.value?.invites || []).map(inviteDto) : [];
+        const receivedList = received.status === 'fulfilled' ? (received.value?.invites || []).map(receivedDto) : [];
+        // 可邀请的排前面，已同行次之，好友旅行中的垫底（与客户端列表顺序一致）
+        const rank: Record<number, number> = { [FRIEND_STATE.INVITABLE]: 0, [FRIEND_STATE.COMPANION]: 1, [FRIEND_STATE.TRAVELING]: 2 };
+        sentList.sort((a: any, b: any) => (rank[a.state] ?? 9) - (rank[b.state] ?? 9));
+        return { sent: sentList, received: receivedList };
     }
 
     async function getTravelActivity() {
         const [data, owned] = await Promise.all([readInfo(), ownedCardIds()]);
         const invites = await readInvites();
         const now = getServerTimeSec();
+        const trip = tripDto(data);
+        // TravelData.field 11 = { field_4 }：只在旅行中下发，实测 1 = 本次已结伴的同游人数。
+        const companionCount = num(data?.invite_stat?.field_4) || 0;
+        const inviteDeadline = trip.beginTime > 0 ? trip.beginTime + INVITE_WINDOW_SEC : 0;
         return {
             activityId: ACTIVITY_ID,
             groupId: ACTIVITY_GROUP_ID,
@@ -252,7 +300,7 @@ function createTravelService(deps: any) {
             beginTime: ACTIVITY_BEGIN,
             endTime: ACTIVITY_END,
             active: now >= ACTIVITY_BEGIN && now <= ACTIVITY_END,
-            trip: tripDto(data),
+            trip,
             dogs: (catalog.dogs || []).map((dog: any) => ({
                 id: str(dog.dog_id),
                 speed: Number(dog.speed) || 0,
@@ -271,7 +319,15 @@ function createTravelService(deps: any) {
                 content: String(letter.content || ''),
                 rewards: String(letter.rewards || ''),
             })),
-            invites: { ...invites, inviteCode: String(data?.invite_code || '') },
+            invites: {
+                ...invites,
+                inviteCode: String(data?.invite_code || ''),
+                companionCount,
+                alreadyCompanion: companionCount > 0,
+                inviteWindowSec: INVITE_WINDOW_SEC,
+                inviteDeadline,
+                inviteOpen: trip.status === 1 && inviteDeadline > now,
+            },
             capabilities: {
                 place: true,
                 claimInitial: true,
@@ -300,14 +356,23 @@ function createTravelService(deps: any) {
 
     async function placeItem(input: any) {
         const picking = normalizePlaceInput(input);
+        // 同游出发：field 4/5/6 分别是邀请人 uid、标志位 1、邀请码（2026-12-11 实测 68B 报文）。
+        // 注意 str(undefined) 会给出 '0'，这里必须显式判空，否则单人出发会被当成 uid 非法。
+        const rawCompanion = input?.companionUid == null ? '' : String(input.companionUid).trim();
+        const companionUid = rawCompanion === '0' ? '' : rawCompanion;
+        const inviteCode = companionUid ? String(input?.inviteCode || '') : '';
+        if (companionUid && !/^[1-9]\d{4,19}$/.test(companionUid))
+            fail('同游好友 uid 无效', 'TRAVEL_INPUT_INVALID');
+        if (companionUid && !inviteCode)
+            fail('同游出发缺少邀请码', 'TRAVEL_INPUT_INVALID');
         return serializeMutation(async () => {
             const reply = await rpc('PlaceItem', 'TravelPlaceItemRequest', 'TravelPlaceItemReply', {
                 food: { id: picking.foodId, count: picking.foodCount },
                 toy: { id: picking.toyId, count: picking.toyCount },
                 dog_id: picking.dogId,
-                field_4: 0,
-                field_5: 0,
-                field_6: '',
+                companion_uid: companionUid || 0,
+                companion_flag: companionUid ? 1 : 0,
+                invite_code: companionUid ? inviteCode : '',
             });
             const data = plainReply(reply);
             if (num(data?.status) !== 1) fail('出发未被服务端接受，请刷新后重试', 'TRAVEL_REJECTED');

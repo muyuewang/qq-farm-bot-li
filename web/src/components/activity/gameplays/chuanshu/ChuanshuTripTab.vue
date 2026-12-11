@@ -2,30 +2,22 @@
 import type { TravelActivityDto, TravelFoodDto, TravelInviteDto } from '@/stores/travel'
 import { computed, onUnmounted, ref, watch } from 'vue'
 
-/** 好友列表由页面从 friend store 注入，组件只消费统一形状（兼容 remark / avatar_url 写法）。 */
-interface ChuanshuFriendOption {
-  gid?: number | string
-  name?: string
-  remark?: string
-  avatarUrl?: string
-  avatar_url?: string
-  level?: number
-}
-
 const props = defineProps<{
   activity: TravelActivityDto | null
   pending?: Record<string, boolean>
   actionError?: string
   notice?: string
-  friends?: ChuanshuFriendOption[]
-  friendsLoading?: boolean
+  /** 接受邀请后待出发的同游伙伴，出发时原样带给服务端 */
+  companion?: { uid: string, inviteCode: string, nickname: string } | null
 }>()
 const emit = defineEmits<{
-  place: [{ foodId: string, toyId: string, dogId: string }]
+  place: [{ foodId: string, toyId: string, dogId: string, companionUid?: string, inviteCode?: string }]
   invite: [uid: string]
   accept: [uid: string]
   reject: [uid: string]
   initial: []
+  join: [{ uid: string, inviteCode: string, nickname: string }]
+  unjoin: []
 }>()
 
 const foodId = ref('')
@@ -85,7 +77,6 @@ const clock = computed(() => {
 })
 
 const received = computed<TravelInviteDto[]>(() => props.activity?.invites.received ?? [])
-const sent = computed<TravelInviteDto[]>(() => props.activity?.invites.sent ?? [])
 const inviteCode = computed(() => props.activity?.invites.inviteCode ?? '')
 const busy = computed(() => props.pending ?? {})
 
@@ -95,88 +86,90 @@ const uidOpen = ref(false)
 const failedAvatars = ref(new Set<string>())
 const VISIBLE_LIMIT = 8
 
+/** 好友状态位：实测 ListSentInvites 的 entry.field 5。 */
+const FRIEND_STATE = { INVITABLE: 1, TRAVELING: 3, COMPANION: 6 }
+
 function inviteState(state: number) {
-  if (state === 6)
+  if (state === FRIEND_STATE.COMPANION)
     return '已同行'
-  if (state === 1)
-    return '待接受'
-  return '已发出'
+  if (state === FRIEND_STATE.TRAVELING)
+    return '旅行中'
+  return '可邀请'
 }
 
-interface CompanyRow {
-  gid: string
-  name: string
-  avatar: string
-  level: number
-  /** null = 还没邀请过这个玩家 */
-  state: number | null
+/** 服务端给的是加载时刻的服务器时间，这里用本地时钟往前推，保证倒计时不掉线。 */
+const loadedAt = ref(Date.now())
+watch(() => props.activity, () => { loadedAt.value = Date.now() }, { immediate: true })
+const tickSinceLoad = computed(() => Math.max(0, Math.floor((nowTick.value - loadedAt.value) / 1000)))
+
+/** 好友已旅行时长：后端算好 elapsedSec，前端只加本地流逝的秒数。 */
+function elapsedOf(row: TravelInviteDto) {
+  if (!row.beginTime || row.state !== FRIEND_STATE.TRAVELING)
+    return 0
+  return Math.max(0, (row.elapsedSec || 0) + tickSinceLoad.value)
 }
 
-const sentStateMap = computed(() => {
-  const map = new Map<string, number>()
-  for (const row of sent.value)
-    map.set(String(row.uid), row.state)
-  return map
+function durationText(sec: number) {
+  const total = Math.max(0, Math.floor(sec))
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  if (hours > 0)
+    return `${hours}时${minutes}分`
+  if (minutes > 0)
+    return `${minutes}分`
+  return `${total}秒`
+}
+
+/** 出发后 60 分钟内的邀请窗口剩余秒数。 */
+const inviteLeft = computed(() => {
+  const deadline = props.activity?.invites.inviteDeadline ?? 0
+  if (!deadline)
+    return 0
+  return Math.max(0, deadline - ((props.activity?.serverTime ?? 0) + tickSinceLoad.value))
 })
 
-/** 已发出的邀请在前（这些是当前生效关系），其余好友按原顺序补在后面，按 gid 去重。 */
-const companyRows = computed<CompanyRow[]>(() => {
-  const rows: CompanyRow[] = []
-  const seen = new Set<string>()
-  for (const row of sent.value) {
-    const gid = String(row.uid || '')
-    if (!gid || seen.has(gid))
-      continue
-    seen.add(gid)
-    rows.push({
-      gid,
-      name: row.nickname || gid,
-      avatar: row.avatar || '',
-      level: Number(row.level || 0),
-      state: Number(row.state),
-    })
-  }
-  for (const friend of props.friends ?? []) {
-    const gid = String(friend.gid ?? '')
-    if (!gid || Number(gid) <= 0 || seen.has(gid))
-      continue
-    seen.add(gid)
-    rows.push({
-      gid,
-      name: String(friend.remark || friend.name || `好友 ${gid}`),
-      avatar: String(friend.avatarUrl || friend.avatar_url || ''),
-      level: Number(friend.level || 0),
-      state: sentStateMap.value.get(gid) ?? null,
-    })
-  }
-  return rows
-})
+const inviteOpen = computed(() => (props.activity?.invites.inviteOpen ?? false) && inviteLeft.value > 0)
+const alreadyCompanion = computed(() => props.activity?.invites.alreadyCompanion ?? false)
+const companionCount = computed(() => props.activity?.invites.companionCount ?? 0)
 
-const filteredRows = computed<CompanyRow[]>(() => {
+const friends = computed<TravelInviteDto[]>(() => props.activity?.invites.sent ?? [])
+const filteredRows = computed<TravelInviteDto[]>(() => {
   const keyword = friendKeyword.value.trim().toLowerCase()
   if (!keyword)
-    return companyRows.value
-  return companyRows.value.filter(row => row.name.toLowerCase().includes(keyword) || row.gid.includes(keyword))
+    return friends.value
+  return friends.value.filter(row => (
+    (row.nickname || '').toLowerCase().includes(keyword) || String(row.uid).includes(keyword)
+  ))
 })
-const visibleRows = computed<CompanyRow[]>(() => (
+const visibleRows = computed<TravelInviteDto[]>(() => (
   expanded.value ? filteredRows.value : filteredRows.value.slice(0, VISIBLE_LIMIT)
 ))
 const hiddenCount = computed(() => Math.max(0, filteredRows.value.length - visibleRows.value.length))
 
-function markAvatarFailed(gid: string) {
-  failedAvatars.value = new Set(failedAvatars.value).add(gid)
+function markAvatarFailed(uid: string) {
+  failedAvatars.value = new Set(failedAvatars.value).add(uid)
 }
 
-function inviteFriend(gid: string) {
-  if (busy.value.invite || !/^[1-9]\d{4,19}$/.test(gid))
+function inviteBlocked(): boolean {
+  return !!busy.value.invite || alreadyCompanion.value || !inviteOpen.value
+}
+
+function inviteFriend(uid: string) {
+  if (inviteBlocked() || !/^[1-9]\d{4,19}$/.test(uid))
     return
-  emit('invite', gid)
+  emit('invite', uid)
 }
 
 function submitPlace() {
   if (!foodId.value || !toyId.value || !dogId.value)
     return
-  emit('place', { foodId: foodId.value, toyId: toyId.value, dogId: dogId.value })
+  emit('place', {
+    foodId: foodId.value,
+    toyId: toyId.value,
+    dogId: dogId.value,
+    companionUid: props.companion?.uid,
+    inviteCode: props.companion?.inviteCode,
+  })
 }
 
 function submitInvite() {
@@ -235,6 +228,14 @@ function submitInvite() {
         <h3>准备出发</h3>
         <span>食物决定去向，玩具影响事件</span>
       </header>
+
+      <div v-if="companion" class="coop">
+        <span class="coop__dot" />
+        <span class="coop__text">与 <b>{{ companion.nickname }}</b> 结伴出发（须在邀请窗口内）</span>
+        <button type="button" class="coop__off" @click="emit('unjoin')">
+          取消同游
+        </button>
+      </div>
 
       <div class="picker__group">
         <span class="picker__label">食物</span>
@@ -308,8 +309,14 @@ function submitInvite() {
     <section class="company">
       <header class="picker__head">
         <h3>同游</h3>
-        <span>邀请好友一起旅行，收到邀请可直接接受</span>
+        <span>{{ alreadyCompanion ? '已有同行，不能再邀请好友' : '邀请好友一起旅行，同游可加速行程' }}</span>
       </header>
+
+      <div v-if="running && !alreadyCompanion" class="window" :class="{ 'window--closed': !inviteOpen }">
+        <span>宠物出门旅行 1 小时内可邀请好友</span>
+        <b v-if="inviteOpen">{{ durationText(inviteLeft) }}</b>
+        <b v-else>窗口已关闭</b>
+      </div>
 
       <div class="company__grid">
         <div class="company__col">
@@ -317,7 +324,7 @@ function submitInvite() {
             <h4>收到的邀请 <em>{{ received.length }}</em></h4>
           </div>
           <ul v-if="received.length" class="people">
-            <li v-for="row in received" :key="row.uid" class="person">
+            <li v-for="row in received" :key="row.uid" class="person person--linked">
               <img
                 v-if="row.avatar && !failedAvatars.has(String(row.uid))"
                 class="person__avatar"
@@ -328,14 +335,22 @@ function submitInvite() {
               <span v-else class="person__avatar person__avatar--text">{{ (row.nickname || row.uid).slice(0, 1) }}</span>
               <div class="person__meta">
                 <b>{{ row.nickname || row.uid }}</b>
-                <small>Lv.{{ row.level }} · {{ inviteState(row.state) }}</small>
+                <small>
+                  总时长 {{ ((row.durationSec || 0) / 3600).toFixed(1) }} 时
+                  <template v-if="row.durationMin"> · 约 {{ Math.round(row.durationMin / 60) }} 小时</template>
+                </small>
               </div>
               <div class="person__actions">
-                <button type="button" class="mini mini--primary" :disabled="busy.accept" @click="emit('accept', row.uid)">
-                  接受
+                <button
+                  type="button"
+                  class="mini mini--primary"
+                  :disabled="busy.accept || running"
+                  @click="emit('join', { uid: String(row.uid), inviteCode: row.inviteCode, nickname: row.nickname || String(row.uid) }); emit('accept', String(row.uid))"
+                >
+                  {{ running ? '行程中' : '去准备' }}
                 </button>
-                <button type="button" class="mini" :disabled="busy.refuse" @click="emit('reject', row.uid)">
-                  拒绝
+                <button type="button" class="mini" :disabled="busy.refuse" @click="emit('reject', String(row.uid))">
+                  忽略
                 </button>
               </div>
             </li>
@@ -356,6 +371,7 @@ function submitInvite() {
                 placeholder="搜索好友"
               >
               <button
+                v-if="!alreadyCompanion"
                 type="button"
                 class="company__uid"
                 :class="{ 'company__uid--on': uidOpen }"
@@ -366,7 +382,7 @@ function submitInvite() {
             </div>
           </div>
 
-          <div v-if="uidOpen" class="company__invite">
+          <div v-if="uidOpen && !alreadyCompanion" class="company__invite">
             <input
               v-model="inviteUid"
               type="text"
@@ -378,67 +394,86 @@ function submitInvite() {
             <button
               type="button"
               class="mini mini--primary"
-              :disabled="busy.invite || !/^[1-9]\d{4,19}$/.test(inviteUid.trim())"
+              :disabled="inviteBlocked() || !/^[1-9]\d{4,19}$/.test(inviteUid.trim())"
               @click="submitInvite"
             >
               {{ busy.invite ? '发送中…' : '邀请' }}
             </button>
           </div>
 
-          <ul v-if="visibleRows.length" class="people">
-            <li
-              v-for="row in visibleRows"
-              :key="row.gid"
-              class="person"
-              :class="{ 'person--linked': row.state !== null }"
-            >
-              <img
-                v-if="row.avatar && !failedAvatars.has(row.gid)"
-                class="person__avatar"
-                :src="row.avatar"
-                alt=""
-                @error="markAvatarFailed(row.gid)"
-              >
-              <span v-else class="person__avatar person__avatar--text">{{ row.name.slice(0, 1) }}</span>
-              <div class="person__meta">
-                <b>{{ row.name }}</b>
-                <small>
-                  <template v-if="row.level">Lv.{{ row.level }}</template>
-                  <template v-else>UID {{ row.gid }}</template>
-                </small>
-              </div>
-              <button
-                v-if="row.state === null"
-                type="button"
-                class="mini mini--primary mini--invite"
-                :disabled="busy.invite"
-                @click="inviteFriend(row.gid)"
-              >
-                邀请同游
-              </button>
-              <span v-else class="person__state" :class="{ 'person__state--done': row.state === 6 }">
-                {{ inviteState(row.state) }}
-              </span>
-            </li>
-          </ul>
-          <p v-else-if="friendsLoading" class="empty-line">
-            正在读取好友列表…
-          </p>
-          <p v-else-if="friendKeyword.trim()" class="empty-line">
-            没找到匹配的好友
-          </p>
-          <p v-else class="empty-line">
-            好友列表为空，可用右上角「按 uid」邀请
-          </p>
+          <div v-if="alreadyCompanion" class="locked">
+            <span class="locked__mark">同行</span>
+            <p class="locked__title">
+              已有同行，不能再邀请好友哦
+            </p>
+            <p class="locked__hint">
+              {{ companionCount }} 位好友正在与你同游，行程结束后可再邀请
+            </p>
+          </div>
 
-          <button
-            v-if="!expanded && hiddenCount > 0"
-            type="button"
-            class="company__more"
-            @click="expanded = true"
-          >
-            展开其余 {{ hiddenCount }} 位
-          </button>
+          <template v-else>
+            <ul v-if="visibleRows.length" class="people">
+              <li
+                v-for="row in visibleRows"
+                :key="row.uid"
+                class="person"
+                :class="{ 'person--busy': row.state === FRIEND_STATE.TRAVELING }"
+              >
+                <img
+                  v-if="row.avatar && !failedAvatars.has(String(row.uid))"
+                  class="person__avatar"
+                  :src="row.avatar"
+                  alt=""
+                  @error="markAvatarFailed(String(row.uid))"
+                >
+                <span v-else class="person__avatar person__avatar--text">{{ (row.nickname || row.uid).slice(0, 1) }}</span>
+                <div class="person__meta">
+                  <b>{{ row.nickname || row.uid }}</b>
+                  <small>
+                    <template v-if="row.level">Lv.{{ row.level }}</template>
+                    <template v-else>UID {{ row.uid }}</template>
+                    <template v-if="row.state === FRIEND_STATE.TRAVELING">
+                      · 已出发 {{ durationText(elapsedOf(row)) }}
+                    </template>
+                  </small>
+                </div>
+                <button
+                  v-if="row.state === FRIEND_STATE.INVITABLE"
+                  type="button"
+                  class="mini mini--primary mini--invite"
+                  :disabled="inviteBlocked()"
+                  :title="inviteOpen ? '' : '已超出出发后 60 分钟的邀请窗口'"
+                  @click="inviteFriend(String(row.uid))"
+                >
+                  {{ busy.invite ? '邀请中…' : '邀请同游' }}
+                </button>
+                <span
+                  v-else-if="row.state === FRIEND_STATE.TRAVELING"
+                  class="person__state person__state--busy"
+                >
+                  旅行中 {{ durationText(elapsedOf(row)) }}
+                </span>
+                <span v-else class="person__state person__state--done">
+                  {{ inviteState(row.state) }}
+                </span>
+              </li>
+            </ul>
+            <p v-else-if="friendKeyword.trim()" class="empty-line">
+              没找到匹配的好友
+            </p>
+            <p v-else class="empty-line">
+              好友列表为空，可用右上角「按 uid」邀请
+            </p>
+
+            <button
+              v-if="!expanded && hiddenCount > 0"
+              type="button"
+              class="company__more"
+              @click="expanded = true"
+            >
+              展开其余 {{ hiddenCount }} 位
+            </button>
+          </template>
         </div>
       </div>
     </section>
@@ -575,6 +610,45 @@ function submitInvite() {
   font-size: 11px;
   color: var(--ui-subtle);
 }
+.coop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 6px 11px;
+  border: 1px solid color-mix(in srgb, var(--chuanshu-accent) 26%, transparent);
+  border-radius: 9px;
+  font-size: 11.5px;
+  color: var(--chuanshu-accent);
+  background: var(--chuanshu-accent-soft);
+}
+.coop__dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--chuanshu-accent);
+}
+.coop__text {
+  flex: 1;
+  min-width: 0;
+}
+.coop__text b {
+  font-weight: 600;
+}
+.coop__off {
+  flex: none;
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--chuanshu-accent) 32%, transparent);
+  border-radius: 999px;
+  font-size: 10.5px;
+  color: var(--chuanshu-accent);
+  background: transparent;
+  cursor: pointer;
+}
+.coop__off:hover {
+  background: color-mix(in srgb, var(--chuanshu-accent) 12%, transparent);
+}
 .picker__group {
   display: flex;
   align-items: flex-start;
@@ -661,6 +735,61 @@ function submitInvite() {
   color: var(--ui-subtle);
   background: var(--ui-surface-soft);
   cursor: not-allowed;
+}
+.window {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 7px 12px;
+  border: 1px solid color-mix(in srgb, var(--chuanshu-accent) 26%, transparent);
+  border-radius: 9px;
+  font-size: 11.5px;
+  color: var(--chuanshu-accent);
+  background: var(--chuanshu-accent-soft);
+}
+.window b {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.window--closed {
+  color: var(--ui-muted);
+  background: var(--ui-surface-soft);
+  border-color: var(--ui-border);
+}
+.locked {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 22px 16px;
+  border: 1px dashed color-mix(in srgb, var(--chuanshu-accent) 30%, var(--ui-border));
+  border-radius: 10px;
+  text-align: center;
+  background: color-mix(in srgb, var(--chuanshu-accent-soft) 48%, transparent);
+}
+.locked__mark {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--chuanshu-accent);
+}
+.locked__title {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ui-ink);
+}
+.locked__hint {
+  margin: 0;
+  font-size: 11px;
+  color: var(--ui-subtle);
 }
 .company__grid {
   display: grid;
@@ -757,6 +886,20 @@ function submitInvite() {
 }
 .person__state--done {
   color: var(--ui-primary);
+}
+.person__state--busy {
+  flex: none;
+  padding: 3px 9px;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  font-size: 10.5px;
+  color: var(--ui-muted);
+  background: var(--ui-surface-solid);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.person--busy .person__avatar {
+  opacity: 0.7;
 }
 .mini {
   padding: 4px 10px;
