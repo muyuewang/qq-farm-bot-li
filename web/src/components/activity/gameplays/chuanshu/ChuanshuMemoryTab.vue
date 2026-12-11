@@ -8,6 +8,8 @@ const props = defineProps<{
   /** 好友持卡缓存（cardId → 好友列表），由页面按需拉取 */
   cardHolders?: Record<string, TravelCardHolderDto[]>
   pending?: Record<string, boolean>
+  /** memory = 明信片册/文创藏品；diary = 拆出来的游历日记页（结构共用，样式不必复制） */
+  section?: 'memory' | 'diary'
 }>()
 const emit = defineEmits<{
   'unlock-card': [string]
@@ -163,6 +165,47 @@ function stars(count: number) {
 
 <template>
   <div class="memory">
+    <!-- 游历日记拆成独立 tab 后的专属视图；详情弹层在底部共用 -->
+    <div v-if="section === 'diary'" class="memory__body memory__body--single memory__diary">
+      <aside class="memory__side">
+        <section class="panel">
+          <header class="panel__head panel__head--tight">
+            <div class="panel__title">
+              <h3>游历日记</h3>
+            </div>
+            <span class="panel__count">{{ diaries.length }} 条</span>
+          </header>
+          <div v-if="diaries.length" class="diary-list">
+            <button
+              v-for="(diary, index) in diaries"
+              :key="diary.createdAt"
+              type="button"
+              class="diary"
+              @click="openDiary(index)"
+            >
+              <span class="diary__icon">
+                <i class="diary__flap" />
+              </span>
+              <span class="diary__body">
+                <span class="diary__title">{{ diary.text || `${diary.city || '川蜀'}的一页` }}</span>
+                <span class="diary__meta">
+                  <em v-if="diary.together" class="diary__tag">同游</em>
+                  <span>{{ diaryTime(diary.createdAt) }}</span>
+                </span>
+              </span>
+              <span v-if="diary.state >= 1" class="diary__stamp">已查看</span>
+            </button>
+          </div>
+          <div v-else class="diary-empty">
+            <span class="diary-empty__mark">♪</span>
+            <b>还没有日记</b>
+            <p>宠物第一次归家后，旅行足迹会出现在这里。</p>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <template v-if="section !== 'diary'">
     <div class="memory__tabs" role="tablist">
       <button
         type="button"
@@ -285,40 +328,6 @@ function stars(count: number) {
         </ul>
       </section>
 
-      <section class="panel">
-        <header class="panel__head panel__head--tight">
-          <div class="panel__title">
-            <h3>游历日记</h3>
-          </div>
-          <span class="panel__count">{{ diaries.length }} 条</span>
-        </header>
-        <div v-if="diaries.length" class="diary-list">
-          <button
-            v-for="(diary, index) in diaries"
-            :key="diary.createdAt"
-            type="button"
-            class="diary"
-            @click="openDiary(index)"
-          >
-            <span class="diary__icon">
-              <i class="diary__flap" />
-            </span>
-            <span class="diary__body">
-              <span class="diary__title">{{ diary.text || `${diary.city || '川蜀'}的一页` }}</span>
-              <span class="diary__meta">
-                <em v-if="diary.together" class="diary__tag">同游</em>
-                <span>{{ diaryTime(diary.createdAt) }}</span>
-              </span>
-            </span>
-            <span v-if="diary.state >= 1" class="diary__stamp">已查看</span>
-          </button>
-        </div>
-        <div v-else class="diary-empty">
-          <span class="diary-empty__mark">♪</span>
-          <b>还没有日记</b>
-          <p>宠物第一次归家后，旅行足迹会出现在这里。</p>
-        </div>
-      </section>
     </aside>
     </div>
 
@@ -497,6 +506,7 @@ function stars(count: number) {
         </div>
       </div>
     </Teleport>
+    </template>
 
     <!-- 游历日记详情：正文 + 本次收获 + 上一封/下一封（游戏里就是翻页的结算单） -->
     <Teleport to="body">
@@ -1354,6 +1364,17 @@ function stars(count: number) {
   .sview__card--card .sview__art {
     width: 100%;
     aspect-ratio: 16 / 10;
+  }
+}
+
+/* 独立日记页：宽屏排成两列，窄屏回到单列 */
+.memory__diary .diary-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+@media (max-width: 640px) {
+  .memory__diary .diary-list {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
