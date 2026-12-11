@@ -33,6 +33,9 @@ const emit = defineEmits<{
   'unjoin': []
 }>()
 
+/** 看板底图：extraRes 的 petTravelRecord/topBg，铺满后由 CSS 遮罩淡化成水印 */
+const heroArt = `url("${travelAsset('img_petTravelRecord_topBg')}")`
+
 const foodId = ref('')
 /** 食物份数：每份按 travelMinutes 叠加（实测 2 份宠物香肠 = 8 小时） */
 const foodCount = ref(1)
@@ -532,7 +535,12 @@ function submitInvite() {
 
 <template>
   <div class="trip">
-    <section v-if="section !== 'coop'" class="hero" :class="{ 'hero--running': running }">
+    <section
+      v-if="section !== 'coop'"
+      class="hero"
+      :class="{ 'hero--running': running }"
+      :style="{ '--hero-art': heroArt }"
+    >
       <div class="hero__top">
         <div class="hero__who">
           <span class="hero__avatar">
@@ -1125,13 +1133,29 @@ function submitInvite() {
   gap: 12px;
 }
 .hero {
+  /* 纸色遮罩：把底图压成水印，保证浅/深色主题下文字都读得清 */
+  --hero-veil-top: rgb(255 253 246 / 82%);
+  --hero-veil-mid: rgb(255 253 246 / 86%);
+  --hero-veil-bottom: rgb(255 253 246 / 93%);
+  --hero-track: #eee4d2;
   padding: 16px;
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-card);
-  background:
-    radial-gradient(circle at 88% 6%, color-mix(in srgb, var(--chuanshu-accent) 12%, transparent), transparent 54%),
-    var(--ui-surface-solid);
+  background-color: var(--ui-surface-solid);
+  /* 顶部留出一点画的暖意，中下部文字密集处遮得更实 */
+  background-image:
+    linear-gradient(180deg, var(--hero-veil-top) 0%, var(--hero-veil-mid) 58%, var(--hero-veil-bottom) 100%),
+    var(--hero-art);
+  background-position: center, center 58%;
+  background-size: auto, cover;
+  background-repeat: no-repeat, no-repeat;
   box-shadow: var(--ui-shadow-sm);
+}
+.dark .hero {
+  --hero-veil-top: rgb(26 31 37 / 84%);
+  --hero-veil-mid: rgb(26 31 37 / 88%);
+  --hero-veil-bottom: rgb(26 31 37 / 94%);
+  --hero-track: #333c44;
 }
 .hero__top {
   display: flex;
@@ -1212,7 +1236,7 @@ function submitInvite() {
   min-width: 60px;
   height: 5px;
   border-radius: 999px;
-  background: var(--ui-surface-soft);
+  background: var(--hero-track, var(--ui-surface-soft));
   overflow: hidden;
 }
 .levelbar__meter i {
@@ -1316,7 +1340,8 @@ function submitInvite() {
   height: 5px;
   margin: 13px 0 0;
   border-radius: 999px;
-  background: var(--ui-surface-soft);
+  /* 轨道用实色，避免底图透上来后看不出进度 */
+  background: var(--hero-track, var(--ui-surface-soft));
   overflow: hidden;
 }
 .hero__progress i {
