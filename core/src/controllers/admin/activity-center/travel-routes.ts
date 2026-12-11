@@ -54,4 +54,13 @@ export function mountTravelActivityRoutes({ app, ctx, withAccount, mountGet }: A
     app.post('/api/activity-center/travel/dog/deploy', withAccount((accountId: string, req: Request) => (
         ctx.provider.deployTravelDog(accountId, req.body?.dogId)
     )));
+    // 用卡牌碎片解锁明信片（CardBookService.UnlockCardByFragment，请求 {card_id}）。
+    // 碎片不足时服务端回 1000019「卡牌碎片·川蜀不足」，错误原文直接透给前端。
+    app.post('/api/activity-center/travel/card/unlock', withAccount((accountId: string, req: Request) => (
+        ctx.provider.unlockTravelCard(accountId, req.body?.cardId)
+    )));
+    // 好友持有该明信片的数量（索要面板列「谁有这张卡」，只读不消耗次数）。
+    app.get('/api/activity-center/travel/card/holders', withAccount((accountId: string, req: Request) => (
+        ctx.provider.getTravelCardHolders(accountId, req.query?.cardId)
+    )));
 }

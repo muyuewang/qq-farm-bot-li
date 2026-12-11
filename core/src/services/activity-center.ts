@@ -663,6 +663,9 @@ module.exports = {
     refuseTravelInvite: travelService.refuseTravelInvite,
     claimTravelInitialItem: travelService.claimTravelInitialItem,
     claimTravelLetter: travelService.claimTravelLetter,
+    /** 明信片：碎片解锁 + 好友持卡查询（CardBookService） */
+    unlockTravelCard: travelService.unlockTravelCard,
+    getTravelCardHolders: travelService.getTravelCardHolders,
     withdrawTravelDog: travelService.withdrawTravelDog,
     deployTravelDog: travelService.deployTravelDog,
     getTravelMap: travelService.getTravelMap,

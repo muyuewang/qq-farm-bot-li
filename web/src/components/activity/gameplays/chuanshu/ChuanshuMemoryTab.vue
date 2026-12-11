@@ -1,25 +1,45 @@
 <script setup lang="ts">
-import type { TravelActivityDto, TravelCardDto, TravelCollectionDto } from '@/stores/travel'
+import type { TravelActivityDto, TravelCardDto, TravelCardHolderDto, TravelCollectionDto } from '@/stores/travel'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { travelAsset } from './assets'
 
-const props = defineProps<{ activity: TravelActivityDto | null }>()
+const props = defineProps<{
+  activity: TravelActivityDto | null
+  /** 好友持卡缓存（cardId → 好友列表），由页面按需拉取 */
+  cardHolders?: Record<string, TravelCardHolderDto[]>
+  pending?: Record<string, boolean>
+}>()
+const emit = defineEmits<{
+  'unlock-card': [string]
+  'load-holders': [string]
+}>()
 
 /** 旅行纪念两个分册：明信片册 / 文创藏品（游戏里就是这两个 tab） */
 const tab = ref<'cards' | 'collections'>('cards')
 const expanded = ref(false)
 const PREVIEW = 10
+/** 点开的明信片：只存 id，详情从最新 activity 里取，解锁成功后能立刻变成「已收录」 */
+const pickedCardId = ref('')
 /** 点开的藏品：详情弹层（描述 + 效果 + 获取途径） */
 const pickedCollection = ref<TravelCollectionDto | null>(null)
+function openCard(card: TravelCardDto) {
+  pickedCardId.value = card.id
+  pickedCollection.value = null
+  // 每张卡只查一次好友持卡，缓存由 store 持有
+  if (!props.cardHolders?.[card.id])
+    emit('load-holders', card.id)
+}
 function openCollection(item: TravelCollectionDto) {
   pickedCollection.value = item
+  pickedCardId.value = ''
 }
-function closeCollection() {
+function closeDetail() {
+  pickedCardId.value = ''
   pickedCollection.value = null
 }
 function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape')
-    closeCollection()
+    closeDetail()
 }
 onMounted(() => window.addEventListener('keydown', onKeydown))
 onUnmounted(() => window.removeEventListener('keydown', onKeydown))
@@ -30,6 +50,9 @@ function markFailed(id: string) {
 }
 
 const cards = computed<TravelCardDto[]>(() => props.activity?.collection.cards ?? [])
+const pickedCard = computed<TravelCardDto | null>(() => (
+  pickedCardId.value ? cards.value.find(card => card.id === pickedCardId.value) ?? null : null
+))
 const owned = computed(() => props.activity?.collection.owned ?? 0)
 const total = computed(() => props.activity?.collection.total ?? 0)
 const visibleCards = computed(() => (expanded.value ? cards.value : cards.value.slice(0, PREVIEW)))
@@ -38,6 +61,58 @@ const diaries = computed(() => props.activity?.diaries ?? [])
 const collections = computed(() => props.activity?.collections ?? [])
 const ownedCollections = computed(() => collections.value.filter(item => item.owned).length)
 const cardChip = computed(() => props.activity?.cardChip ?? null)
+/** 每日赠送 / 索要剩余次数（GetDailyQuota：{giveLeft:3, askLeft:1}） */
+const quota = computed(() => props.activity?.cardQuota ?? null)
+const fragmentCount = computed(() => cardChip.value?.count ?? 0)
+const costRange = computed(() => {
+  const min = cardChip.value?.minCost ?? 0
+  const max = cardChip.value?.maxCost ?? 0
+  if (!min)
+    return ''
+  return min === max ? `${min} 个` : `${min}~${max} 个`
+})
+/** 当前弹层这张卡的好友持卡列表 */
+const holders = computed<TravelCardHolderDto[]>(() => {
+  const card = pickedCard.value
+  if (!card)
+    return []
+  return props.cardHolders?.[card.id] ?? []
+})
+const holdersLoading = computed(() => !!props.pending?.cardHolders)
+const unlocking = computed(() => !!props.pending?.unlockCard)
+
+/** 好友头像占位色：按 uid 取一个稳定色，列表里不至于全一个样 */
+const HOLDER_TONES = ['#8a7cb8', '#5f9a86', '#cf8b3f', '#c1605a', '#6a8fb8']
+function holderTone(uid: string) {
+  const sum = String(uid).split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0)
+  return HOLDER_TONES[sum % HOLDER_TONES.length]
+}
+
+/** 好友昵称：从同游邀请列表里按 uid 找，找不到就显示 uid 尾号 */
+function holderName(uid: string) {
+  const sent = props.activity?.invites?.sent ?? []
+  const received = props.activity?.invites?.received ?? []
+  const hit = [...sent, ...received].find(row => row.uid === uid)
+  return hit?.nickname || `好友 ${String(uid).slice(-4)}`
+}
+
+function canUnlock(card: TravelCardDto) {
+  return !card.owned && card.cost > 0 && fragmentCount.value >= card.cost
+}
+function fragPercent(card: TravelCardDto) {
+  if (!card.cost)
+    return 0
+  return Math.min(100, Math.round((fragmentCount.value / card.cost) * 100))
+}
+function unlockLabel(card: TravelCardDto) {
+  if (card.owned)
+    return '已收录'
+  if (!card.cost)
+    return '不可解锁'
+  if (fragmentCount.value < card.cost)
+    return `还差 ${card.cost - fragmentCount.value} 个碎片`
+  return `解锁（${card.cost} 碎片）`
+}
 
 const RARITY_TONE: Record<number, string> = {
   1: 'sand',
@@ -102,8 +177,11 @@ function stars(count: number) {
           </div>
         </header>
 
-        <p class="hint">
-          今日还可赠送 3 · 索要 1
+        <p v-if="quota" class="hint">
+          今日还可赠送 {{ quota.giveLeft }} · 索要 {{ quota.askLeft }}
+        </p>
+        <p v-else class="hint">
+          今日额度暂未取到，稍后刷新看看
         </p>
 
         <!-- 卡牌碎片·川蜀：用于兑换川蜀明信片卡牌，背包里 1010 的数量 -->
@@ -112,12 +190,23 @@ function stars(count: number) {
           <div class="chip__text">
             <b>{{ cardChip.name }}</b>
             <small>{{ cardChip.desc || '用于兑换川蜀获取的明信片卡牌。' }}</small>
+            <small v-if="costRange" class="chip__cost">解锁一张需 {{ costRange }} 碎片</small>
           </div>
           <span class="chip__count">持有 <b>{{ cardChip.count }}</b></span>
         </div>
 
         <div class="cards">
-          <article v-for="card in visibleCards" :key="card.id" class="card" :class="{ 'card--owned': card.owned }">
+          <article
+            v-for="card in visibleCards"
+            :key="card.id"
+            class="card"
+            :class="{ 'card--owned': card.owned }"
+            role="button"
+            tabindex="0"
+            @click="openCard(card)"
+            @keydown.enter="openCard(card)"
+            @keydown.space.prevent="openCard(card)"
+          >
             <div class="card__art" :style="artStyle(card)">
               <img
                 v-if="card.image && !failedCards.has(card.id)"
@@ -128,15 +217,15 @@ function stars(count: number) {
                 @error="markFailed(card.id)"
               >
               <span v-else class="card__watermark" />
-              <span class="card__stars">{{ stars(card.rarity) }}</span>
+              <span class="card__stars">{{ stars(card.star) }}</span>
             </div>
             <div class="card__meta">
               <b>{{ card.name }}</b>
               <span class="card__line">
                 <span class="card__city">{{ card.city || '四川' }}</span>
-                <span class="card__stars-text">{{ stars(card.rarity) }}</span>
+                <span class="card__stars-text">{{ stars(card.star) }}</span>
               </span>
-              <span class="card__state">{{ card.owned ? '已收录' : '未收录' }}</span>
+              <span class="card__state">{{ card.owned ? '已收录' : `碎片 ${card.cost}` }}</span>
             </div>
           </article>
           <div v-if="!cards.length" class="empty">
@@ -233,11 +322,98 @@ function stars(count: number) {
       </section>
     </div>
 
-    <!-- 藏品详情：描述 / 陈列效果 / 获取途径 -->
+    <!-- 明信片详情：文案 / 碎片解锁 / 好友持卡 -->
     <Teleport to="body">
-      <div v-if="pickedCollection" class="sview" @click.self="closeCollection">
-        <div class="sview__card" role="dialog" aria-modal="true" :aria-label="pickedCollection.name">
-          <button type="button" class="sview__close" aria-label="关闭" @click="closeCollection">
+      <div v-if="pickedCard || pickedCollection" class="sview" @click.self="closeDetail">
+        <div
+          v-if="pickedCard"
+          class="sview__card sview__card--card"
+          role="dialog"
+          aria-modal="true"
+          :aria-label="pickedCard.name"
+        >
+          <button type="button" class="sview__close" aria-label="关闭" @click="closeDetail">
+            ×
+          </button>
+          <div class="sview__art sview__art--card" :class="{ 'is-locked': !pickedCard.owned }">
+            <img
+              v-if="pickedCard.image && !failedCards.has(pickedCard.id)"
+              :src="travelAsset(pickedCard.image)"
+              alt=""
+              @error="markFailed(pickedCard.id)"
+            >
+            <span v-else class="collect__mark">片</span>
+            <span v-if="!pickedCard.owned" class="sview__locked">你还没有这张明信片哦</span>
+            <span class="sview__star">{{ stars(pickedCard.star) }}</span>
+          </div>
+          <div class="sview__body">
+            <div class="sview__tags">
+              <span class="sview__tag">{{ pickedCard.city || '四川' }}</span>
+              <span class="sview__tag sview__tag--soft">{{ pickedCard.owned ? '已收录' : '未收录' }}</span>
+            </div>
+            <h3>{{ pickedCard.name }}</h3>
+            <p class="sview__desc">
+              {{ pickedCard.desc || '这张明信片还没有配文案。' }}
+            </p>
+
+            <!-- 碎片进度：解锁这张卡要多少、现在有多少 -->
+            <div class="frag">
+              <div class="frag__head">
+                <span>卡牌碎片 · 川蜀</span>
+                <b>{{ fragmentCount }}<i>/{{ pickedCard.cost || '—' }}</i></b>
+              </div>
+              <div class="frag__bar">
+                <i :style="{ width: `${fragPercent(pickedCard)}%` }" :class="{ 'frag__fill--ok': canUnlock(pickedCard) }" />
+              </div>
+            </div>
+
+            <div class="acts">
+              <button
+                type="button"
+                class="act act--main"
+                :disabled="!canUnlock(pickedCard) || unlocking"
+                @click="emit('unlock-card', pickedCard.id)"
+              >
+                {{ unlocking ? '解锁中…' : unlockLabel(pickedCard) }}
+              </button>
+              <!-- 索要要选好友后由游戏内发出，抓包还没拿到提交方法，先置灰避免误发 -->
+              <button
+                type="button"
+                class="act act--ghost"
+                disabled
+                :title="quota && quota.askLeft <= 0 ? '今日索要次数已用完' : '索要需在游戏内选择好友，接口尚未抓包'"
+              >
+                索要{{ quota ? `（余 ${quota.askLeft}）` : '' }}
+              </button>
+            </div>
+
+            <!-- 好友持卡：谁有这张卡，索要前先看这里 -->
+            <div class="holders">
+              <div class="holders__head">
+                <span>好友持卡</span>
+                <b v-if="!holdersLoading">{{ holders.length }} 人</b>
+                <b v-else>查询中…</b>
+              </div>
+              <ul v-if="holders.length" class="holders__list">
+                <li v-for="row in holders" :key="row.uid" class="holders__row">
+                  <span class="holders__avatar" :style="{ background: holderTone(row.uid) }">{{ holderName(row.uid).slice(0, 1) }}</span>
+                  <span class="holders__name">{{ holderName(row.uid) }}</span>
+                  <span class="holders__count">×{{ row.count }}</span>
+                </li>
+              </ul>
+              <p v-else-if="!holdersLoading" class="holders__empty">
+                暂时没有好友持有这张明信片
+              </p>
+            </div>
+
+            <p class="sview__quota">
+              今日还可赠送 {{ quota?.giveLeft ?? '—' }} · 索要 {{ quota?.askLeft ?? '—' }}
+            </p>
+          </div>
+        </div>
+
+        <div v-else-if="pickedCollection" class="sview__card" role="dialog" aria-modal="true" :aria-label="pickedCollection.name">
+          <button type="button" class="sview__close" aria-label="关闭" @click="closeDetail">
             ×
           </button>
           <div
@@ -897,6 +1073,193 @@ function stars(count: number) {
   .sview__art {
     width: 100%;
     height: 190px;
+  }
+}
+/* 明信片详情：竖版卡面 + 碎片进度 + 好友持卡 */
+.card {
+  cursor: pointer;
+}
+.card:focus-visible {
+  outline: 2px solid var(--card-tone);
+  outline-offset: 2px;
+}
+.chip__cost {
+  color: var(--chuanshu-accent);
+}
+.sview__card--card .sview__art {
+  width: 232px;
+  aspect-ratio: 3 / 4;
+  height: auto;
+  /* 不要被 flex 拉伸：明信片按 3:4 贴左侧，右侧内容自己滚动 */
+  align-self: flex-start;
+}
+.sview__art--card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: none;
+}
+.sview__art--card.is-locked img {
+  filter: grayscale(1) saturate(0.32) opacity(0.46);
+}
+.sview__locked {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 0 20px;
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: center;
+  color: #8a7a5c;
+  text-shadow: 0 1px 2px rgb(255 255 255 / 55%);
+}
+.frag {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 2px;
+}
+.frag__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--ui-muted);
+}
+.frag__head b {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-ink);
+}
+.frag__head i {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--ui-subtle);
+}
+.frag__bar {
+  height: 6px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--ui-surface-soft);
+}
+.frag__bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #c9a36a, #cf8b3f);
+  transition: width 0.3s ease;
+}
+.frag__bar .frag__fill--ok {
+  background: linear-gradient(90deg, #6aa05a, #3f7d46);
+}
+.acts {
+  display: flex;
+  gap: 8px;
+  margin-top: 2px;
+}
+.act {
+  flex: 1;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter 0.15s ease;
+}
+.act--main {
+  color: #fff;
+  background: linear-gradient(135deg, #4e9b5f, #3c7d4b);
+}
+.act--main:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+.act--main:disabled {
+  color: var(--ui-subtle);
+  background: var(--ui-surface-soft);
+  border-color: var(--ui-border);
+  cursor: not-allowed;
+}
+.act--ghost {
+  color: var(--ui-muted);
+  background: var(--ui-surface-soft);
+  border-color: var(--ui-border);
+}
+.act--ghost:disabled {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+.holders {
+  margin-top: 2px;
+  padding: 9px 11px;
+  border: 1px solid var(--ui-border);
+  border-radius: 11px;
+  background: var(--ui-surface-soft);
+}
+.holders__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--ui-subtle);
+}
+.holders__head b {
+  font-size: 11.5px;
+  color: var(--ui-ink);
+}
+.holders__list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 7px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.holders__row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.holders__avatar {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 600;
+  color: #fff;
+}
+.holders__name {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--ui-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.holders__count {
+  font-size: 11px;
+  color: var(--ui-muted);
+}
+.holders__empty {
+  margin: 7px 0 0;
+  font-size: 11px;
+  color: var(--ui-subtle);
+}
+.sview__quota {
+  margin: 2px 0 0;
+  font-size: 10.5px;
+  color: var(--ui-subtle);
+}
+@media (max-width: 640px) {
+  .sview__card--card .sview__art {
+    width: 100%;
+    aspect-ratio: 16 / 10;
   }
 }
 </style>
