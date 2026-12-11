@@ -187,6 +187,9 @@ function createDataProvider(options) {
         claimTravelLetter: (accountRef) => callWorkerApi(resolveAccountRefId(accountRef), 'claimTravelLetter'),
         withdrawTravelDog: (accountRef) => callWorkerApi(resolveAccountRefId(accountRef), 'withdrawTravelDog'),
         deployTravelDog: (accountRef, dogId) => callWorkerApi(resolveAccountRefId(accountRef), 'deployTravelDog', dogId),
+        /** 明信片碎片解锁 / 好友持卡查询（CardBookService） */
+        unlockTravelCard: (accountRef, cardId) => (callWorkerApi(resolveAccountRefId(accountRef), 'unlockTravelCard', cardId)),
+        getTravelCardHolders: (accountRef, cardId) => (callWorkerApi(resolveAccountRefId(accountRef), 'getTravelCardHolders', cardId)),
         giftQixiSachet: (accountRef, friendGid, messageTextId = 15) => (callWorkerApi(resolveAccountRefId(accountRef), 'giftQixiSachet', friendGid, messageTextId)),
         exchangeWeatherCollectorBottle: (accountRef) => (callWorkerApi(resolveAccountRefId(accountRef), 'exchangeWeatherCollectorBottle')),
         getWeatherFriends: (accountRef) => (callWorkerApi(resolveAccountRefId(accountRef), 'getWeatherFriends')),

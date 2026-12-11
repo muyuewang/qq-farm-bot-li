@@ -36,6 +36,7 @@ async function loadProto() {
         getResourcePath('proto', 'qqvippb.proto'),
         getResourcePath('proto', 'sharepb.proto'),
         getResourcePath('proto', 'illustratedpb.proto'),
+        getResourcePath('proto', 'cardbookpb.proto'),
         getResourcePath('proto', 'collectionpb.proto'),
         getResourcePath('proto', 'interactpb.proto'),
         getResourcePath('proto', 'activitypb.proto'),
@@ -95,6 +96,17 @@ async function loadProto() {
         'ClaimLetterReply',
     ]) {
         types[`Travel${name}`] = root.lookupType(`gamepb.travelpb.${name}`);
+    }
+    // 明信片卡册（CardBookService）：字段号见 cardbookpb.proto 顶部抓包记录
+    for (const name of [
+        'GetDailyQuotaRequest',
+        'GetDailyQuotaReply',
+        'GetFriendCardCountsRequest',
+        'GetFriendCardCountsReply',
+        'UnlockCardByFragmentRequest',
+        'UnlockCardByFragmentReply',
+    ]) {
+        types[`CardBook${name}`] = root.lookupType(`gamepb.cardbookpb.${name}`);
     }
     types.PlayerLoginRequest = root.lookupType('gamepb.userpb.PlayerLoginRequest');
     types.PlayerLoginReply = root.lookupType('gamepb.userpb.PlayerLoginReply');

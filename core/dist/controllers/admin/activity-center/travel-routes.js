@@ -36,5 +36,10 @@ function mountTravelActivityRoutes({ app, ctx, withAccount, mountGet }) {
     // 启用看护（DogService.DeployDog，请求 {dog_id}）。守护与旅行只对同一只狗互斥：
     // 另一只狗在旅途中也能启用看护，所以这里不做旅行状态前置判断。
     app.post('/api/activity-center/travel/dog/deploy', withAccount((accountId, req) => (ctx.provider.deployTravelDog(accountId, req.body?.dogId))));
+    // 用卡牌碎片解锁明信片（CardBookService.UnlockCardByFragment，请求 {card_id}）。
+    // 碎片不足时服务端回 1000019「卡牌碎片·川蜀不足」，错误原文直接透给前端。
+    app.post('/api/activity-center/travel/card/unlock', withAccount((accountId, req) => (ctx.provider.unlockTravelCard(accountId, req.body?.cardId))));
+    // 好友持有该明信片的数量（索要面板列「谁有这张卡」，只读不消耗次数）。
+    app.get('/api/activity-center/travel/card/holders', withAccount((accountId, req) => (ctx.provider.getTravelCardHolders(accountId, req.query?.cardId))));
 }
 //# sourceMappingURL=travel-routes.js.map

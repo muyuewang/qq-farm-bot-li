@@ -37,12 +37,29 @@ const iconName = (value) => {
 
 // 卡图编号 = ItemInfo 里 type=37 的出现顺序（实测 img_petTravelCard_0 = 茶馆 = 1700001，
 // img_petTravelCard_1 = 变脸 = 1700002）。这里不能按 id 重排，否则卡面全错位。
+//
+// 文案与解锁消耗以 Card.json 为准：它才有游戏内那句 desc（「戏台变脸，我忍不住轻汪一声」）
+// 和 unlock_fragment_cost（变脸 10 / 茶馆 20）；ItemInfo 的 desc 只是名字。
+const cardCfgById = new Map(load('Card').map(row => [String(row.id), row]));
+
 const cards = items
     .filter(row => Number(row.type) === 37)
-    .map((row, index) => ({
-        ...pick(row, ['id', 'name', 'desc', 'effectDesc', 'rarity', 'rarity_color']),
-        image: `img_petTravelCard_${index}`,
-    }));
+    .map((row, index) => {
+        const cfg = cardCfgById.get(String(row.id)) || {};
+        return {
+            ...pick(row, ['id', 'rarity', 'rarity_color']),
+            name: String(cfg.name || row.name || ''),
+            desc: String(cfg.desc || ''),
+            effectDesc: String(row.effectDesc || ''),
+            /** 星级：Card.star_level 是界面显示的星数，ItemInfo.rarity 只用于配色 */
+            star: Number(cfg.star_level) || Number(row.rarity) || 1,
+            /** 解锁一张要多少卡牌碎片（Card.unlock_fragment_cost，10 / 20 不等） */
+            cost: Number(cfg.unlock_fragment_cost) || 0,
+            bookId: Number(cfg.book_id) || 0,
+            canExchange: cfg.can_exchange !== false,
+            image: iconName(cfg.icon_res) || `img_petTravelCard_${index}`,
+        };
+    });
 
 const cities = load('TravelCity').map(row => ({
     ...pick(row, ['city_id', 'name', 'desc', 'is_lock_hide', 'card_list', 'food_list', 'collect_list', 'city_pos', 'city_icon', 'collection_series_id']),

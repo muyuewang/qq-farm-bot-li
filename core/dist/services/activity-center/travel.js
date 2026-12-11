@@ -22,6 +22,8 @@ const ACTIVITY_ID = '2026122501';
 const ACTIVITY_GROUP_ID = '2026122500';
 const TRAVEL_SERVICE = 'gamepb.travelpb.TravelService';
 const DOG_SERVICE = 'gamepb.dogpb.DogService';
+/** 明信片卡册（赠送/索要额度、好友持卡、碎片解锁），见 cardbookpb.proto */
+const CARD_BOOK_SERVICE = 'gamepb.cardbookpb.CardBookService';
 /** 活动窗口：抓包实测 begin=1796954400 / end=1799510399，与界面文案 2026-12-11 ~ 2027-01-09 一致。 */
 const ACTIVITY_BEGIN = 1796954400;
 const ACTIVITY_END = 1799510399;
@@ -64,6 +66,10 @@ const toyById = new Map((travel_2026122501_json_1.default.toys || []).map((toy) 
 const dogById = new Map((travel_2026122501_json_1.default.dogs || []).map((dog) => [String(dog.dog_id), dog]));
 const skillById = new Map((travel_2026122501_json_1.default.skills || []).map((skill) => [String(skill.skill_id), skill]));
 const levelRows = (travel_2026122501_json_1.default.levels || []).slice().sort((a, b) => Number(a.level) - Number(b.level));
+/** 解锁一张明信片要的碎片数集合：界面上显示「每张 10~60 个」用 */
+const fragmentCosts = (travel_2026122501_json_1.default.cards || [])
+    .map((card) => Number(card.cost) || 0)
+    .filter((cost) => cost > 0);
 /** 卡片归属城市：同一张卡可能被多个城市共用，这里只取第一个，用于展示。 */
 const cardCityName = new Map();
 for (const city of travel_2026122501_json_1.default.cities || []) {
@@ -168,14 +174,47 @@ function createTravelService(deps) {
             return '';
         }
     }
+    /**
+     * 明信片每日赠送 / 索要次数（CardBookService.GetDailyQuota，空请求）。
+     *
+     * 2026-12-11「明信片索要和解锁2.har」实测回包 `{1:3, 2:1}`，与卡册界面
+     * 「今日还可赠送 3 · 索要 1」完全一致 → 1=赠送剩余、2=索要剩余。
+     * 卡册服务不可用时返回 null，不阻塞旅行主流程。
+     */
+    async function readCardQuota() {
+        try {
+            const type = types.CardBookGetDailyQuotaRequest;
+            if (!type)
+                return null;
+            const request = type.encode(type.fromObject({})).finish();
+            const { body, meta } = await sendMsgAsync(CARD_BOOK_SERVICE, 'GetDailyQuota', Buffer.from(request));
+            if (Number(meta?.error_code ?? 0) !== 0)
+                return null;
+            const reply = types.CardBookGetDailyQuotaReply.decode(body);
+            return {
+                giveLeft: num(reply?.give_left) || 0,
+                askLeft: num(reply?.ask_left) || 0,
+            };
+        }
+        catch {
+            return null;
+        }
+    }
     function cardDto(cardId, owned) {
         const id = String(cardId);
         const card = cardById.get(id);
         return {
             id,
             name: String(card?.name || id),
+            /** 游戏内那句文案（Card.desc，如「戏台变脸，我忍不住轻汪一声」） */
+            desc: String(card?.desc || ''),
             rarity: Number(card?.rarity) || 0,
             rarityColor: String(card?.rarity_color || ''),
+            /** 界面显示的星数（Card.star_level），与 ItemInfo.rarity 不是一回事 */
+            star: Number(card?.star) || Number(card?.rarity) || 1,
+            /** 解锁消耗的卡牌碎片数（Card.unlock_fragment_cost：10 / 20 / 60） */
+            cost: Number(card?.cost) || 0,
+            canExchange: card?.canExchange !== false,
             city: cardCityName.get(id) || '',
             owned: owned.has(id),
             // 卡图来自 extraRes 的 petTravelCards/img_petTravelCard_<n>（n = ItemInfo type37 下标），
@@ -364,7 +403,9 @@ function createTravelService(deps) {
         return { sent: sentList, received: receivedList };
     }
     async function getTravelActivity() {
-        const [data, bagItems, guardDogId] = await Promise.all([readInfo(), readBagItems(), readGuardDogId()]);
+        const [data, bagItems, guardDogId, cardQuota] = await Promise.all([
+            readInfo(), readBagItems(), readGuardDogId(), readCardQuota(),
+        ]);
         const owned = ownedCardIds(bagItems);
         const counts = countById(bagItems);
         const invites = await readInvites();
@@ -511,7 +552,12 @@ function createTravelService(deps) {
                 desc: String(travel_2026122501_json_1.default.card_chip?.desc || ''),
                 image: String(travel_2026122501_json_1.default.card_chip?.icon || ''),
                 count: counts.get(str(travel_2026122501_json_1.default.card_chip?.id || '1010')) || 0,
+                /** 解锁一张明信片需要的碎片区间（Card.unlock_fragment_cost：10/20/60） */
+                minCost: fragmentCosts.length ? Math.min(...fragmentCosts) : 0,
+                maxCost: fragmentCosts.length ? Math.max(...fragmentCosts) : 0,
             },
+            /** 每日赠送 / 索要次数（CardBookService.GetDailyQuota）；读不到时为 null */
+            cardQuota,
             diaries: (travel_2026122501_json_1.default.letters || []).map((letter) => ({
                 id: str(letter.letter_id),
                 content: String(letter.content || ''),
@@ -675,6 +721,67 @@ function createTravelService(deps) {
             return { ok: true, dogId: guardId, guardDogId: guardId, name: dogName(guardId) };
         });
     }
+    /**
+     * 好友持有某张明信片的数量（CardBookService.GetFriendCardCounts，请求 {1:card_id}）。
+     *
+     * 抓包回包是 repeated {2:[{1:uid, 3:count}]}，实测 4 个好友各 1 张。
+     * 索要面板用它列出「谁有这张卡」；只做只读查询，不消耗次数。
+     */
+    async function readFriendCardCounts(cardIdInput) {
+        const cardId = str(cardIdInput);
+        if (!cardId || cardId === '0')
+            fail('明信片 id 无效', 'TRAVEL_INPUT_INVALID');
+        if (!cardById.has(cardId))
+            fail('明信片不存在', 'TRAVEL_INPUT_INVALID');
+        const requestType = types.CardBookGetFriendCardCountsRequest;
+        const replyType = types.CardBookGetFriendCardCountsReply;
+        if (!requestType || !replyType)
+            fail('协议类型缺失: GetFriendCardCounts', 'TRAVEL_PROTO_MISSING');
+        const request = requestType.encode(requestType.fromObject({ card_id: Number(cardId) })).finish();
+        const { body, meta } = await sendMsgAsync(CARD_BOOK_SERVICE, 'GetFriendCardCounts', Buffer.from(request));
+        const errorCode = Number(meta?.error_code ?? 0);
+        if (errorCode !== 0) {
+            const detail = String(meta?.error_message || '');
+            fail(`查询好友持卡失败（code=${errorCode}${detail ? ` ${detail}` : ''}）`, 'TRAVEL_REJECTED');
+        }
+        const reply = replyType.decode(body);
+        return (reply.counts || [])
+            .map((row) => ({ uid: str(row.uid), count: num(row.count) || 0 }))
+            .filter((row) => row.uid && row.uid !== '0');
+    }
+    /**
+     * 用卡牌碎片解锁明信片（CardBookService.UnlockCardByFragment，请求 {1:card_id}）。
+     *
+     * 抓包实测：碎片不足时服务端回 error_code=1000019、error_message="卡牌碎片·川蜀不足"，
+     * 这里把服务端原文直接抛出去，界面就能显示「还差 N 个碎片」这类可操作提示，
+     * 而不是笼统的「操作失败」。成功回包没抓到，状态靠重新读背包判定。
+     */
+    async function unlockCardByFragment(cardIdInput) {
+        const cardId = str(cardIdInput);
+        if (!cardId || cardId === '0')
+            fail('明信片 id 无效', 'TRAVEL_INPUT_INVALID');
+        const card = cardById.get(cardId);
+        if (!card)
+            fail('明信片不存在', 'TRAVEL_INPUT_INVALID');
+        return serializeMutation(async () => {
+            const type = types.CardBookUnlockCardByFragmentRequest;
+            if (!type)
+                fail('协议类型缺失: UnlockCardByFragmentRequest', 'TRAVEL_PROTO_MISSING');
+            const request = type.encode(type.fromObject({ card_id: Number(cardId) })).finish();
+            const { body, meta } = await sendMsgAsync(CARD_BOOK_SERVICE, 'UnlockCardByFragment', Buffer.from(request));
+            const errorCode = Number(meta?.error_code ?? 0);
+            if (errorCode !== 0) {
+                const detail = String(meta?.error_message || '');
+                fail(detail || `解锁被拒绝（code=${errorCode}）`, 'TRAVEL_REJECTED');
+            }
+            return {
+                ok: true,
+                cardId,
+                name: String(card.name || ''),
+                cost: Number(card.cost) || 0,
+            };
+        });
+    }
     async function claimInitialItem() {
         return serializeMutation(async () => {
             const reply = await rpc('ClaimInitialItem', 'TravelClaimInitialItemReply', 'TravelClaimInitialItemReply');
@@ -806,6 +913,10 @@ function createTravelService(deps) {
         refuseTravelInvite: (_accountId, uid) => replyInvite(uid, false),
         claimTravelInitialItem: () => claimInitialItem(),
         claimTravelLetter: (_accountId) => claimTravelLetter(),
+        /** 用卡牌碎片解锁明信片（CardBookService.UnlockCardByFragment） */
+        unlockTravelCard: (_accountId, cardId) => unlockCardByFragment(cardId),
+        /** 好友持有该明信片的数量（索要面板用） */
+        getTravelCardHolders: (cardId) => readFriendCardCounts(cardId),
         withdrawTravelDog: (_accountId) => withdrawGuardDog(),
         deployTravelDog: (_accountId, dogId) => deployGuardDog(dogId),
         getTravelMap: () => getTravelMap(),

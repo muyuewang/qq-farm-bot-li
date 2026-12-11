@@ -1466,6 +1466,11 @@ async function handleApiCall(msg) {
                     case 'deployTravelDog':
                         result = await require('../services/activity-center').deployTravelDog(args[0]);
                         break;
+                    case 'unlockTravelCard':
+                        result = await require('../services/activity-center').unlockTravelCard(undefined, args[0]);
+                        break;
+                    case 'getTravelCardHolders':
+                        result = await require('../services/activity-center').getTravelCardHolders(args[0]);
                         break;
                     case 'redeemGiftCode':
                         result = await require('../services/giftcode').redeemGiftCode(args[0]);

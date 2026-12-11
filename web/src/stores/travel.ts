@@ -16,11 +16,24 @@ export interface TravelItemDto {
 export interface TravelCardDto {
   id: string
   name: string
+  /** 游戏内文案（Card.desc） */
+  desc: string
   rarity: number
   rarityColor: string
+  /** 界面显示的星数（Card.star_level） */
+  star: number
+  /** 解锁消耗的卡牌碎片数（10 / 20 / 60） */
+  cost: number
+  canExchange: boolean
   city: string
   owned: boolean
   image: string
+}
+
+/** 好友持有某张明信片的数量（CardBookService.GetFriendCardCounts） */
+export interface TravelCardHolderDto {
+  uid: string
+  count: number
 }
 
 export interface TravelTripDto {
@@ -194,7 +207,18 @@ export interface TravelActivityDto {
   /** 文创藏品（旅行纪念第二 tab） */
   collections: TravelCollectionDto[]
   /** 卡牌碎片·川蜀（明信片册顶部持有数） */
-  cardChip: { id: string, name: string, desc: string, image: string, count: number }
+  cardChip: {
+    id: string
+    name: string
+    desc: string
+    image: string
+    count: number
+    /** 解锁一张明信片需要的碎片区间（10~60） */
+    minCost: number
+    maxCost: number
+  }
+  /** 每日赠送 / 索要剩余次数（GetDailyQuota）；卡册服务不可用时为 null */
+  cardQuota: { giveLeft: number, askLeft: number } | null
   trip: TravelTripDto
   /** 宠物游历等级 / 当前等级内经验 / 升到下一级所需经验 */
   level: number
@@ -273,6 +297,8 @@ export const useTravelStore = defineStore('travel', () => {
   const loadedAccountId = ref('')
   /** 已领信件记录：服务端领完就从 TravelData.field 9 删掉，只能自己在本地留档 */
   const letterLog = ref<TravelLetterLogDto[]>([])
+  /** 好友持卡：按 cardId 缓存在前端，索要面板打开时查一次 */
+  const cardHolders = ref<Record<string, TravelCardHolderDto[]>>({})
   let sequence = 0
 
   const LETTER_LOG_LIMIT = 30
@@ -514,6 +540,40 @@ export const useTravelStore = defineStore('travel', () => {
     }, () => load(id, true))
   }
 
+  /** 用卡牌碎片解锁明信片（CardBookService.UnlockCardByFragment）。碎片不足时服务端原文会抛出来。 */
+  function unlockCard(accountId: string, cardId: string) {
+    const id = String(accountId || '')
+    return mutate('unlockCard', async () => {
+      const response = await api.post('/api/activity-center/travel/card/unlock', { cardId }, {
+        headers: { 'x-account-id': id },
+        skipErrorToast: true,
+      } as any)
+      const result = payload<{ ok: boolean, cardId: string, name: string, cost: number }>(response)
+      notice.value = result.cost
+        ? `已用 ${result.cost} 个碎片解锁「${result.name}」`
+        : `已解锁「${result.name}」`
+      return result
+    }, () => load(id, true))
+  }
+
+  /** 好友持卡数量（只读查询，不消耗索要次数） */
+  function loadCardHolders(accountId: string, cardId: string) {
+    const id = String(accountId || '')
+    const key = String(cardId || '')
+    if (!key)
+      return Promise.resolve([])
+    return mutate('cardHolders', async () => {
+      const response = await api.get('/api/activity-center/travel/card/holders', {
+        params: { cardId: key },
+        headers: { 'x-account-id': id },
+        skipErrorToast: true,
+      } as any)
+      const rows = payload<TravelCardHolderDto[]>(response) || []
+      cardHolders.value = { ...cardHolders.value, [key]: rows }
+      return rows
+    }, async () => {})
+  }
+
   function claimInitial(accountId: string) {
     const id = String(accountId || '')
     return mutate('initial', async () => {
@@ -543,6 +603,8 @@ export const useTravelStore = defineStore('travel', () => {
     loadedAccountId,
     /** 已领信件记录（本地留档，按账号隔离） */
     letterLog,
+    /** 好友持卡缓存（cardId → 好友列表） */
+    cardHolders,
     tripRunning,
     claimableCount,
     load,
@@ -553,6 +615,8 @@ export const useTravelStore = defineStore('travel', () => {
     claimPass,
     claimInitial,
     claimLetter,
+    unlockCard,
+    loadCardHolders,
     withdrawGuardDog,
     deployGuardDog,
     clearFeedback,

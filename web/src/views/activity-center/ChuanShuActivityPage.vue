@@ -84,6 +84,17 @@ function deployDog(dogId: string) {
     return
   travelStore.deployGuardDog(accountId(), dogId)
 }
+/** 明信片：用卡牌碎片解锁 / 查好友持卡（CardBookService） */
+function unlockCard(cardId: string) {
+  if (!cardId)
+    return
+  travelStore.unlockCard(accountId(), cardId)
+}
+function loadCardHolders(cardId: string) {
+  if (!cardId)
+    return
+  travelStore.loadCardHolders(accountId(), cardId)
+}
 function withdrawDog() {
   travelStore.withdrawGuardDog(accountId())
 }
@@ -192,7 +203,14 @@ function claimInitial() {
           @claim="claimPass"
         />
         <ChuanshuMapTab v-else-if="activeTab === 'map'" :activity="activity" />
-        <ChuanshuMemoryTab v-else :activity="activity" />
+        <ChuanshuMemoryTab
+          v-else
+          :activity="activity"
+          :card-holders="travelStore.cardHolders"
+          :pending="pendingMap"
+          @unlock-card="unlockCard"
+          @load-holders="loadCardHolders"
+        />
       </main>
     </div>
   </ActivityShell>
