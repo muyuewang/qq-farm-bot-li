@@ -60,7 +60,9 @@ async function refresh() {
 
 onMounted(() => {
   refresh()
-  const timer = setInterval(() => { now.value = Math.floor(Date.now() / 1000) }, 30000)
+  const timer = setInterval(() => {
+    now.value = Math.floor(Date.now() / 1000)
+  }, 30000)
   window.addEventListener('beforeunload', () => clearInterval(timer), { once: true })
 })
 
@@ -71,7 +73,25 @@ watch(activeTab, (tab) => {
 })
 
 function place(input: { foodId: string, foodCount?: number, toyId: string, dogId: string, companionUid?: string, inviteCode?: string }) {
-  travelStore.place(accountId(), input).then(() => { companion.value = null }).catch(() => {})
+  travelStore.place(accountId(), input).then(() => {
+    companion.value = null
+  }).catch(() => {})
+}
+/**
+ * 出发前还有狗在看家：先收回再出发。
+ * 守护与旅行互斥，服务端会直接拒绝带着守护狗出发，所以顺序必须是 WithdrawDog → PlaceItem。
+ */
+async function recallAndPlace(input: { foodId: string, foodCount?: number, toyId: string, dogId: string, companionUid?: string, inviteCode?: string }) {
+  if (activity.value?.guardDogId) {
+    await travelStore.withdrawGuardDog(accountId())
+    if (travelStore.actionError)
+      return
+  }
+  place(input)
+}
+/** 行囊食物购买：缺货卡片点开弹层，确认后按 goods_id + 份数发 BuyGoods。 */
+function buyFood(input: { goodsId: string, count: number }) {
+  travelStore.buyFood(accountId(), input)
 }
 /** 领取宠物寄回的信件奖励（ClaimLetter），成功后 store 会刷新。 */
 function claimLetter() {
@@ -186,6 +206,7 @@ function claimInitial() {
           :self-name="selfName"
           :letter-log="travelStore.letterLog"
           @place="place"
+          @recall-place="recallAndPlace"
           @invite="invite"
           @accept="accept"
           @reject="reject"
@@ -195,6 +216,7 @@ function claimInitial() {
           @withdraw-dog="withdrawDog"
           @deploy-dog="deployDog"
           @claim-letter="claimLetter"
+          @buy-food="buyFood"
         />
         <ChuanshuPassTab
           v-else-if="activeTab === 'pass'"

@@ -75,10 +75,14 @@ const shopOf = (itemId) => {
     if (!row)
         return null;
     return {
+        // Goods.id 就是 TravelService.BuyGoods 请求的 goods_id（抓包 30001 → {1:30001,2:1}）
+        goods_id: String(row.id || ''),
         price: Number(row.price_count) || 0,
         currency_id: String(row.price_id || ''),
         currency: currencyName(row.price_id),
         cond: String(row.conds || ''),
+        item_count: Number(row.item_count) || 1,
+        one_buy_count: Number(row.one_buy_count) || 1,
     };
 };
 

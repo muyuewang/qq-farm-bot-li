@@ -295,6 +295,10 @@ function createDataProvider(options: DataProviderOptions) {
         ),
         claimTravelInitialItem: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'claimTravelInitialItem'),
         claimTravelLetter: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'claimTravelLetter'),
+        /** 行囊食物购买：goods_id 来自 Goods.json，num 是购买份数 */
+        buyTravelFood: (accountRef: string, goodsId: unknown, count: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'buyTravelFood', goodsId, count)
+        ),
         withdrawTravelDog: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'withdrawTravelDog'),
         deployTravelDog: (accountRef: string, dogId: unknown) => callWorkerApi(resolveAccountRefId(accountRef), 'deployTravelDog', dogId),
         /** 明信片碎片解锁 / 好友持卡查询（CardBookService） */

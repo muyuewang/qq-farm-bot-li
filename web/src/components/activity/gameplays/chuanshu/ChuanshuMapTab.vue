@@ -117,7 +117,8 @@ function select(city: TravelCityDto) {
               @error="markFailed(cityIcon(city))"
             >
             <span v-else class="pin__fallback">{{ initial(city) }}</span>
-            <span class="pin__label">{{ displayName(city) }}</span>
+            <!-- 未发现的城不显示名字（隐藏地点更不能剧透），点亮后才挂牌 -->
+            <span v-if="city.discovered" class="pin__label">{{ city.name }}</span>
           </button>
         </div>
       </div>
@@ -296,60 +297,70 @@ function select(city: TravelCityDto) {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1px;
-  width: 54px;
+  gap: 2px;
+  width: 84px;
   padding: 0;
   border: none;
   background: transparent;
   transform: translate(-50%, -50%);
   cursor: pointer;
 }
+/* 点亮的城：圆形插画 + 米色描边，像游戏里那枚徽章 */
 .pin img,
 .pin__fallback {
-  width: 46px;
-  height: 46px;
+  width: 62px;
+  height: 62px;
   border-radius: 50%;
-  object-fit: contain;
-  background: #fff;
-  box-shadow: 0 3px 10px rgb(0 0 0 / 18%);
+  object-fit: cover;
+  background: #fdf8ec;
+  border: 2px solid #fffdf6;
+  box-shadow:
+    0 0 0 1px rgb(150 116 66 / 26%),
+    0 5px 14px rgb(60 42 18 / 26%);
   transition: transform 0.16s ease, box-shadow 0.16s ease;
 }
 .pin__fallback {
   display: grid;
   place-items: center;
-  font-size: 17px;
+  font-size: 20px;
   font-weight: 700;
-  color: var(--ui-subtle);
+  color: #b39a76;
 }
+/* 未点亮：只留锁徽章，尺寸小一圈，不加名字 */
 .pin--lock img,
 .pin--lock .pin__fallback {
-  width: 36px;
-  height: 36px;
-  box-shadow: 0 2px 6px rgb(0 0 0 / 12%);
+  width: 46px;
+  height: 46px;
+  object-fit: contain;
+  background: transparent;
+  border: none;
+  box-shadow: 0 3px 9px rgb(60 42 18 / 18%);
+  opacity: 0.9;
 }
 .pin:hover img,
 .pin:hover .pin__fallback {
-  transform: scale(1.08);
+  transform: scale(1.07);
 }
 .pin--on img,
 .pin--on .pin__fallback {
-  box-shadow: 0 0 0 3px color-mix(in srgb, #c96a35 58%, transparent), 0 4px 12px rgb(0 0 0 / 20%);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, #d2691e 72%, transparent),
+    0 6px 16px rgb(60 42 18 / 28%);
 }
 .pin__label {
-  max-width: 64px;
-  padding: 1px 6px;
+  max-width: 84px;
+  padding: 1px 9px 2px;
   border-radius: 999px;
-  font-size: 10px;
-  font-weight: 600;
-  color: #4b3b2a;
-  background: rgb(255 255 255 / 82%);
+  border: 1px solid rgb(150 116 66 / 30%);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: #6b4a26;
+  background: linear-gradient(180deg, #fffdf6, #f6e8cd);
+  box-shadow: 0 2px 5px rgb(60 42 18 / 14%);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.pin--lock .pin__label {
-  color: var(--ui-subtle);
-  background: rgb(255 255 255 / 62%);
 }
 .board__side {
   display: flex;

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TravelActivityDto, TravelCardDto, TravelCardHolderDto, TravelCollectionDto } from '@/stores/travel'
+import type { TravelActivityDto, TravelCardDto, TravelCardHolderDto, TravelCollectionDto, TravelDiaryDto } from '@/stores/travel'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { travelAsset } from './assets'
 
@@ -33,9 +33,23 @@ function openCollection(item: TravelCollectionDto) {
   pickedCollection.value = item
   pickedCardId.value = ''
 }
+/** 点开的游历日记：存下标，配合 diaries 做上一封/下一封 */
+const diaryIndex = ref(-1)
+const diaries = computed<TravelDiaryDto[]>(() => props.activity?.diaries ?? [])
+function openDiary(index: number) {
+  diaryIndex.value = index
+  pickedCardId.value = ''
+  pickedCollection.value = null
+}
+function stepDiary(step: number) {
+  const next = diaryIndex.value + step
+  if (next >= 0 && next < diaries.value.length)
+    diaryIndex.value = next
+}
 function closeDetail() {
   pickedCardId.value = ''
   pickedCollection.value = null
+  diaryIndex.value = -1
 }
 function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape')
@@ -57,7 +71,15 @@ const owned = computed(() => props.activity?.collection.owned ?? 0)
 const total = computed(() => props.activity?.collection.total ?? 0)
 const visibleCards = computed(() => (expanded.value ? cards.value : cards.value.slice(0, PREVIEW)))
 const hiddenCount = computed(() => Math.max(0, total.value - PREVIEW))
-const diaries = computed(() => props.activity?.diaries ?? [])
+const pickedDiary = computed<TravelDiaryDto | null>(() => diaries.value[diaryIndex.value] ?? null)
+/** 日记时间：服务端给 Unix 秒，按浏览器本地时区显示成 2026.12.11 18:20 */
+function diaryTime(ts: number) {
+  if (!ts)
+    return ''
+  const date = new Date(ts * 1000)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}.${pad(date.getMonth() + 1)}.${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
 const collections = computed(() => props.activity?.collections ?? [])
 const ownedCollections = computed(() => collections.value.filter(item => item.owned).length)
 const cardChip = computed(() => props.activity?.cardChip ?? null)
@@ -266,11 +288,32 @@ function stars(count: number) {
       <section class="panel">
         <header class="panel__head panel__head--tight">
           <div class="panel__title">
-            <h3>游记日记</h3>
+            <h3>游历日记</h3>
           </div>
           <span class="panel__count">{{ diaries.length }} 条</span>
         </header>
-        <div class="diary-empty">
+        <div v-if="diaries.length" class="diary-list">
+          <button
+            v-for="(diary, index) in diaries"
+            :key="diary.createdAt"
+            type="button"
+            class="diary"
+            @click="openDiary(index)"
+          >
+            <span class="diary__icon">
+              <i class="diary__flap" />
+            </span>
+            <span class="diary__body">
+              <span class="diary__title">{{ diary.text || `${diary.city || '川蜀'}的一页` }}</span>
+              <span class="diary__meta">
+                <em v-if="diary.together" class="diary__tag">同游</em>
+                <span>{{ diaryTime(diary.createdAt) }}</span>
+              </span>
+            </span>
+            <span v-if="diary.state >= 1" class="diary__stamp">已查看</span>
+          </button>
+        </div>
+        <div v-else class="diary-empty">
           <span class="diary-empty__mark">♪</span>
           <b>还没有日记</b>
           <p>宠物第一次归家后，旅行足迹会出现在这里。</p>
@@ -451,6 +494,57 @@ function stars(count: number) {
               </div>
             </dl>
           </div>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- 游历日记详情：正文 + 本次收获 + 上一封/下一封（游戏里就是翻页的结算单） -->
+    <Teleport to="body">
+      <div v-if="pickedDiary" class="dview" @click.self="closeDetail">
+        <div class="dview__card" role="dialog" aria-modal="true" aria-label="游历日记">
+          <button type="button" class="dview__close" aria-label="关闭" @click="closeDetail">
+            ×
+          </button>
+          <header class="dview__head">
+            <span class="dview__paw" aria-hidden="true" />
+            <h3>游历日记</h3>
+          </header>
+          <div class="dview__meta">
+            <span>{{ pickedDiary.city || '川蜀' }}</span>
+            <span>{{ pickedDiary.dateText || diaryTime(pickedDiary.createdAt) }}</span>
+            <span v-if="pickedDiary.weather">{{ pickedDiary.weather }}</span>
+            <span v-if="pickedDiary.dogName">{{ pickedDiary.dogName }}</span>
+            <em v-if="pickedDiary.together" class="dview__tag">同游 · {{ pickedDiary.companionName }}</em>
+          </div>
+          <p class="dview__text">
+            <template v-for="(seg, i) in pickedDiary.segments" :key="i">
+              <b v-if="seg.bold" :style="seg.color ? { color: seg.color } : undefined">{{ seg.text }}</b>
+              <span v-else :style="seg.color ? { color: seg.color } : undefined">{{ seg.text }}</span>
+            </template>
+          </p>
+          <div class="dview__loot">
+            <h4>本次收获</h4>
+            <ul v-if="pickedDiary.rewards.length">
+              <li v-for="(item, i) in pickedDiary.rewards" :key="`${item.id}-${i}`">
+                <img v-if="item.image" :src="travelAsset(item.image)" alt="" loading="lazy">
+                <span v-else class="dview__loot-mark">物</span>
+                <b>{{ item.name || item.id }}</b>
+                <small>×{{ item.count }}</small>
+              </li>
+            </ul>
+            <p v-else class="dview__loot-empty">
+              这一封没有记录奖励
+            </p>
+          </div>
+          <footer class="dview__foot">
+            <button type="button" :disabled="diaryIndex <= 0" @click="stepDiary(-1)">
+              上一封
+            </button>
+            <span>{{ diaryIndex + 1 }} / {{ diaries.length }}</span>
+            <button type="button" :disabled="diaryIndex >= diaries.length - 1" @click="stepDiary(1)">
+              下一封
+            </button>
+          </footer>
         </div>
       </div>
     </Teleport>
@@ -1261,5 +1355,282 @@ function stars(count: number) {
     width: 100%;
     aspect-ratio: 16 / 10;
   }
+}
+
+/* ── 游历日记列表 ───────────────────────────────────────── */
+.diary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.diary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid color-mix(in srgb, #d8b98a 34%, transparent);
+  border-radius: 12px;
+  background: linear-gradient(180deg, #fffdf7, #fdf6e7);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+.diary:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, #b5854a 52%, transparent);
+  box-shadow: 0 6px 16px rgb(120 90 45 / 14%);
+}
+/* 紫色信封：游戏里日记条目的图标 */
+.diary__icon {
+  position: relative;
+  display: block;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 9px;
+  background: linear-gradient(155deg, #a48ddb, #7f68bd);
+  box-shadow: inset 0 -2px 0 rgb(0 0 0 / 12%);
+  overflow: hidden;
+}
+.diary__flap {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 15px;
+  height: 15px;
+  border-left: 2px solid rgb(255 255 255 / 88%);
+  border-bottom: 2px solid rgb(255 255 255 / 88%);
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+.diary__body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+.diary__title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #4a3b2a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.diary__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  color: #9b8a72;
+}
+.diary__tag {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-style: normal;
+  color: #6f57ad;
+  background: color-mix(in srgb, #8b74c9 16%, transparent);
+}
+.diary__stamp {
+  flex: none;
+  padding: 3px 7px;
+  border: 1px solid color-mix(in srgb, #c08a52 46%, transparent);
+  border-radius: 50%;
+  font-size: 8.5px;
+  line-height: 1.1;
+  color: color-mix(in srgb, #b07b42 82%, transparent);
+  transform: rotate(-9deg);
+}
+
+/* ── 游历日记详情（Teleport 到 body，用固定色） ───────────── */
+.dview {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgb(28 20 12 / 56%);
+  backdrop-filter: blur(3px);
+}
+.dview__card {
+  position: relative;
+  width: min(430px, 100%);
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: 18px 20px 16px;
+  border: 1px solid #e6d5b6;
+  border-radius: 18px;
+  background:
+    radial-gradient(circle at 100% 0%, rgb(255 244 214 / 90%), transparent 46%),
+    linear-gradient(180deg, #fffdf6, #fbf2df);
+  box-shadow: 0 22px 60px rgb(40 26 10 / 34%);
+}
+.dview__close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 50%;
+  font-size: 16px;
+  line-height: 1;
+  color: #fff;
+  background: #c0653f;
+  cursor: pointer;
+}
+.dview__head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed #e3cfae;
+}
+.dview__head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #7a5230;
+}
+.dview__paw {
+  position: relative;
+  width: 11px;
+  height: 9px;
+  border-radius: 50% 50% 46% 46%;
+  background: #c8a06a;
+}
+.dview__paw::before,
+.dview__paw::after {
+  content: '';
+  position: absolute;
+  top: -5px;
+  width: 4px;
+  height: 5px;
+  border-radius: 50%;
+  background: #c8a06a;
+}
+.dview__paw::before {
+  left: 0;
+}
+.dview__paw::after {
+  right: 0;
+}
+.dview__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 10.5px;
+  color: #9b8464;
+}
+.dview__tag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-style: normal;
+  color: #6f57ad;
+  background: color-mix(in srgb, #8b74c9 16%, transparent);
+}
+.dview__text {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  line-height: 1.9;
+  color: #5b4a33;
+  white-space: pre-wrap;
+}
+.dview__loot {
+  margin-top: 14px;
+  padding-top: 11px;
+  border-top: 1px dashed #e3cfae;
+}
+.dview__loot h4 {
+  margin: 0 0 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #7a5230;
+}
+.dview__loot ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dview__loot li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 7px;
+  border-radius: 9px;
+  background: #fff8e9;
+  border: 1px solid #eddfc4;
+}
+.dview__loot img,
+.dview__loot-mark {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 6px;
+  object-fit: contain;
+  background: #f2e6cf;
+}
+.dview__loot-mark {
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  color: #b39a76;
+}
+.dview__loot b {
+  flex: 1;
+  min-width: 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #5b4a33;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dview__loot small {
+  flex: none;
+  font-size: 10px;
+  color: #a08a6b;
+}
+.dview__loot-empty {
+  margin: 0;
+  font-size: 11px;
+  color: #b39a76;
+}
+.dview__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px dashed #e3cfae;
+}
+.dview__foot button {
+  padding: 6px 16px;
+  border: 1px solid #dcc6a2;
+  border-radius: 999px;
+  font-size: 11.5px;
+  color: #7a5230;
+  background: linear-gradient(180deg, #fffaf0, #f4e7cd);
+  cursor: pointer;
+}
+.dview__foot button:disabled {
+  color: #c3b39a;
+  background: #f6efe1;
+  cursor: not-allowed;
+}
+.dview__foot span {
+  font-size: 10.5px;
+  color: #a08a6b;
 }
 </style>

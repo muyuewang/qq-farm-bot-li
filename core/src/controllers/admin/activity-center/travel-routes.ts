@@ -45,6 +45,10 @@ export function mountTravelActivityRoutes({ app, ctx, withAccount, mountGet }: A
     app.post('/api/activity-center/travel/letter/claim', withAccount((accountId: string) => (
         ctx.provider.claimTravelLetter(accountId)
     )));
+    // 行囊食物购买（TravelService.BuyGoods）：{goods_id, num}，num 是份数。
+    app.post('/api/activity-center/travel/food/buy', withAccount((accountId: string, req: Request) => (
+        ctx.provider.buyTravelFood(accountId, req.body?.goodsId, req.body?.count)
+    )));
     // 收回守护中的宠物犬（DogService.WithdrawDog，请求体为空），收回后才能出游。
     app.post('/api/activity-center/travel/dog/withdraw', withAccount((accountId: string) => (
         ctx.provider.withdrawTravelDog(accountId)

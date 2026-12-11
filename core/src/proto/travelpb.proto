@@ -22,7 +22,10 @@ import "corepb.proto";
 //   PlaceItem           {1: Item, 2: Item, 3: dog_id} -> {1: TravelData} 28B/718B
 //   SendInvite          {1: uid} -> {1: status, 2: 30, 3: uuid}           7B/42B
 
-// 行程槽位。state：0=空闲，1=刚出发，2=旅行中（顺序由连续三次抓包推出）。
+// 行程槽位。两个 repeated 用同一结构但 field 2 语义不同：
+//   trip.field 1（owned_dogs）：field 2 = **休息结束时间戳**，0 表示不在休息
+//     实测 2026-12-11 xin2.har：{90031, 1796998839} 且 state=3，正好是「剩余 3时55分」
+//   trip.field 2（dog_states）：field 2 = state，0 空闲 / 2 旅行中 / 3 休息中
 message TravelDogSlot {
     int64 dog_id = 1;
     int64 state = 2;
@@ -158,8 +161,34 @@ message GetDiariesRequest {
     int64 field_1 = 1;
 }
 
+// 游历日记。2026-12-11「xin1.har」317B 实测一条：
+//   {1:1, 2:1796984439,
+//    3:"<b>我和<color=#ff7418>【非仙】</color>的比熊犬走的是同一条土路…</b>",
+//    4:"成都", 6:"斑点狗", 7:[{1103,288},{70110003,1},{1700001,1},{70110003,1},{1005,20}],
+//    8:4010101, 10:90003, 11:<uid varint>, 12:"2026年12月11日", 13:"晴",
+//    14:"成都", 16:4010101, 18:"非仙"}
+// 7 是本次旅行的全部奖励（基础 288 + 随机 + 事件卡 + 剩余 + 信件 20），与结算单一致。
+message TravelDiary {
+    int64 state = 1;                  // 1 = 已查看（界面盖「已查看」印章）
+    int64 created_at = 2;
+    string content = 3;               // 富文本：<b>…</b> / <color=#ff7418>…</color>
+    string city = 4;
+    string title = 5;                 // 服务端未下发
+    string dog_name = 6;
+    repeated corepb.Item rewards = 7;
+    int64 field_8 = 8;                // 实测 = city_id
+    int64 field_9 = 9;
+    int64 dog_id = 10;
+    bytes companion_uid = 11;         // uid varint，与 SendInvite 同编码
+    string date_text = 12;            // "2026年12月11日"
+    string weather = 13;              // "晴"
+    string city_name = 14;
+    int64 field_16 = 16;              // 实测 = city_id
+    string companion_name = 18;       // 同游好友昵称，单人旅行为空
+}
+
 message GetDiariesReply {
-    bytes field_1 = 1;
+    repeated TravelDiary diaries = 1;
 }
 
 message TravelFriend {
