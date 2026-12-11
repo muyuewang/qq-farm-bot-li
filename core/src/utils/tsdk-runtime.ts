@@ -9,6 +9,7 @@ const { performance } = require('node:perf_hooks');
 const { CONFIG } = require('../config/config');
 const { ensureDataDir, getResourcePath } = require('../config/runtime-paths');
 const { log, logWarn } = require('./utils');
+const { isVerbose } = require('./log-throttle');
 
 // 两端各自下发独立构建：
 //   QQ   v3.9.0.1796373278 / 161095 B / 424e69f4…（2026-12-04 23:39，QQEX 农场小程序
@@ -156,7 +157,21 @@ class TsdkRuntime {
     private warnOnce(key: string, message: string): void {
         if (this.warned.has(key)) return;
         this.warned.add(key);
-        logWarn('ACE', message, { event: 'tsdk_host_limitation', feature: key, ...this.getDiagnostics() });
+        const diagnostics: any = this.getDiagnostics();
+        // 宿主能力缺失是环境事实，不是每次握手都需要重新知道的事情。
+        // 保留 version/ready/sha256 用于对账，绝对路径只在排查模式下带（它每台机器都一样长）。
+        if (!isVerbose()) delete diagnostics.wasmPath;
+        // 跨实例折叠：同进程里多个账号 worker 会各报一遍，1 小时内只留一条，
+        // ready 变化（能力被真正启用/关闭）当作新信息重新报。
+        logWarn('ACE', message, {
+            event: 'tsdk_host_limitation',
+            feature: key,
+            ...diagnostics,
+            throttle: {
+                key: `tsdk_host:${diagnostics.platform}:${key}:${diagnostics.ready ? 1 : 0}`,
+                windowMs: 60 * 60 * 1000,
+            },
+        });
     }
 
     private recordUnsupportedAceVm(ptr: number): number {

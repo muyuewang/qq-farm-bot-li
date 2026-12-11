@@ -1258,7 +1258,12 @@ function createYishuHuanfuActivityService(deps: any) {
             } catch (error: any) {
                 shareReportError = String(error?.message || error || '分享上报失败');
                 try {
-                    require('../../utils/utils').logWarn('以薯换福分享上报失败', { error: shareReportError });
+                    // 活动期间每次上报都会失败（入口被服务端关掉），逐次打等于刷屏；
+                    // 同一错误半小时留一条，够看出「一直没好」这件事。
+                    require('../../utils/utils').logWarn('以薯换福分享上报失败', {
+                        error: shareReportError,
+                        throttle: { key: `yshf_share_report_fail:${shareReportError}`, windowMs: 30 * 60 * 1000 },
+                    });
                 } catch {
                     // 日志失败不影响主流程
                 }

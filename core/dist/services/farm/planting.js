@@ -1014,6 +1014,8 @@ async function runFertilizerByConfig(plantedLands = [], options = {}) {
     let fertilizedOrganic = 0;
     if (!skipNormal && (fertilizerConfig === 'normal' || fertilizerConfig === 'both' || fertilizerConfig === 'smart')) {
         if (isFertilizerContainerEmpty(NORMAL_FERTILIZER_ID)) {
+            // 容器为空是持续状态，latch 每 5 分钟复发一次；这里再压到 30 分钟一条，
+            // 否则一整天都在重复同一句「5 分钟内不再发送」。
             log('施肥', `${reasonLabel}：普通化肥容器为空，5 分钟内不再发送施肥请求`, {
                 module: 'farm',
                 event: eventName,
@@ -1021,6 +1023,7 @@ async function runFertilizerByConfig(plantedLands = [], options = {}) {
                 reason,
                 type: 'normal',
                 cause: 'container_empty',
+                throttle: { key: `fert_normal_empty:${reasonLabel}`, windowMs: 30 * 60 * 1000 },
             });
         }
         else if (normalTargets.length === 0) {

@@ -5,7 +5,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
  */
 const { PlantPhase, PHASE_NAMES } = require('../../config/config');
 const { getPlantName, getPlantExp, getPlantById, getSeedImageBySeedId, getPlantPhaseImage, getPlantGrowTime, getPlantGrowPhases, getItemById, getItemImageById, getMutantEffectsByIds, getMutantDisplayPlantId, } = require('../../config/gameConfig');
-const { toNum, toTimeSec, getServerTimeSec, log, logWarn } = require('../../utils/utils');
+const { toNum, toTimeSec, getServerTimeSec, log, logWarn, logDebug } = require('../../utils/utils');
 const MATURE_PHASE_RECORD_ID = 19;
 const { buildLandUpgradeDetail } = require('./land-upgrade');
 function isExplicitMaturePhase(phaseInfo) {
@@ -1000,7 +1000,7 @@ function classifyHarvestedLandsByMap(landIds, landsMap) {
         });
     }
     if (landIds.length > 0) {
-        log('农场', `收后分类 ${landIds.length} 块: 铲${removable.length}/长${growing.length}/未知${unknown.length}`, {
+        const meta = {
             module: 'farm',
             event: '收获后状态分类',
             result: 'ok',
@@ -1008,7 +1008,23 @@ function classifyHarvestedLandsByMap(landIds, landsMap) {
             growing: [...growing],
             unknown: [...unknown],
             details,
-        });
+        };
+        // 全部可判定的常规收获不值得逐条留痕：这类日志每条近百个字段，
+        // 收获一多就把日志撑满，真正异常的「有地块状态不明」反而被埋掉。
+        // 有未知地块时保留完整明细，并按「块数+未知数」折叠，避免同一批反复刷。
+        if (unknown.length === 0) {
+            logDebug('农场', `收后分类 ${landIds.length} 块: 铲${removable.length}/长${growing.length}/未知0`, meta);
+        }
+        else {
+            log('农场', `收后分类 ${landIds.length} 块: 铲${removable.length}/长${growing.length}/未知${unknown.length}`, {
+                ...meta,
+                result: 'partial',
+                throttle: {
+                    key: `harvest_classify:${landIds.length}:${removable.length}:${unknown.length}`,
+                    windowMs: 10 * 60 * 1000,
+                },
+            });
+        }
     }
     return { removable, growing, unknown };
 }
@@ -1035,21 +1051,32 @@ async function resolveRemovableHarvestedLands(harvestedLandIds, harvestReply) {
             unknown = secondPass.unknown;
         }
         catch (e) {
+            // 这条以前只留 e.message，出现「Cannot read properties of undefined (reading 'encode')」
+            // 时完全不知道是哪一行的哪个类型没注册。补上前几行调用栈，同时按错误内容折叠：
+            // 同一个错误一小时只留一条，后面补「同类另有 N 条」，既能看到频次又不刷屏。
+            const stackHead = typeof e?.stack === 'string'
+                ? e.stack.split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 3).join(' | ')
+                : '';
             logWarn('农场', `收后状态补拉失败: ${e.message}`, {
                 module: 'farm',
                 event: '收获后状态补拉',
                 result: 'error',
+                errorName: e?.name || '',
+                errorStack: stackHead,
+                throttle: { key: `harvest_repull_fail:${e?.message || 'unknown'}`, windowMs: 60 * 60 * 1000 },
             });
         }
     }
     if (unknown.length > 0) {
         // 收获响应可能省略 2x2 主地块，或全量土地响应暂时不完整；
         // 把未知状态当成枯死会误铲仍在生长/进入下一季的合种作物。
+        // 同一组未知地块会被反复观察到，按地块集合折叠，避免每轮重打。
         logWarn('农场', `收后仍有 ${unknown.length} 块土地状态未知，已跳过铲除 (${unknown.join(',')})`, {
             module: 'farm',
             event: '收获后状态补拉',
             result: 'skip_unknown',
             landIds: unknown,
+            throttle: { key: `harvest_unknown:${unknown.join('-')}`, windowMs: 10 * 60 * 1000 },
         });
         fallbackRemoved = unknown.length;
     }

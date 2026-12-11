@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const LongModule = require('long');
 const { CONFIG } = require('../config/config');
 const { createModuleLogger, sanitizeMeta } = require('../services/logger');
+const { takeThrottle } = require('./log-throttle');
 const coreLogger = createModuleLogger('core');
 // ============ 服务器时间状态 ============
 let serverTimeOffsetMs = 0;
@@ -150,33 +151,61 @@ function normalizeLogArgs(arg1, arg2, arg3) {
         meta: arg3 || null,
     };
 }
-function log(arg1, arg2, arg3 = null) {
+/**
+ * 从调用方 meta 里剥掉 `throttle` 控制项，避免它被写进日志字段。
+ * throttle 只是抑制开关，不属于业务数据。
+ */
+function splitThrottle(meta) {
+    if (!meta || typeof meta !== 'object' || Array.isArray(meta))
+        return { spec: null, rest: meta };
+    if (!Object.prototype.hasOwnProperty.call(meta, 'throttle'))
+        return { spec: null, rest: meta };
+    const { throttle, ...rest } = meta;
+    return { spec: throttle, rest };
+}
+function emitLog(kind, arg1, arg2, arg3 = null) {
     const { tag, msg, meta } = normalizeLogArgs(arg1, arg2, arg3);
-    const safeMeta = normalizeMeta(meta);
+    const { spec, rest } = splitThrottle(meta);
+    const safeMeta = normalizeMeta(rest);
     if (!safeMeta.module)
         safeMeta.module = inferModuleFromTag(tag);
     const displayTag = resolveModuleTag(safeMeta.module);
-    coreLogger.info(msg, { tag: displayTag, ...safeMeta });
+    let finalMsg = msg;
+    if (spec) {
+        const gate = takeThrottle(typeof spec === 'string' ? { key: spec } : spec);
+        // 被折叠的条目既不写盘也不推实时，避免把日志面板刷满。
+        if (!gate.allowed)
+            return;
+        if (gate.suppressed > 0) {
+            finalMsg = `${msg}（同类另有 ${gate.suppressed} 条已折叠）`;
+            safeMeta.collapsed = gate.suppressed;
+        }
+    }
+    coreLogger[kind](finalMsg, { tag: displayTag, ...safeMeta });
     if (logHook) {
         try {
-            logHook(displayTag, msg, false, safeMeta);
+            logHook(displayTag, finalMsg, kind === 'warn', safeMeta);
         }
         catch { }
     }
 }
+function log(arg1, arg2, arg3 = null) {
+    emitLog('info', arg1, arg2, arg3);
+}
 function logWarn(arg1, arg2, arg3 = null) {
+    emitLog('warn', arg1, arg2, arg3);
+}
+/**
+ * 仅排查用的低价值流水。默认 LOG_LEVEL=info 时不写盘、不推实时，
+ * 需要时用 LOG_LEVEL=debug 或 LOG_PROBE_VERBOSE=1 打开。
+ */
+function logDebug(arg1, arg2, arg3 = null) {
     const { tag, msg, meta } = normalizeLogArgs(arg1, arg2, arg3);
-    const safeMeta = normalizeMeta(meta);
+    const { rest } = splitThrottle(meta);
+    const safeMeta = normalizeMeta(rest);
     if (!safeMeta.module)
         safeMeta.module = inferModuleFromTag(tag);
-    const displayTag = resolveModuleTag(safeMeta.module);
-    coreLogger.warn(msg, { tag: displayTag, ...safeMeta });
-    if (logHook) {
-        try {
-            logHook(displayTag, msg, true, safeMeta);
-        }
-        catch { }
-    }
+    coreLogger.debug(msg, { tag: resolveModuleTag(safeMeta.module), ...safeMeta });
 }
 // ============ 异步工具 ============
 function sleep(ms) {
@@ -193,6 +222,6 @@ module.exports = {
     setLogHook,
     getServerTimeSec, serverTimeToLocalMs, syncServerTime, getSystemDateKey, getSystemClockMinutes,
     formatDateKeyInTimeZone, formatSystemDateTime24, toTimeSec,
-    log, logWarn, sleep, randomDelay,
+    log, logWarn, logDebug, sleep, randomDelay,
 };
 //# sourceMappingURL=utils.js.map

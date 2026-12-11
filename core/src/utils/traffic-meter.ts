@@ -155,9 +155,72 @@ function createTrafficMeter() {
     return { recordOutbound, recordInbound, reset, snapshot, formatWindow };
 }
 
+/** 常规流量日志的间隔。每分钟仍会采样（停顿探针依赖这个节拍），但只在异常或满窗口时输出一行。 */
+const TRAFFIC_QUIET_REPORT_INTERVAL_MS = 5 * 60 * 1000;
+/** 单秒出站超过这个量按异常处理，立即输出完整明细。掉线前实测峰值是 10/s。 */
+const TRAFFIC_ALERT_PEAK_RPS = 8;
+
+/**
+ * 是否值得立刻打一条完整流量日志。
+ * 只看「已经出现异常迹象」的三件事，正常巡检一律走静默累积。
+ */
+function isTrafficCongested(
+    stats: TrafficWindowStats,
+    extras: { pending?: number; queued?: number } = {},
+): boolean {
+    if (stats.peakRps >= TRAFFIC_ALERT_PEAK_RPS) return true;
+    if ((extras.pending || 0) >= 3) return true;
+    if ((extras.queued || 0) > 0) return true;
+    // 有出站、却一个回包都没有：服务端已经不回了，比速率更值得看。
+    if (stats.outbound >= 5 && stats.responseIn === 0) return true;
+    return false;
+}
+
+/** 静默期的紧凑格式：保留速率、总量、峰值，去掉班次与方法明细。 */
+function formatCompact(stats: TrafficWindowStats, windowLabel: string): string {
+    return `${windowLabel} ${stats.windowMs / 60000}min: rps=${stats.avgRps} peak=${stats.peakRps}/s`
+        + ` out=${stats.outbound} 回包=${stats.responseIn} 推送=${stats.pushIn}`;
+}
+
+function emptyWindowStats(windowMs: number): TrafficWindowStats {
+    return {
+        windowMs,
+        outbound: 0,
+        responseIn: 0,
+        pushIn: 0,
+        avgRps: 0,
+        peakRps: 0,
+        peakSec: 0,
+        coveredSec: 0,
+        byClass: [],
+        topMethods: [],
+    };
+}
+
+/** 把多个窗口累加成一段，用于静默期攒够 5 分钟再输出。 */
+function mergeWindowStats(list: TrafficWindowStats[]): TrafficWindowStats {
+    const merged = emptyWindowStats(0);
+    for (const s of list) {
+        merged.windowMs += s.windowMs;
+        merged.outbound += s.outbound;
+        merged.responseIn += s.responseIn;
+        merged.pushIn += s.pushIn;
+        merged.peakRps = Math.max(merged.peakRps, s.peakRps);
+        if (s.peakRps > 0 && s.peakSec) merged.peakSec = s.peakSec;
+    }
+    const minutes = Math.max(1, merged.windowMs / 60000);
+    merged.avgRps = Math.round((merged.outbound / (minutes * 60)) * 100) / 100;
+    return merged;
+}
+
 module.exports = {
     TRAFFIC_BUCKET_MS,
     TRAFFIC_RETENTION_MS,
     TRAFFIC_STATS_LOG_INTERVAL_MS,
+    TRAFFIC_QUIET_REPORT_INTERVAL_MS,
+    TRAFFIC_ALERT_PEAK_RPS,
     createTrafficMeter,
+    isTrafficCongested,
+    formatCompact,
+    mergeWindowStats,
 };

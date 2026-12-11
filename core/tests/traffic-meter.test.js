@@ -3,7 +3,11 @@ const test = require('node:test');
 
 const {
     TRAFFIC_RETENTION_MS,
+    TRAFFIC_ALERT_PEAK_RPS,
     createTrafficMeter,
+    isTrafficCongested,
+    formatCompact,
+    mergeWindowStats,
 } = require('../dist/utils/traffic-meter');
 
 test('速率按秒分桶：峰值和均值分开，能看出突发', () => {
@@ -79,4 +83,77 @@ test('formatWindow 带出峰值那一秒距现在几秒：突发和静默是否�
 
     assert.match(m.formatWindow(10_000, t0 + 5000), /峰值在-5s$/);
     assert.equal(createTrafficMeter().formatWindow(10_000, t0).includes('峰值在'), false, '没有出站就不该有峰值时刻');
+});
+
+// ============ 常态降噪：只压正常流量，异常仍然即时全额 ============
+
+function fakeStats(over = {}) {
+    return {
+        windowMs: 60000,
+        outbound: 60,
+        responseIn: 60,
+        pushIn: 5,
+        avgRps: 1,
+        peakRps: 3,
+        peakSec: 100,
+        coveredSec: 60,
+        byClass: [],
+        topMethods: [],
+        ...over,
+    };
+}
+
+test('正常流量不触发即时上报', () => {
+    assert.equal(isTrafficCongested(fakeStats()), false);
+});
+
+test('峰值达到阈值触发即时上报', () => {
+    assert.equal(isTrafficCongested(fakeStats({ peakRps: TRAFFIC_ALERT_PEAK_RPS })), true);
+    assert.equal(isTrafficCongested(fakeStats({ peakRps: TRAFFIC_ALERT_PEAK_RPS - 1 })), false);
+});
+
+test('在途或排队堆积触发即时上报', () => {
+    assert.equal(isTrafficCongested(fakeStats(), { pending: 3 }), true);
+    assert.equal(isTrafficCongested(fakeStats(), { pending: 2 }), false);
+    assert.equal(isTrafficCongested(fakeStats(), { queued: 1 }), true);
+});
+
+test('有出站但零回包触发即时上报', () => {
+    assert.equal(isTrafficCongested(fakeStats({ outbound: 5, responseIn: 0 })), true);
+    assert.equal(isTrafficCongested(fakeStats({ outbound: 3, responseIn: 0 })), false, '少量出站不足以定性');
+});
+
+test('紧凑格式不含班次与方法明细', () => {
+    const text = formatCompact(fakeStats({ byClass: [['farm', 40]], topMethods: [['Harvest', 20]] }), '常态');
+    assert.match(text, /常态 1min/);
+    assert.match(text, /out=60/);
+    assert.doesNotMatch(text, /班次/);
+    assert.doesNotMatch(text, /方法/);
+});
+
+test('mergeWindowStats 累加总量并按总时长算均值', () => {
+    const merged = mergeWindowStats([
+        fakeStats({ outbound: 60, responseIn: 60, pushIn: 5, peakRps: 4 }),
+        fakeStats({ outbound: 120, responseIn: 118, pushIn: 9, peakRps: 6 }),
+        fakeStats({ outbound: 0, responseIn: 0, pushIn: 0, peakRps: 1 }),
+    ]);
+    assert.equal(merged.outbound, 180);
+    assert.equal(merged.responseIn, 178);
+    assert.equal(merged.pushIn, 14);
+    assert.equal(merged.peakRps, 6, '取整段内最大峰值');
+    assert.equal(merged.windowMs, 180000);
+    assert.equal(merged.avgRps, 1, '180 次 / 180s');
+});
+
+test('空窗口合并不除零', () => {
+    const merged = mergeWindowStats([]);
+    assert.equal(merged.windowMs, 0);
+    assert.equal(merged.avgRps, 0);
+    assert.equal(merged.peakRps, 0);
+});
+
+test('空快照不会被判定为拥塞', () => {
+    const snap = createTrafficMeter().snapshot(60000);
+    assert.equal(snap.outbound, 0);
+    assert.equal(isTrafficCongested(snap), false);
 });
