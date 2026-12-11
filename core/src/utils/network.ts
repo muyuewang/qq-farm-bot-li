@@ -30,7 +30,7 @@ const {
     selectDispatchIndex,
 } = require('./request-priority');
 const { getAmbientRequestClass } = require('./request-context');
-const { TRAFFIC_STATS_LOG_INTERVAL_MS, createTrafficMeter } = require('./traffic-meter');
+const { TRAFFIC_STATS_LOG_INTERVAL_MS, TRAFFIC_QUIET_REPORT_INTERVAL_MS, createTrafficMeter, isTrafficCongested, formatCompact, mergeWindowStats } = require('./traffic-meter');
 const { createStallProbe } = require('./stall-probe');
 const { readSocketQueues } = require('./tcp-queue');
 const { startAceRuntime, stopAceRuntime, getAceDiagnostics } = require('../services/ace');
@@ -1119,8 +1119,12 @@ function startHeartbeat(context: ConnectionContext): void {
     lastInboundMono = performance.now();
     heartbeatMissCount = 0;
 
-    // 一分钟一条流量快照：只在真的有过请求时打，空闲连接不产生日志。
+    // 一分钟一次采样：停顿探针依赖这个节拍，所以定时器本身不降频。
+    // 但流量日志不再每分钟都写——正常巡检攒成 5 分钟一条紧凑摘要；
+    // 一旦出现拥塞迹象（峰值过高/在途堆积/有出站无回包）立刻输出完整明细。
+    // 这样掉线前的取证密度不变，平时的日志量降到 1/5，且常态行不含班次与方法明细。
     // 带 gid 是因为多个账号进程的日志写进同一个 combined.log，否则没法按账号统计。
+    let trafficQuietWindows: any[] = [];
     networkScheduler.setIntervalTask('traffic_stats', TRAFFIC_STATS_LOG_INTERVAL_MS, () => {
         // 停顿探测放在最前面：连接掉到非 online、或者这一分钟没流量而提前返回时，
         // 恰恰是最需要知道进程有没有被卡住的时刻。
@@ -1130,10 +1134,27 @@ function startHeartbeat(context: ConnectionContext): void {
                 gid: userState.gid,
             });
         }
-        if (!isCurrentConnection(context) || context.phase !== 'online') return;
+        if (!isCurrentConnection(context) || context.phase !== 'online') {
+            trafficQuietWindows = [];
+            return;
+        }
         const stats = trafficMeter.snapshot(TRAFFIC_STATS_LOG_INTERVAL_MS);
-        if (stats.outbound + stats.responseIn + stats.pushIn === 0) return;
-        log('系统', `Gateway 流量: ${trafficMeter.formatWindow(TRAFFIC_STATS_LOG_INTERVAL_MS)}, `
+        if (stats.outbound + stats.responseIn + stats.pushIn === 0) {
+            trafficQuietWindows = [];
+            return;
+        }
+        if (isTrafficCongested(stats, { pending: pendingCallbacks.size, queued: requestQueue.length })) {
+            trafficQuietWindows = [];
+            log('系统', `Gateway 流量: ${trafficMeter.formatWindow(TRAFFIC_STATS_LOG_INTERVAL_MS)}, `
+                + `在途=${pendingCallbacks.size}, 排队=${requestQueue.length}, ${formatTcpSnapshot(context.socket)}`, { gid: userState.gid });
+            return;
+        }
+        trafficQuietWindows.push(stats);
+        const quietWindows = Math.max(1, Math.ceil(TRAFFIC_QUIET_REPORT_INTERVAL_MS / TRAFFIC_STATS_LOG_INTERVAL_MS));
+        if (trafficQuietWindows.length < quietWindows) return;
+        const merged = mergeWindowStats(trafficQuietWindows);
+        trafficQuietWindows = [];
+        log('系统', `Gateway 流量: ${formatCompact(merged, '常态')}, `
             + `在途=${pendingCallbacks.size}, 排队=${requestQueue.length}, ${formatTcpSnapshot(context.socket)}`, { gid: userState.gid });
     }, { preventOverlap: true });
 

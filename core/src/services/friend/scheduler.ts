@@ -362,12 +362,18 @@ export async function checkFriends(options: CheckFriendsOptions = {}): Promise<b
         const totalActions: any = { steal: 0, farming: 0, putBug: 0, putWeed: 0 };
 
         if (plan.skippedExpLimit > 0) {
+            // 每轮都会得出同一结论，人数不变时没必要每轮重打一遍；
+            // 人数变了说明名单或缓存有变化，把变化量拼进 key 让它重新报。
             log('好友', `经验已达上限，本轮跳过 ${plan.skippedExpLimit} 位非护主犬好友（未进农场，其中 ${plan.skippedUnknownDog} 位宠物待同步）`, {
                 module: 'friend',
                 event: '好友巡查跳过',
                 reason: 'protect_dog_cache_filtered',
                 count: plan.skippedExpLimit,
                 unknownDog: plan.skippedUnknownDog,
+                throttle: {
+                    key: `friend_skip_exp:${plan.skippedExpLimit}:${plan.skippedUnknownDog}`,
+                    windowMs: 30 * 60 * 1000,
+                },
             });
         }
 

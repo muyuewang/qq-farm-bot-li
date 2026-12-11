@@ -6,14 +6,14 @@ export {};
  */
 const protobufModule = require('protobufjs');
 const { getResourcePath } = require('../config/runtime-paths');
-const { log } = require('./utils');
+const { logDebug, log } = require('./utils');
 
 // Proto 根对象与所有消息类型
 let root: protobuf.Root | null = null;
 const types: Record<string, protobuf.Type> = {};
 
 async function loadProto(): Promise<void> {
-    log('系统', '正在加载 Protobuf 定义...');
+    logDebug('系统', '正在加载 Protobuf 定义...');
     root = new protobufModule.Root();
     await root.load([
         getResourcePath('proto', 'game.proto'),
@@ -495,8 +495,8 @@ async function loadProto(): Promise<void> {
     types.SkinChangeNotify = root.lookupType('gamepb.skinpb.SkinChangeNotify');
     types.WeatherChangeNotify = root.lookupType('gamepb.weatherpb.WeatherChangeNotify');
 
-    // Proto 加载完成
-    log('系统', 'Protobuf 定义加载完成');
+    // Proto 加载完成：属于每次进程启动都会出现的低价值流水，降到 debug。
+    logDebug('系统', 'Protobuf 定义加载完成', { protoTypes: Object.keys(types).length });
 }
 
 module.exports = { loadProto, types };

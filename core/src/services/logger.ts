@@ -79,7 +79,11 @@ interface ModuleLogger {
 }
 
 function createConsoleFallback(moduleName: string): ModuleLogger {
+    const wantsDebug = () => String(process.env.LOG_LEVEL || '').trim().toLowerCase() === 'debug';
     const write = (level: string, message: string, meta: any) => {
+        // 没有 winston 时也要遵守级别：debug 只在前台明确要 debug 时才落盘，
+        // 否则低价值流水会把 combined.log 撑满。
+        if (level === 'debug' && !wantsDebug()) return;
         const ts = new Date().toISOString();
         const safeMsg = redactString(message);
         const safeMeta = sanitizeMeta(meta);
@@ -141,11 +145,18 @@ function getRootLogger(): any {
             }),
             new winston.transports.File({
                 filename: path.join(logDir, 'combined.log'),
+                // 长时间跑不断累积会把磁盘吃满，按大小轮转、只留最近几份。
+                maxsize: 20 * 1024 * 1024,
+                maxFiles: 5,
+                tailable: true,
                 format: combine(timestamp(), errors({ stack: true }), json()),
             }),
             new winston.transports.File({
                 filename: path.join(logDir, 'error.log'),
                 level: 'error',
+                maxsize: 5 * 1024 * 1024,
+                maxFiles: 5,
+                tailable: true,
                 format: combine(timestamp(), errors({ stack: true }), json()),
             }),
         ],
