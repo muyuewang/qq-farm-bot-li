@@ -45,7 +45,9 @@ function isFarmPlacementItemMetadata(info: any): boolean {
 function isSelfFarmPlacementItemMetadata(info: any): boolean {
     if (!isFarmPlacementItemMetadata(info)) return false;
     const text = `${String(info.desc || '')} ${String(info.effectDesc || '')}`;
-    return /自己农场|我的农场/.test(text);
+    // 2026-12-11 官方把发疯大葱的描述从「自己农场或好友农场」改成「自己或好友农场」，
+    // 两种语序都要认，否则自己农场的入口会被误判成只能放好友农场。
+    return /自己的?(?:农场|或好友的?农场)|我的农场/.test(text);
 }
 
 /**
