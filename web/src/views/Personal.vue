@@ -4,7 +4,7 @@ import { ref, watch } from 'vue'
 import BagPanel from '@/components/BagPanel.vue'
 import FarmPanel from '@/components/FarmPanel.vue'
 import PageTabs from '@/components/PageTabs.vue'
-import PetPanel from '@/components/PetPanel.vue'
+import PetPanelHost from '@/components/pet/PetPanelHost.vue'
 import TaskPanel from '@/components/TaskPanel.vue'
 
 type PersonalTab = 'farm' | 'pet' | 'bag' | 'task'
@@ -13,7 +13,7 @@ const currentTab = ref<PersonalTab>('farm')
 
 const tabPanels: Record<PersonalTab, any> = {
   farm: FarmPanel,
-  pet: PetPanel,
+  pet: PetPanelHost,
   bag: BagPanel,
   task: TaskPanel,
 }

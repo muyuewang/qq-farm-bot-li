@@ -1,43 +1,27 @@
 <script setup lang="ts">
-import type { ActivityTabKey } from '@/stores/activity-center'
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import ActivityShell from '@/components/activity/ActivityShell.vue'
-import { ChuanshuMapTab, ChuanshuMemoryTab, ChuanshuPassTab, ChuanshuTripTab } from '@/components/activity/gameplays/chuanshu'
+import { ChuanshuPassTab } from '@/components/activity/gameplays/chuanshu'
 import { useAccountStore } from '@/stores/account'
 import { useTravelStore } from '@/stores/travel'
 
-const props = withDefaults(defineProps<{ entryTab?: ActivityTabKey }>(), { entryTab: 'trip' })
+/** 活动「川蜀纪行」只保留战令 pass；宠物旅行是长期玩法，已移到「个人 → 宠物 → 旅行」。 */
 const emit = defineEmits<{ back: [] }>()
 
 const accountStore = useAccountStore()
 const travelStore = useTravelStore()
 const { currentAccountId } = storeToRefs(accountStore)
-const { activity, pass, loading, error, actionError, notice, pending, claimableCount } = storeToRefs(travelStore)
+const { pass, passLoading, error, actionError, notice, pending } = storeToRefs(travelStore)
 
-/** 接受邀请后待出发的同游伙伴：服务端没有独立的「接受」接口，出发时把 uid + 邀请码一起带上即可。 */
-const companion = ref<{ uid: string, inviteCode: string, nickname: string } | null>(null)
-
-const TABS: Array<{ key: ActivityTabKey, label: string }> = [
-  { key: 'trip', label: '宠物旅行' },
-  { key: 'pass', label: '川蜀纪行' },
-  { key: 'map', label: '游历地图' },
-  { key: 'memory', label: '旅行纪念' },
-]
-
-const activeTab = ref<ActivityTabKey>(props.entryTab)
 const now = ref(Math.floor(Date.now() / 1000))
 
 function accountId() {
   return String(currentAccountId.value || '')
 }
 
-/** 旅行中「自己」的那张头像：账号资料里的头像与昵称 */
-const selfAvatar = computed(() => String(accountStore.currentAccount?.avatar || ''))
-const selfName = computed(() => String(accountStore.currentAccount?.nick || accountStore.currentAccount?.name || '我'))
-
 const remainingText = computed(() => {
-  const end = activity.value?.endTime ?? 0
+  const end = pass.value?.endTime ?? 0
   if (!end)
     return ''
   const left = end - now.value
@@ -54,7 +38,6 @@ async function refresh() {
   const id = accountId()
   if (!id)
     return
-  await travelStore.load(id, true)
   await travelStore.loadPass(id)
 }
 
@@ -66,79 +49,8 @@ onMounted(() => {
   window.addEventListener('beforeunload', () => clearInterval(timer), { once: true })
 })
 
-watch(activeTab, (tab) => {
-  travelStore.clearFeedback()
-  if (tab === 'pass' && !pass.value)
-    travelStore.loadPass(accountId())
-})
-
-function place(input: { foodId: string, foodCount?: number, toyId: string, dogId: string, companionUid?: string, inviteCode?: string }) {
-  travelStore.place(accountId(), input).then(() => {
-    companion.value = null
-  }).catch(() => {})
-}
-/**
- * 出发前还有狗在看家：先收回再出发。
- * 守护与旅行互斥，服务端会直接拒绝带着守护狗出发，所以顺序必须是 WithdrawDog → PlaceItem。
- */
-async function recallAndPlace(input: { foodId: string, foodCount?: number, toyId: string, dogId: string, companionUid?: string, inviteCode?: string }) {
-  if (activity.value?.guardDogId) {
-    await travelStore.withdrawGuardDog(accountId())
-    if (travelStore.actionError)
-      return
-  }
-  place(input)
-}
-/** 行囊食物购买：缺货卡片点开弹层，确认后按 goods_id + 份数发 BuyGoods。 */
-function buyFood(input: { goodsId: string, count: number }) {
-  travelStore.buyFood(accountId(), input)
-}
-/** 领取宠物寄回的信件奖励（ClaimLetter），成功后 store 会刷新。 */
-function claimLetter() {
-  travelStore.claimLetter(accountId())
-}
-/** 收回守护中的宠物犬，收回后同一只狗才能出门旅行。 */
-/** 启用看护：另一只狗在旅行中也能启用空闲的这只（守护与旅行只对同一只狗互斥）。 */
-function deployDog(dogId: string) {
-  if (!dogId)
-    return
-  travelStore.deployGuardDog(accountId(), dogId)
-}
-/** 明信片：用卡牌碎片解锁 / 查好友持卡（CardBookService） */
-function unlockCard(cardId: string) {
-  if (!cardId)
-    return
-  travelStore.unlockCard(accountId(), cardId)
-}
-function loadCardHolders(cardId: string) {
-  if (!cardId)
-    return
-  travelStore.loadCardHolders(accountId(), cardId)
-}
-function withdrawDog() {
-  travelStore.withdrawGuardDog(accountId())
-}
-function joinPartner(partner: { uid: string, inviteCode: string, nickname: string }) {
-  companion.value = partner
-  activeTab.value = 'trip'
-}
-function unjoinPartner() {
-  companion.value = null
-}
-function invite(uid: string) {
-  travelStore.sendInvite(accountId(), uid)
-}
-function accept(uid: string) {
-  travelStore.replyInvite(accountId(), uid, true)
-}
-function reject(uid: string) {
-  travelStore.replyInvite(accountId(), uid, false)
-}
 function claimPass() {
   travelStore.claimPass(accountId())
-}
-function claimInitial() {
-  travelStore.claimInitial(accountId())
 }
 </script>
 
@@ -153,34 +65,18 @@ function claimInitial() {
           <h1>川蜀纪行</h1>
           <p>{{ remainingText || '川蜀纪行战令进行中' }}</p>
         </div>
-        <button type="button" class="chuanshu__refresh" :disabled="loading" @click="refresh">
-          {{ loading ? '刷新中…' : '刷新' }}
+        <button type="button" class="chuanshu__refresh" :disabled="passLoading" @click="refresh">
+          {{ passLoading ? '刷新中…' : '刷新' }}
         </button>
       </header>
-
-      <nav class="chuanshu__tabs" role="tablist">
-        <button
-          v-for="tab in TABS"
-          :key="tab.key"
-          type="button"
-          role="tab"
-          class="chuanshu__tab"
-          :class="{ 'chuanshu__tab--on': activeTab === tab.key }"
-          :aria-selected="activeTab === tab.key"
-          @click="activeTab = tab.key"
-        >
-          {{ tab.label }}
-          <em v-if="tab.key === 'pass' && claimableCount" class="chuanshu__badge">{{ claimableCount }}</em>
-        </button>
-      </nav>
 
       <div v-if="!currentAccountId" class="chuanshu__state">
         请先选择账号
       </div>
-      <div v-else-if="loading && !activity" class="chuanshu__state">
-        正在读取旅行状态…
+      <div v-else-if="passLoading && !pass" class="chuanshu__state">
+        正在读取川蜀纪行…
       </div>
-      <div v-else-if="error && !activity" class="chuanshu__state chuanshu__state--error">
+      <div v-else-if="error && !pass" class="chuanshu__state chuanshu__state--error">
         <span>{{ error }}</span>
         <button type="button" @click="refresh">
           重试
@@ -194,44 +90,10 @@ function claimInitial() {
         <div v-else-if="notice" class="chuanshu__message" role="status">
           {{ notice }}
         </div>
-
-        <ChuanshuTripTab
-          v-if="activeTab === 'trip'"
-          :activity="activity"
-          :pending="pendingMap"
-          :action-error="actionError"
-          :notice="notice"
-          :companion="companion"
-          :self-avatar="selfAvatar"
-          :self-name="selfName"
-          :letter-log="travelStore.letterLog"
-          @place="place"
-          @recall-place="recallAndPlace"
-          @invite="invite"
-          @accept="accept"
-          @reject="reject"
-          @join="joinPartner"
-          @unjoin="unjoinPartner"
-          @initial="claimInitial"
-          @withdraw-dog="withdrawDog"
-          @deploy-dog="deployDog"
-          @claim-letter="claimLetter"
-          @buy-food="buyFood"
-        />
         <ChuanshuPassTab
-          v-else-if="activeTab === 'pass'"
           :pass="pass"
           :pending="pendingMap.claimPass"
           @claim="claimPass"
-        />
-        <ChuanshuMapTab v-else-if="activeTab === 'map'" :activity="activity" />
-        <ChuanshuMemoryTab
-          v-else
-          :activity="activity"
-          :card-holders="travelStore.cardHolders"
-          :pending="pendingMap"
-          @unlock-card="unlockCard"
-          @load-holders="loadCardHolders"
         />
       </main>
     </div>
@@ -302,60 +164,6 @@ function claimInitial() {
   color: var(--ui-ink);
   border-color: var(--ui-border-strong);
 }
-.chuanshu__tabs {
-  display: flex;
-  gap: 4px;
-  padding: 0 18px;
-  border-bottom: 1px solid var(--ui-border);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.chuanshu__tabs::-webkit-scrollbar {
-  display: none;
-}
-.chuanshu__tab {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 9px 12px 10px;
-  border: none;
-  font-size: 12.5px;
-  color: var(--ui-muted);
-  background: transparent;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.chuanshu__tab:hover {
-  color: var(--ui-ink);
-}
-.chuanshu__tab--on {
-  color: var(--ui-ink);
-  font-weight: 700;
-}
-.chuanshu__tab--on::after {
-  content: '';
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: -1px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--ui-ink);
-}
-.chuanshu__badge {
-  display: grid;
-  place-items: center;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 999px;
-  font-style: normal;
-  font-size: 10px;
-  font-weight: 700;
-  color: #fff;
-  background: #c96a35;
-}
 .chuanshu__body {
   flex: 1;
   min-height: 0;
@@ -401,9 +209,6 @@ function claimInitial() {
 @media (max-width: 720px) {
   .chuanshu__head {
     padding: 12px 12px 8px;
-  }
-  .chuanshu__tabs {
-    padding: 0 12px;
   }
   .chuanshu__body {
     padding: 12px 12px 18px;
