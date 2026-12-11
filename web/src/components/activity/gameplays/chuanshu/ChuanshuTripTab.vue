@@ -671,7 +671,7 @@ function submitInvite() {
           <span class="field__title">食物<em>必选</em></span>
           <span class="field__hint">可带多份，时长按份数叠加</span>
         </div>
-        <div class="picks">
+        <div class="picks picks--food">
           <div
             v-for="food in foods"
             :key="food.id"
@@ -695,7 +695,8 @@ function submitInvite() {
             </span>
             <span class="pick__body">
               <b>{{ food.name }}</b>
-              <small>{{ durationShort(food.travelMinutes) }}/份 · {{ food.owned > 0 ? `库存 ${food.owned}` : '库存 0' }}</small>
+              <small>{{ durationShort(food.travelMinutes) }}/份</small>
+              <small class="pick__stock">库存 {{ food.owned }}</small>
               <small v-if="!food.unlocked" class="pick__lock">Lv.{{ food.unlockLevel }} 解锁</small>
               <small v-else-if="food.price > 0" class="pick__price">
                 <span class="cur" :class="food.shop?.currencyId === '1004' ? 'cur--diamond' : 'cur--gold'">{{ food.currency || '金币' }}</span>
@@ -1629,6 +1630,10 @@ function submitInvite() {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
   gap: 8px;
+}
+/* 食物卡多一列购买按钮，给足宽度避免库存/价格被挤成省略号 */
+.picks--food {
+  grid-template-columns: repeat(auto-fill, minmax(188px, 1fr));
 }
 .picks--toy {
   grid-template-columns: repeat(auto-fill, minmax(146px, 1fr));
