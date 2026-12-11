@@ -1,0 +1,196 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const protobuf = require('protobufjs');
+
+const { createTravelService } = require('../dist/services/activity-center/travel');
+
+const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/travel-capture.json'), 'utf8'));
+const hex = (value) => Buffer.from(String(value || ''), 'hex');
+
+const TYPE_NAMES = [
+    'TravelData',
+    'GetTravelInfoReply',
+    'GetTravelRedDotReply',
+    'ClaimInitialItemReply',
+    'GetMapRequest',
+    'GetMapReply',
+    'GetDiariesRequest',
+    'GetDiariesReply',
+    'ListSentInvitesReply',
+    'ListReceivedInvitesReply',
+    'PlaceItemRequest',
+    'PlaceItemReply',
+    'SendInviteRequest',
+    'SendInviteReply',
+];
+
+async function loadTypes() {
+    const root = new protobuf.Root();
+    await root.load([
+        path.join(__dirname, '../src/proto/corepb.proto'),
+        path.join(__dirname, '../src/proto/travelpb.proto'),
+    ], { keepCase: true });
+    const types = {};
+    for (const name of TYPE_NAMES) types[`Travel${name}`] = root.lookupType(`gamepb.travelpb.${name}`);
+    return types;
+}
+
+const decode = (types, name, body) => types[`Travel${name}`].toObject(
+    types[`Travel${name}`].decode(body),
+    { longs: String, arrays: true },
+);
+
+/** 把 DTO 从依赖里解耦：只需要 sendMsgAsync 回放 fixture，其余给最小实现。 */
+function buildHarness(types, replies) {
+    const sent = [];
+    const service = createTravelService({
+        types,
+        sendMsgAsync: async (serviceName, method, body) => {
+            sent.push({ serviceName, method, body: Buffer.from(body) });
+            const body_ = replies[method];
+            if (!body_) throw new Error(`fixture 缺少 ${method} 回包`);
+            return { body: hex(body_), meta: { error_code: 0 } };
+        },
+        getBag: async () => ({ items: [] }),
+        getBagItems: (bag) => bag.items || [],
+        getServerTimeSec: () => 1796960000,
+        int64String: (value) => (value == null ? '0' : String(value)),
+        int64Number: (value) => Number(value || 0),
+        itemDto: (item) => ({
+            id: String(item?.id ?? '0'),
+            count: String(item?.count ?? '0'),
+            name: '',
+            image: '',
+            rarity: 0,
+        }),
+        businessError: (code, message) => Object.assign(new Error(message), { code }),
+        serializeMutation: (operation) => operation(),
+    });
+    return { service, sent };
+}
+
+const replies = {
+    GetTravelInfo: fixture.replies.GetTravelInfo,
+    ListSentInvites: fixture.replies.ListSentInvites,
+    ListReceivedInvites: '',
+    PlaceItem: fixture.replies.PlaceItem,
+    SendInvite: fixture.replies.SendInvite,
+    ClaimInitialItem: fixture.replies.ClaimInitialItem,
+};
+
+test('TravelInfo 的字段号与抓包一致', async () => {
+    const types = await loadTypes();
+    const reply = decode(types, 'GetTravelInfoReply', hex(fixture.replies.GetTravelInfo));
+    const data = reply.data;
+    assert.equal((data.foods || []).length, 10, '食物图鉴应为 10 条');
+    assert.equal(String(data.foods[0].food_id), '8010011');
+    assert.equal(String(data.foods[0].entry_id), '30001');
+    assert.equal(String(data.foods[0].tier.field_1), '4');
+    assert.equal(String(data.foods[0].tier.field_2), '1');
+    // 未设置时间 = DateTime.MinValue 折成 Unix 秒，解出来是负数
+    assert.equal(String(data.foods[0].field_12), '-62135596800');
+    assert.deepEqual(
+        { title: data.foods[0].condition.title, value: data.foods[0].condition.value },
+        { title: '最低等级', value: '30' },
+    );
+    // proto3 不写默认值：初始状态 status=0 时字段缺失
+    assert.equal(Number(data.status || 0), 0);
+});
+
+test('出发后的 TravelInfo 带 status=1、行程时间与邀请码', async () => {
+    const types = await loadTypes();
+    const reply = decode(types, 'GetTravelInfoReply', hex(fixture.replies['GetTravelInfo#2']));
+    const data = reply.data;
+    assert.equal(Number(data.status), 1);
+    assert.equal(String(data.trip.previous.dog_id), '90031');
+    // 行程中 state 推到 2
+    assert.equal(Number(data.trip.current.state), 2);
+    assert.equal(Number(data.trip.begin_time), 1796959048);
+    assert.equal(Number(data.trip.end_time), 1796972728);
+    assert.equal(data.invite_code, 'cc29ddc1-1aa5-4d6e-976c-7222cd9c790d');
+});
+
+test('ListSentInvites 解出已完成邀请的好友', async () => {
+    const types = await loadTypes();
+    const reply = decode(types, 'ListSentInvitesReply', hex(fixture.replies.ListSentInvites));
+    assert.equal((reply.invites || []).length, 5);
+    assert.equal(String(reply.invites[0].friend.uid), '1006806548');
+    assert.equal(reply.invites[0].friend.nickname, '风筝有风');
+    assert.equal(Number(reply.total), 5);
+});
+
+test('SendInvite 的 uid 必须是 bytes 里的 varint，不是 int64 字段', async () => {
+    const types = await loadTypes();
+    const { service, sent } = buildHarness(types, replies);
+    const result = await service.sendTravelInvite(undefined, '1006806548');
+    assert.equal(result.status, 1);
+    assert.equal(result.expireMinutes, 30);
+    assert.equal(result.inviteCode, 'cc29ddc1-1aa5-4d6e-976c-7222cd9c790d');
+
+    const call = sent.find(entry => entry.method === 'SendInvite');
+    assert.ok(call, '应发出 SendInvite 请求');
+    // 抓包实测请求体 7 字节：0A 05 94 CC 8A E0 03
+    assert.equal(call.body.toString('hex'), '0a0594cc8ae003');
+    assert.equal(call.body.toString('hex'), fixture.requests.SendInvite, '应与抓包请求体逐字节一致');
+});
+
+test('PlaceItem 用配置 id 出发并回传行程', async () => {
+    const types = await loadTypes();
+    const { service, sent } = buildHarness(types, replies);
+    const trip = await service.placeTravelItem(undefined, {
+        foodId: '8010011',
+        toyId: '70110003',
+        dogId: '90031',
+    });
+    const call = sent.find(entry => entry.method === 'PlaceItem');
+    assert.equal(call.body.toString('hex'), fixture.requests.PlaceItem, '应与抓包 28B 请求体一致');
+    assert.equal(trip.status, 1);
+    assert.equal(trip.dogId, '90031');
+    // PlaceItem 回包的 3/4 都是出发时刻，结束时间要等下一条 GetTravelInfo
+    assert.equal(trip.beginTime, 1796959048);
+    assert.equal(trip.endTime, 1796959048);
+    assert.equal(trip.travelMinutes, 0);
+    assert.equal(trip.remaining.length, 2, '回包带扣减后的剩余库存');
+});
+
+test('旅行中的 GetTravelInfo 给出完整时间窗', async () => {
+    const types = await loadTypes();
+    const harness = buildHarness(types, {
+        ...replies,
+        GetTravelInfo: fixture.replies['GetTravelInfo#2'],
+    });
+    const activity = await harness.service.getTravelActivity(undefined);
+    assert.equal(activity.trip.status, 1);
+    assert.equal(activity.trip.beginTime, 1796959048);
+    assert.equal(activity.trip.endTime, 1796972728);
+    assert.equal(activity.trip.travelMinutes, 228);
+    // 服务端时间 1796960000 落在行程内，剩余约 3.8 小时
+    assert.equal(activity.trip.remainingSec, 12728);
+    assert.equal(activity.trip.inviteCode, 'cc29ddc1-1aa5-4d6e-976c-7222cd9c790d');
+});
+
+test('活动 DTO 汇总配置表：11 城、10 食物、40 张明信片', async () => {
+    const types = await loadTypes();
+    const { service } = buildHarness(types, replies);
+    const activity = await service.getTravelActivity(undefined);
+    assert.equal(activity.activityId, '2026122501');
+    assert.equal(activity.cities.length, 11);
+    assert.equal(activity.cities.filter(city => city.hidden).length, 1, '熊猫基地是隐藏地点');
+    assert.equal(activity.foods.length, 10);
+    assert.equal(activity.toys.length, 4);
+    assert.equal(activity.collection.total, 40);
+    assert.equal(activity.collection.owned, 0);
+    assert.deepEqual(
+        activity.collection.rewards.map(row => row.target),
+        [5, 10, 20, 30, 40],
+    );
+    // 卡片星级来自 ItemInfo.rarity：茶馆 1★
+    const teahouse = activity.collection.cards.find(card => card.name === '茶馆');
+    assert.equal(teahouse.rarity, 1);
+    assert.equal(teahouse.city, '成都');
+    assert.equal(teahouse.owned, false);
+    assert.equal(activity.diaries.length, 20);
+    assert.equal(activity.invites.sent.length, 5);
+});

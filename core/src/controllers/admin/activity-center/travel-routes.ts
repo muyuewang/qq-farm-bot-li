@@ -1,0 +1,41 @@
+import type { Request } from 'express';
+import type { ActivityRouteContext } from './types';
+
+/**
+ * 川蜀纪行 · 宠物旅行（活动 2026122501）。
+ * 字段与动作来源见 docs/travel-protocols.md。
+ */
+export function mountTravelActivityRoutes({ app, ctx, withAccount, mountGet }: ActivityRouteContext): void {
+    mountGet('/api/activity-center/travel', 'getTravelActivity');
+    mountGet('/api/activity-center/travel/map', 'getTravelMap');
+    mountGet('/api/activity-center/travel/diaries', 'getTravelDiaries');
+    mountGet('/api/activity-center/travel/pass', 'getTravelPass');
+    // 领取成长基金档位（operate_type 76，一次领掉全部可领档）。
+    app.post('/api/activity-center/travel/pass/claim', withAccount((accountId: string) => (
+        ctx.provider.claimTravelPass(accountId)
+    )));
+    // 出发：foodId / toyId / dogId 缺省用配置默认值，count 缺省 1。
+    app.post('/api/activity-center/travel/place', withAccount((accountId: string, req: Request) => (
+        ctx.provider.placeTravelItem(accountId, {
+            foodId: req.body?.foodId,
+            foodCount: req.body?.foodCount,
+            toyId: req.body?.toyId,
+            toyCount: req.body?.toyCount,
+            dogId: req.body?.dogId,
+        })
+    )));
+    // 邀请好友同游：uid 必填（好友 uid 数字串）。
+    app.post('/api/activity-center/travel/invite/send', withAccount((accountId: string, req: Request) => (
+        ctx.provider.sendTravelInvite(accountId, req.body?.uid)
+    )));
+    // 接受 / 拒绝同游邀请：方法名尚未经抓包证实，失败时错误信息会带服务端原文。
+    app.post('/api/activity-center/travel/invite/accept', withAccount((accountId: string, req: Request) => (
+        ctx.provider.acceptTravelInvite(accountId, req.body?.uid)
+    )));
+    app.post('/api/activity-center/travel/invite/refuse', withAccount((accountId: string, req: Request) => (
+        ctx.provider.refuseTravelInvite(accountId, req.body?.uid)
+    )));
+    app.post('/api/activity-center/travel/initial/claim', withAccount((accountId: string) => (
+        ctx.provider.claimTravelInitialItem(accountId)
+    )));
+}

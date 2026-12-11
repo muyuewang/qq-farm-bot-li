@@ -1,0 +1,1156 @@
+{
+  "activity_id": "2026122501",
+  "group_id": "2026122500",
+  "generated_at": "2026-12-11T05:07:53.379Z",
+  "source": "tools/json/allconfig/Travel*.json + core/src/gameConfig/ItemInfo.json",
+  "area": {
+    "area_id": 1,
+    "name": "四川",
+    "opened": true,
+    "all_citys": [
+      4010101,
+      4010102,
+      4010201,
+      4010202,
+      4010301,
+      4010302,
+      4010401,
+      4010402,
+      4010501,
+      4010502,
+      4010601
+    ],
+    "size": {
+      "x": 1432,
+      "y": 1612
+    },
+    "scale_limit": {
+      "x": 1,
+      "y": 1.6
+    }
+  },
+  "cities": [
+    {
+      "city_id": 4010101,
+      "name": "成都",
+      "desc": "天府蓉城，烟火悠悠，蜀韵绵长",
+      "is_lock_hide": false,
+      "card_list": [
+        140101011,
+        140101012,
+        1700001,
+        1700002,
+        1700003,
+        1700004
+      ],
+      "food_list": [
+        8010011
+      ],
+      "city_pos": {
+        "x": 0,
+        "y": 0
+      },
+      "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city0/spriteFrame",
+      "collection_series_id": null
+    },
+    {
+      "city_id": 4010102,
+      "name": "都江堰",
+      "desc": "千年古堰，引水安澜，润泽天府",
+      "is_lock_hide": false,
+      "card_list": [
+        140101021,
+        140101022,
+        1700001,
+        1700002,
+        1700003,
+        1700004
+      ],
+      "food_list": [
+        8010011
+      ],
+      "city_pos": {
+        "x": 100,
+        "y": 100
+      },
+      "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city1/spriteFrame",
+      "collection_series_id": null
+    },
+    {
+      "city_id": 4010201,
+      "name": "自贡",
+      "desc": "盐都灯城，龙隐丘山，古韵悠长",
+      "is_lock_hide": false,
+      "card_list": [
+        140102011,
+        140102012,
+        1700005,
+        1700006,
+        1700007,
+        1700008
+      ],
+      "food_list": [
+        8020011
+      ],
+      "city_pos": {
+        "x": 200,
+        "y": 200
+      },
+      "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city2/spriteFrame",
+      "collection_series_id": null
+    },
+    {
+      "city_id": 4010202,
+      "name": "宜宾",
+      "desc": "长江首城，三江汇流，酒香满城",
+      "is_lock_hide": false,
+      "card_list": [
+        140102021,
+        140102022,
+        1700005,
+        1700006,
+        1700007,
+        1700008
+      ],
+      "food_list": [
+        8020011
+      ],
+      "city_pos": {
+        "x": -100,
+        "y": -100
+      },
+      "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city3/spriteFrame",
+      "collection_series_id": null
+    },
+    {
+      "city_id": 4010301,
+      "name": "广元",
+      "desc": "蜀道雄关，女皇故里，翠岭藏幽",
+      "is_lock_hide": false,
+      "card_list": [
+        140103011,
+        140103012,
+        1700009,
+        1700010,
+        1700011,
+        1700012
+      ],
+      "food_list": [
+        8030011
+      ],
+      "city_pos": {
+        "x": -200,
+        "y": -200
+      },
+      "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city4/spriteFrame",
+      "collection_series_id": null
+    },
+    {
+      "city_id": 4010302,
+      "name": "南充",
+      "desc": "嘉陵江畔，果城文脉，山水含章",
+      "is_lock_hide": false,
+      "card_list": [
+        140103021,
+        140103022,
+        1700009,
+        1700010,
+        1700011,
+        1700012
+      ],
+      "food_list": [
+        8030011
+      ],
+      "city_pos": {
+        "x": -200,
+        "y": 100
+      },
+      "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city5/spriteFrame",
+      "collection_series_id": null
+    },
+    {
+      "city_id": 4010401,
+      "name": "绵阳",
+      "desc": "诗仙故里，科技新城，涪水悠悠",
+      "is_lock_hide": false,
+      "card_list": [
+        140104011,
+        140104012,
+        1700013,
+        1700014,
+        1700015,
+        1700016
+      ],
+      "food_list": [
+        8040011
+      ],
+      "city_pos": {
+        "x": -400,
+        "y": 200
+      },
+      "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city6/spriteFrame",
+      "collection_series_id": null
+    },
+    {
+      "city_id": 4010402,
+      "name": "康定",
+      "desc": "情歌故里，茶马古道，雪山绕城",
+      "is_lock_hide": false,
+      "card_list": [
+        140104021,
+        140104022,
+        1700013,
+        1700014,
+        1700015,
+        1700016
+      ],
+      "food_list": [
+        8040011
+      ],
+      "city_pos": {
+        "x": -300,
+        "y": 300
+      },
+      "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city7/spriteFrame",
+      "collection_series_id": null
+    },
+    {
+      "city_id": 4010501,
+      "name": "稻城",
+      "desc": "净土亚丁，神山海子，雪域秘境",
+      "is_lock_hide": false,
+      "card_list": [
+        140105011,
+        140105012,
+        1700017,
+        1700018,
+        1700019,
+        1700020
+      ],
+      "food_list": [
+        8050011
+      ],
+      "city_pos": {
+        "x": 300,
+        "y": 300
+      },
+      "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city8/spriteFrame",
+      "collection_series_id": null
+    },
+    {
+      "city_id": 4010502,
+      "name": "攀枝花",
+      "desc": "阳光花城，钒钛之城，暖韵长存",
+      "is_lock_hide": false,
+      "card_list": [
+        140105021,
+        140105022,
+        1700017,
+        1700018,
+        1700019,
+        1700020
+      ],
+      "food_list": [
+        8050011
+      ],
+      "city_pos": {
+        "x": 400,
+        "y": 400
+      },
+      "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city9/spriteFrame",
+      "collection_series_id": null
+    },
+    {
+      "city_id": 4010601,
+      "name": "熊猫基地",
+      "desc": "国宝家园，竹林清幽，萌趣天成",
+      "is_lock_hide": true,
+      "card_list": null,
+      "food_list": null,
+      "city_pos": {
+        "x": 200,
+        "y": 100
+      },
+      "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city11/spriteFrame",
+      "collection_series_id": 3002
+    }
+  ],
+  "cards": [
+    {
+      "id": 1700001,
+      "name": "茶馆",
+      "desc": "茶馆",
+      "effectDesc": "茶馆明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 1700002,
+      "name": "变脸",
+      "desc": "变脸",
+      "effectDesc": "变脸明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 1700003,
+      "name": "火锅",
+      "desc": "火锅",
+      "effectDesc": "火锅明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 1700004,
+      "name": "麻将",
+      "desc": "麻将",
+      "effectDesc": "麻将明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 1700005,
+      "name": "采耳",
+      "desc": "采耳",
+      "effectDesc": "采耳明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 1700006,
+      "name": "面摊",
+      "desc": "面摊",
+      "effectDesc": "面摊明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 1700007,
+      "name": "织娘",
+      "desc": "织娘",
+      "effectDesc": "织娘明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 1700008,
+      "name": "皮影",
+      "desc": "皮影",
+      "effectDesc": "皮影明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 1700009,
+      "name": "火把",
+      "desc": "火把",
+      "effectDesc": "火把明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 1700010,
+      "name": "糌粑",
+      "desc": "糌粑",
+      "effectDesc": "糌粑明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 1700011,
+      "name": "糖画",
+      "desc": "糖画",
+      "effectDesc": "糖画明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 1700012,
+      "name": "泡菜",
+      "desc": "泡菜",
+      "effectDesc": "泡菜明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 1700013,
+      "name": "面人",
+      "desc": "面人",
+      "effectDesc": "面人明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 1700014,
+      "name": "酒坊",
+      "desc": "酒坊",
+      "effectDesc": "酒坊明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 1700015,
+      "name": "羊皮鼓",
+      "desc": "羊皮鼓",
+      "effectDesc": "羊皮鼓明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 1700016,
+      "name": "评书",
+      "desc": "评书",
+      "effectDesc": "评书明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 1700017,
+      "name": "锅庄舞",
+      "desc": "锅庄舞",
+      "effectDesc": "锅庄舞明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 1700018,
+      "name": "三大炮",
+      "desc": "三大炮",
+      "effectDesc": "三大炮明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 1700019,
+      "name": "腊肉",
+      "desc": "腊肉",
+      "effectDesc": "腊肉明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 1700020,
+      "name": "礼物",
+      "desc": "礼物",
+      "effectDesc": "礼物明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 140101011,
+      "name": "武侯祠",
+      "desc": "武侯祠",
+      "effectDesc": "武侯祠明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 140101012,
+      "name": "蜀绣",
+      "desc": "蜀绣",
+      "effectDesc": "蜀绣明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 140101021,
+      "name": "都江堰",
+      "desc": "都江堰",
+      "effectDesc": "都江堰明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 140101022,
+      "name": "青城茶",
+      "desc": "青城茶",
+      "effectDesc": "青城茶明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 140102011,
+      "name": "自贡灯会",
+      "desc": "自贡灯会",
+      "effectDesc": "自贡灯会明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 140102012,
+      "name": "冷吃兔",
+      "desc": "冷吃兔",
+      "effectDesc": "冷吃兔明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 140102021,
+      "name": "李庄古镇",
+      "desc": "李庄古镇",
+      "effectDesc": "李庄古镇明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 140102022,
+      "name": "宜宾燃面",
+      "desc": "宜宾燃面",
+      "effectDesc": "宜宾燃面明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 140103011,
+      "name": "阆中古城",
+      "desc": "阆中古城",
+      "effectDesc": "阆中古城明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 140103012,
+      "name": "南充丝绸",
+      "desc": "南充丝绸",
+      "effectDesc": "南充丝绸明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 140103021,
+      "name": "剑门关",
+      "desc": "剑门关",
+      "effectDesc": "剑门关明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 140103022,
+      "name": "剑门豆腐",
+      "desc": "剑门豆腐",
+      "effectDesc": "剑门豆腐明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 140104011,
+      "name": "北川羌城",
+      "desc": "北川羌城",
+      "effectDesc": "北川羌城明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 140104012,
+      "name": "绵阳米粉",
+      "desc": "绵阳米粉",
+      "effectDesc": "绵阳米粉明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 140104021,
+      "name": "木格措",
+      "desc": "木格措",
+      "effectDesc": "木格措明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 140104022,
+      "name": "青稞酒",
+      "desc": "青稞酒",
+      "effectDesc": "青稞酒明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 140105011,
+      "name": "格萨拉",
+      "desc": "格萨拉",
+      "effectDesc": "格萨拉明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 140105012,
+      "name": "攀枝花芒果",
+      "desc": "攀枝花芒果",
+      "effectDesc": "攀枝花芒果明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 140105021,
+      "name": "亚丁",
+      "desc": "亚丁",
+      "effectDesc": "亚丁明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    },
+    {
+      "id": 140105022,
+      "name": "松茸",
+      "desc": "松茸",
+      "effectDesc": "松茸明信片",
+      "rarity": 1,
+      "rarity_color": "D2C5AC"
+    }
+  ],
+  "collection_rewards": [
+    {
+      "target": 5,
+      "item_id": 1002,
+      "count": 200,
+      "item_name": "点券",
+      "rarity": 3,
+      "rarity_color": null
+    },
+    {
+      "target": 10,
+      "item_id": 1002,
+      "count": 200,
+      "item_name": "点券",
+      "rarity": 3,
+      "rarity_color": null
+    },
+    {
+      "target": 20,
+      "item_id": 610312,
+      "count": 1,
+      "item_name": "熊有成竹",
+      "rarity": 3,
+      "rarity_color": "B09DED"
+    },
+    {
+      "target": 30,
+      "item_id": 1002,
+      "count": 300,
+      "item_name": "点券",
+      "rarity": 3,
+      "rarity_color": null
+    },
+    {
+      "target": 40,
+      "item_id": 1002,
+      "count": 688,
+      "item_name": "点券",
+      "rarity": 3,
+      "rarity_color": null
+    }
+  ],
+  "foods": [
+    {
+      "food_id": 8010011,
+      "place_max": 6,
+      "area_id": 1,
+      "level": 1,
+      "food_traveltime_min": 10,
+      "effects": "城市加权:4010101:70:加算;城市加权:4010102:30:加算",
+      "food_tag": "短途"
+    },
+    {
+      "food_id": 8010014,
+      "place_max": 6,
+      "area_id": 1,
+      "level": 1,
+      "food_traveltime_min": 10,
+      "effects": "城市加权:4010101:30:加算;城市加权:4010102:70:加算",
+      "food_tag": "短途"
+    },
+    {
+      "food_id": 8010021,
+      "place_max": 6,
+      "area_id": 1,
+      "level": 2,
+      "food_traveltime_min": 10,
+      "effects": "城市加权:4010201:70:加算;城市加权:4010202:30:加算",
+      "food_tag": "短途"
+    },
+    {
+      "food_id": 8010024,
+      "place_max": 6,
+      "area_id": 1,
+      "level": 2,
+      "food_traveltime_min": 10,
+      "effects": "城市加权:4010201:30:加算;城市加权:4010202:70:加算",
+      "food_tag": "短途"
+    },
+    {
+      "food_id": 8010031,
+      "place_max": 6,
+      "area_id": 1,
+      "level": 3,
+      "food_traveltime_min": 10,
+      "effects": "城市加权:4010301:70:加算;城市加权:4010302:30:加算",
+      "food_tag": "短途"
+    },
+    {
+      "food_id": 8010034,
+      "place_max": 6,
+      "area_id": 1,
+      "level": 3,
+      "food_traveltime_min": 10,
+      "effects": "城市加权:4010301:30:加算;城市加权:4010302:70:加算",
+      "food_tag": "短途"
+    },
+    {
+      "food_id": 8010041,
+      "place_max": 6,
+      "area_id": 1,
+      "level": 4,
+      "food_traveltime_min": 10,
+      "effects": "城市加权:4010401:70:加算;城市加权:4010402:30:加算",
+      "food_tag": "短途"
+    },
+    {
+      "food_id": 8010044,
+      "place_max": 6,
+      "area_id": 1,
+      "level": 4,
+      "food_traveltime_min": 10,
+      "effects": "城市加权:4010401:30:加算;城市加权:4010402:70:加算",
+      "food_tag": "短途"
+    },
+    {
+      "food_id": 8010051,
+      "place_max": 6,
+      "area_id": 1,
+      "level": 5,
+      "food_traveltime_min": 10,
+      "effects": "城市加权:4010501:70:加算;城市加权:4010502:30:加算",
+      "food_tag": "短途"
+    },
+    {
+      "food_id": 8010054,
+      "place_max": 6,
+      "area_id": 1,
+      "level": 5,
+      "food_traveltime_min": 10,
+      "effects": "城市加权:4010501:30:加算;城市加权:4010502:70:加算",
+      "food_tag": "短途"
+    }
+  ],
+  "toys": [
+    {
+      "toy_id": 70110001,
+      "toy_type": "普通玩具",
+      "event_weights": "700003:100;700007:100",
+      "desc": "3星事件概率up"
+    },
+    {
+      "toy_id": 70110003,
+      "toy_type": "普通玩具",
+      "event_weights": "700004:30;700010:30;700011:30;700012:30;700013:30;700014:30;700015:30;700016:30;700017:30;700018:30;700019:30",
+      "desc": "1星事件概率小幅up"
+    },
+    {
+      "toy_id": 70110004,
+      "toy_type": "普通玩具",
+      "event_weights": "700004:100;700010:100;700011:100;700012:100;700013:100;700014:100;700015:100;700016:100;700017:100;700018:100;700019:100",
+      "desc": "1星事件概率up"
+    },
+    {
+      "toy_id": 70110008,
+      "toy_type": "普通玩具",
+      "event_weights": "700001:100;700002:100;700005:100;700006:100;700008:100;700009:100;700020:100",
+      "desc": "2星事件概率up"
+    }
+  ],
+  "dogs": [
+    {
+      "dog_id": 90001,
+      "speed": 100,
+      "skill_ids": 900
+    },
+    {
+      "dog_id": 90002,
+      "speed": 100,
+      "skill_ids": 901
+    },
+    {
+      "dog_id": 90003,
+      "speed": 200,
+      "skill_ids": 900
+    },
+    {
+      "dog_id": 90011,
+      "speed": 200,
+      "skill_ids": 901
+    },
+    {
+      "dog_id": 90021,
+      "speed": 500,
+      "skill_ids": "900;9002101"
+    },
+    {
+      "dog_id": 90031,
+      "speed": 500,
+      "skill_ids": "901;9003101"
+    }
+  ],
+  "events": [
+    {
+      "event_id": 700001,
+      "event_type": "普通事件",
+      "name": "茶馆",
+      "desc": "老茶馆里竹椅吱呀响，盖碗茶飘着茉莉香。茶博士拎着长嘴铜壶一扬手，滚水划了道弧线稳稳落进盖碗，一滴没洒。一位大爷用茶盖刮了刮茶汤，顺手丢了块花生给它。宠物趴在八仙桌底下，听着旁边摆龙门阵的笑声一阵接一阵，觉得这日子慢得刚刚好。"
+    },
+    {
+      "event_id": 700002,
+      "event_type": "普通事件",
+      "name": "变脸",
+      "desc": "戏台上锣鼓骤响，川剧演员披风一甩，红脸说变就变成了黑脸。宠物瞪圆眼睛，头跟着晃来晃去都没看清怎么变的。一张金脸亮相时它兴奋得“汪”了一声——满场就它叫了。演员朝台下瞥了一眼，嘴角好像弯了弯。"
+    },
+    {
+      "event_id": 700003,
+      "event_type": "普通事件",
+      "name": "火锅",
+      "desc": "老远就闻到牛油辣椒的香气，宠物循着味道蹲在一家火锅店门口。九宫格里的红汤咕嘟冒泡，蒸汽扑上它鼻头湿漉漉的。嬢嬢端着一碟毛肚出来透气，看见它笑眯眯夹了一片在凉白开里过过：“毛孩子不能吃辣，这个不辣，给你解解馋。”"
+    },
+    {
+      "event_id": 700004,
+      "event_type": "普通事件",
+      "name": "麻将",
+      "desc": "巷子里噼里啪啦响成一片，一张方桌四把竹椅，四位嬢嬢搓得热火朝天。宠物趴在桌脚边，“碰！”“杠！”“胡了！”的吆喝此起彼伏。它把下巴搁在一只拖鞋上睡着了，梦里也全是清脆的牌声，尾巴偶尔抽动一下，好像在梦里也摸了张好牌。"
+    },
+    {
+      "event_id": 700005,
+      "event_type": "普通事件",
+      "name": "采耳",
+      "desc": "茶馆门口支着采耳摊，师傅手里的响片一转，发出清脆的嗡嗡声。宠物歪头盯着那根长柄小工具，师傅对它笑了笑，顺手在它耳朵边上也轻轻刮了一下——酥酥麻麻的，它舒服得一只耳朵折了下来，另一只还竖着。旁边躺椅上的大爷闭着眼哼了一声：“安逸，就是这个感觉。”"
+    },
+    {
+      "event_id": 700006,
+      "event_type": "普通事件",
+      "name": "面摊",
+      "desc": "挑着扁担的师傅支起了面摊，担子一头是炉子一头是碗筷。担担面的红油芽菜香气飘了半条街。宠物蹲在摊子边，尾巴把地面扫得干干净净。师傅笑着拌了一小碗——特意不放辣、多搁芽菜碎，搁在矮凳上：“这碗归你，不辣，专门给你留的。”它把面舔得精光，连碗边的芝麻都没放过。"
+    },
+    {
+      "event_id": 700007,
+      "event_type": "普通事件",
+      "name": "织娘",
+      "desc": "小巷深处一家蜀绣铺子，绣娘低头飞针走线，彩色丝线在绸面上慢慢浮出一只熊猫的轮廓。宠物趴在门槛上看了整个下午，尾巴偶尔扫到青石板。绣娘起身倒水时看见它，笑了起来：“看半天了？行，给你也绣个小狗样儿的，改天来拿。”宠物摇了摇尾巴，心想：改天是哪天。"
+    },
+    {
+      "event_id": 700008,
+      "event_type": "普通事件",
+      "name": "皮影",
+      "desc": "暮色里支起了白布幕，灯一亮，牛皮剪的小人儿在幕上动了起来。武将甩着长靠，旦角飘着水袖，锣鼓点噼啪急促。宠物看得入了神，偶尔朝幕布后面探头，想看看是谁在扯那些小人儿——每次都差一点就抓到影子。散场了它还蹲在那儿，盯着空白的幕布发了好一会儿呆。"
+    },
+    {
+      "event_id": 700009,
+      "event_type": "普通事件",
+      "name": "火把",
+      "desc": "入夜，山腰上点起了火把，一圈圈围成人海。达体舞的节拍从远到近，宠物夹在人群边上跟着晃。一位彝族姑娘笑着塞给它一根小松明火把——它叼着，尽量不烫到嘴，觉得自己大概也成了这场火光里的一只小火把。火光映着银饰一闪一闪，它从来没见过这么亮的夜晚。"
+    },
+    {
+      "event_id": 700010,
+      "event_type": "普通事件",
+      "name": "糌粑",
+      "desc": "高原的风又冷又净，经幡在头顶猎猎响。宠物缩了缩脖子，一位藏族阿妈从帐篷里出来，蹲下身把一木碗热酥油茶搁到它面前，碗边还沾着一点盐。宠物不太会舔碗，阿妈笑着又倒了一些进它的小水壶里，用沾着糌粑粉的手摸了摸它的头。它打了个喷嚏，鼻尖上粘了一小撮青稞面。"
+    },
+    {
+      "event_id": 700011,
+      "event_type": "普通事件",
+      "name": "糖画",
+      "desc": "街边支着糖画摊，转盘上画着龙、凤、蝴蝶、桃子。铜勺里的麦芽糖在石板上淋出一条金线，凉了就是一只振翅的蝴蝶。宠物凑近闻了闻——甜的，非常甜。师傅把糖蝴蝶递给一个小女孩，小女孩举着糖画蹲下来给它看：“你看，是不是比你好看？”宠物嗅了嗅，觉得确实好看，但没她好看。"
+    },
+    {
+      "event_id": 700012,
+      "event_type": "普通事件",
+      "name": "泡菜",
+      "desc": "老巷子每家门口都码着几口土陶坛子，坛沿上围着一圈水。宠物一路嗅过去，每坛味道都不一样——泡辣椒、泡姜、泡豇豆、酸萝卜。它在最大那坛老盐水前停住，鼻子贴着坛沿吸了一大口，酸得连打三个喷嚏。嬢嬢从屋里探头：“嘿！那是百年老盐水，你少打它主意！”"
+    },
+    {
+      "event_id": 700013,
+      "event_type": "普通事件",
+      "name": "面人",
+      "desc": "街头面人师傅手指翻飞，红黄蓝三色面团搓搓捏捏，一根竹签上就立起一只摇头晃脑的小狗。宠物歪头盯着那只面人小狗，面人小狗也“歪着头”——当然是风吹的。它犹犹豫豫汪了一声，没回应。旁边小孩笑得蹲在地上：“真狗跟假狗吵架啦！”师傅顺手捏了个小骨头递给它：“来，这个归你。”"
+    },
+    {
+      "event_id": 700014,
+      "event_type": "普通事件",
+      "name": "酒坊",
+      "desc": "路过一间老酒坊，空气里全是浓得化不开的酒糟香。宠物打了个响亮的喷嚏，蹲在坊门口闻了又闻，鼻子一抽一抽的。酿酒师傅用木勺舀了点新出的原浆，凑近嗅了嗅，又看看它：“小家伙鼻子挺灵嘛。”顺手在它水碗里兑了指甲盖那么一丁点——主人大概不会让它喝，但闻一闻总不犯规矩。"
+    },
+    {
+      "event_id": 700015,
+      "event_type": "普通事件",
+      "name": "羊皮鼓",
+      "desc": "山路上传来咚咚的鼓声，一位羌族大叔背着羊皮鼓走得稳稳当当。鼓面是蒙紧的羊皮，鼓身上挂着铜铃，走一步晃一下。宠物跟着鼓点小跑了一路，大叔回头看它，笑着拍了两下鼓面，蹲下来让它嗅了嗅：“这鼓，是用老羊的皮做的。你闻得出来不？”它嗅了嗅，好像确实有点熟悉。"
+    },
+    {
+      "event_id": 700016,
+      "event_type": "普通事件",
+      "name": "评书",
+      "desc": "馆小台上惊堂木一拍，评书先生折扇一展，一口川腔抑扬顿挫。台下茶客笑得前仰后合，拍桌叫好。宠物趴在最后一排椅子底下，一句也没听懂，但觉得先生的声音忽高忽低特别有意思。讲到精彩处全场“哦——”了一声，它也跟着“汪”了一声，旁边的茶客低头看它：“嘿，这条狗还听得懂评书！”"
+    },
+    {
+      "event_id": 700017,
+      "event_type": "普通事件",
+      "name": "锅庄舞的圈",
+      "desc": "广场上围起一圈人，手拉手，脚下踩着两步一跺的节拍。藏族大哥大姐的靴子踏得地面闷响，围巾在夜风里飘。宠物不知什么时候被挤进了圈里，前后左右都是腿和裙摆，它只好跟着节奏小跑，歪歪扭扭地跑了一圈又一圈。有人弯腰摸了摸它：“来嘛，一起跳！”它摇尾巴，觉得自己大概是第一只会跳锅庄的狗。"
+    },
+    {
+      "event_id": 700018,
+      "event_type": "普通事件",
+      "name": "三大炮的脆响",
+      "desc": "“砰！砰！砰！”三声闷响，糯米团子从铜盘上弹起来，撞上装满芝麻黄豆面的竹帘，滚了一身碎末，浇上红糖汁落进碗里。宠物被那三声响吓得弹了起来，又立刻被甜香勾回来。师傅笑着夹了一个没浇汁的糯米团搁在矮台上：“不辣，甜的，你尝尝。”它一口咬住，黏得嘴巴张了三下才合拢。"
+    },
+    {
+      "event_id": 700019,
+      "event_type": "普通事件",
+      "name": "腊肉檐下",
+      "desc": "冬天的屋檐下挂满了一排排腊肉和香肠，柏树枝和锯末的烟还冒着，把整条巷子熏得又香又呛。宠物仰头使劲嗅，口水滴了一地。嬢嬢从屋里出来，切了一小片刚蒸好的腊肉蹲下来递给它：“莫偷了，这是给你的，正儿八经的川味腊肉。”它叼住那片肉，半透明的肥肉在嘴角晃了晃，太好吃了，它决定再在这里多待一天。"
+    },
+    {
+      "event_id": 700020,
+      "event_type": "普通事件",
+      "name": "给主人挑的蜀绣挂件",
+      "desc": "摊子上摆满了小玩意儿。宠物东闻闻西看看，认认真真比较了很久。最后它选中了一个小小的蜀绣平安扣——针脚密密的，绣了只胖胖的熊猫。它叼起来，用爪子按了按，觉得这个带回去给你最合适：“这个，给你。”它想起那家绣铺的绣娘说过改天给它也绣一个，但它觉得，先给你比较重要。"
+    },
+    {
+      "event_id": 700021,
+      "event_type": "空事件",
+      "name": "空事件",
+      "desc": "空事件"
+    }
+  ],
+  "letters": [
+    {
+      "letter_id": 1,
+      "content": "独自踏上旅途，嗅遍世间新鲜气息",
+      "rewards": "29007:1"
+    },
+    {
+      "letter_id": 2,
+      "content": "我独自去远方，把风景都收进鼻尖",
+      "rewards": "26024:1"
+    },
+    {
+      "letter_id": 3,
+      "content": "一人一狗出发，追风寻味自在漫游",
+      "rewards": "21159:1"
+    },
+    {
+      "letter_id": 4,
+      "content": "背上小行囊，独自奔赴奇妙旅途啦",
+      "rewards": "29010:1"
+    },
+    {
+      "letter_id": 5,
+      "content": "独自追风漫游，沿途藏好多小惊喜",
+      "rewards": "29011:1"
+    },
+    {
+      "letter_id": 6,
+      "content": "迈开小短腿，独自去探寻新风景",
+      "rewards": "22990:1"
+    },
+    {
+      "letter_id": 7,
+      "content": "独自在路上，风与草木都在和我玩",
+      "rewards": "29007:1"
+    },
+    {
+      "letter_id": 8,
+      "content": "告别熟悉小窝，开启我的独自远行",
+      "rewards": "26024:1"
+    },
+    {
+      "letter_id": 9,
+      "content": "独自漫步前行，收集一路温柔晚风",
+      "rewards": "21159:1"
+    },
+    {
+      "letter_id": 10,
+      "content": "我独自去闯荡，处处都是新奇味道",
+      "rewards": "29010:1"
+    },
+    {
+      "letter_id": 11,
+      "content": "踏风独自远行，自在小狗在路上咯",
+      "rewards": "29011:1"
+    },
+    {
+      "letter_id": 12,
+      "content": "独自奔赴前路，慢慢看不一样风光",
+      "rewards": "22990:1"
+    },
+    {
+      "letter_id": 13,
+      "content": "带着好奇心，独自开启流浪奇遇",
+      "rewards": "29007:1"
+    },
+    {
+      "letter_id": 14,
+      "content": "独自往前走，每一步都充满欢喜",
+      "rewards": "26024:1"
+    },
+    {
+      "letter_id": 15,
+      "content": "离开小家啦，独自赴一场浪漫远行",
+      "rewards": "21159:1"
+    },
+    {
+      "letter_id": 16,
+      "content": "独自寻风而行，尾巴随风景轻轻摇",
+      "rewards": "29010:1"
+    },
+    {
+      "letter_id": 17,
+      "content": "小狗独自出发，邂逅沿途万般美好",
+      "rewards": "29011:1"
+    },
+    {
+      "letter_id": 18,
+      "content": "独自漫游天地，感受自在松弛时光",
+      "rewards": "22990:1"
+    },
+    {
+      "letter_id": 19,
+      "content": "揣着小勇敢，独自去遇见新美好",
+      "rewards": "29007:1"
+    },
+    {
+      "letter_id": 20,
+      "content": "独自踏上旅程，把趣事慢慢记下来",
+      "rewards": "26024:1"
+    }
+  ],
+  "levels": [
+    {
+      "level": 1,
+      "exp": 100,
+      "unlock_skill_ids": null
+    },
+    {
+      "level": 2,
+      "exp": 200,
+      "unlock_skill_ids": null
+    },
+    {
+      "level": 3,
+      "exp": 600,
+      "unlock_skill_ids": 101
+    },
+    {
+      "level": 4,
+      "exp": 1200,
+      "unlock_skill_ids": null
+    },
+    {
+      "level": 5,
+      "exp": 1600,
+      "unlock_skill_ids": null
+    },
+    {
+      "level": 6,
+      "exp": 2100,
+      "unlock_skill_ids": 102
+    },
+    {
+      "level": 7,
+      "exp": 3700,
+      "unlock_skill_ids": null
+    },
+    {
+      "level": 8,
+      "exp": 4300,
+      "unlock_skill_ids": null
+    },
+    {
+      "level": 9,
+      "exp": 5000,
+      "unlock_skill_ids": 103
+    },
+    {
+      "level": 10,
+      "exp": 5500,
+      "unlock_skill_ids": null
+    },
+    {
+      "level": 11,
+      "exp": 5500,
+      "unlock_skill_ids": null
+    },
+    {
+      "level": 12,
+      "exp": 5500,
+      "unlock_skill_ids": 104
+    },
+    {
+      "level": 13,
+      "exp": 5500,
+      "unlock_skill_ids": null
+    },
+    {
+      "level": 14,
+      "exp": 5500,
+      "unlock_skill_ids": null
+    },
+    {
+      "level": 15,
+      "exp": -1,
+      "unlock_skill_ids": 105
+    }
+  ],
+  "skills": [
+    {
+      "skill_id": 900,
+      "name": "精力旺",
+      "desc": "小幅降低宠物疲劳时间"
+    },
+    {
+      "skill_id": 901,
+      "name": "导航仪",
+      "desc": "小幅缩短宠物游历时间"
+    },
+    {
+      "skill_id": 9002101,
+      "name": "不白来",
+      "desc": "可大大提高事件被触发的概率"
+    },
+    {
+      "skill_id": 9003101,
+      "name": "伴手礼",
+      "desc": "提升进入隐藏地点概率"
+    },
+    {
+      "skill_id": 101,
+      "name": "出去玩",
+      "desc": "疲劳时间缩短10%"
+    },
+    {
+      "skill_id": 102,
+      "name": "机灵鬼",
+      "desc": "兑换食物时降低金币消耗10%"
+    },
+    {
+      "skill_id": 103,
+      "name": "不会累",
+      "desc": "疲劳时间缩短10%"
+    },
+    {
+      "skill_id": 104,
+      "name": "好想家",
+      "desc": "游历时间缩短5%"
+    },
+    {
+      "skill_id": 105,
+      "name": "寻宝犬",
+      "desc": "隐藏地点概率增加15%"
+    },
+    {
+      "skill_id": 106,
+      "name": "不会累",
+      "desc": "疲劳时间缩短10%"
+    },
+    {
+      "skill_id": 107,
+      "name": "好想家",
+      "desc": "游历时间缩短10%"
+    }
+  ]
+}

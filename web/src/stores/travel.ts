@@ -1,0 +1,321 @@
+import type { ActivityRecord } from './activity-center'
+import { defineStore } from 'pinia'
+import { computed, ref } from 'vue'
+import api from '@/api'
+
+/** 川蜀纪行（宠物旅行）前端状态：独立 store，不复用活动中心快照，避免污染既有活动。 */
+
+export interface TravelItemDto {
+  id: string
+  count: string
+  name: string
+  image: string
+  rarity: number
+}
+
+export interface TravelCardDto {
+  id: string
+  name: string
+  rarity: number
+  rarityColor: string
+  city: string
+  owned: boolean
+  image: string
+}
+
+export interface TravelTripDto {
+  status: number
+  dogId: string
+  dogName: string
+  beginTime: number
+  endTime: number
+  remainingSec: number
+  travelMinutes: number
+  inviteCode: string
+  food: TravelItemDto | null
+  toy: TravelItemDto | null
+  remaining: TravelItemDto[]
+}
+
+export interface TravelFoodDto extends TravelItemDto {
+  level: number
+  placeMax: number
+  travelMinutes: number
+  tag: string
+  effects: string
+  unlocked: boolean
+  owned: number
+}
+
+export interface TravelDogDto {
+  id: string
+  speed: number
+  skills: string[]
+}
+
+export interface TravelCityDto {
+  id: string
+  name: string
+  desc: string
+  hidden: boolean
+  discovered: boolean
+  cards: TravelCardDto[]
+  position: { x: number, y: number }
+}
+
+export interface TravelInviteDto {
+  uid: string
+  nickname: string
+  avatar: string
+  level: number
+  state: number
+  invitedAt: number
+  gifts: TravelItemDto[]
+}
+
+export interface TravelCollectionRewardDto {
+  target: number
+  item: TravelItemDto
+  state: 'claimable' | 'locked'
+}
+
+export interface TravelActivityDto {
+  activityId: string
+  groupId: string
+  title: string
+  serverTime: number
+  beginTime: number
+  endTime: number
+  active: boolean
+  trip: TravelTripDto
+  dogs: TravelDogDto[]
+  foods: TravelFoodDto[]
+  toys: Array<TravelItemDto & { type: string, desc: string }>
+  cities: TravelCityDto[]
+  collection: {
+    total: number
+    owned: number
+    cards: TravelCardDto[]
+    rewards: TravelCollectionRewardDto[]
+  }
+  diaries: Array<{ id: string, content: string, rewards: string }>
+  invites: {
+    sent: TravelInviteDto[]
+    received: TravelInviteDto[]
+    inviteCode: string
+  }
+}
+
+export interface TravelPassTierDto {
+  id: number
+  state: number
+  rewards: TravelItemDto[]
+  conditions: Array<{ type: string, current: number, target: number, reached: boolean }>
+}
+
+export interface TravelPassDto {
+  activityId: string
+  title: string
+  endTime: number
+  unlocked: boolean
+  costs: TravelItemDto[]
+  progress: number
+  tiers: TravelPassTierDto[]
+  claimable: number[]
+}
+
+function payload<T>(response: any): T {
+  if (!response?.data?.ok)
+    throw new Error(response?.data?.error || '请求失败')
+  return response.data.data as T
+}
+
+function failMessage(error: unknown): string {
+  const value = (error as ActivityRecord)?.response as ActivityRecord | undefined
+  const data = (value?.data ?? {}) as ActivityRecord
+  return String(data.error || (error as Error)?.message || '请求失败')
+}
+
+export const useTravelStore = defineStore('travel', () => {
+  const activity = ref<TravelActivityDto | null>(null)
+  const pass = ref<TravelPassDto | null>(null)
+  const loading = ref(false)
+  const passLoading = ref(false)
+  const error = ref('')
+  const actionError = ref('')
+  const notice = ref('')
+  const pending = ref<Record<string, boolean>>({})
+  const loadedAccountId = ref('')
+  let sequence = 0
+
+  const tripRunning = computed(() => activity.value?.trip.status === 1)
+  const claimableCount = computed(() => pass.value?.claimable.length || 0)
+
+  function mark(key: string, value: boolean) {
+    pending.value = { ...pending.value, [key]: value }
+  }
+
+  async function load(accountId: string, force = false) {
+    const id = String(accountId || '').trim()
+    if (!id)
+      return false
+    if (!force && loadedAccountId.value === id && activity.value)
+      return true
+    const version = ++sequence
+    loading.value = true
+    error.value = ''
+    try {
+      const response = await api.get('/api/activity-center/travel', {
+        headers: { 'x-account-id': id },
+        skipErrorToast: true,
+      } as any)
+      if (version !== sequence)
+        return false
+      activity.value = payload<TravelActivityDto>(response)
+      loadedAccountId.value = id
+      return true
+    }
+    catch (loadError) {
+      if (version === sequence)
+        error.value = failMessage(loadError)
+      return false
+    }
+    finally {
+      if (version === sequence)
+        loading.value = false
+    }
+  }
+
+  async function loadPass(accountId: string) {
+    const id = String(accountId || '').trim()
+    if (!id)
+      return false
+    passLoading.value = true
+    try {
+      const response = await api.get('/api/activity-center/travel/pass', {
+        headers: { 'x-account-id': id },
+        skipErrorToast: true,
+      } as any)
+      pass.value = payload<TravelPassDto>(response)
+      return true
+    }
+    catch {
+      return false
+    }
+    finally {
+      passLoading.value = false
+    }
+  }
+
+  async function mutate<T>(key: string, request: () => Promise<T>, reload: () => Promise<unknown>) {
+    if (pending.value[key])
+      return null
+    mark(key, true)
+    actionError.value = ''
+    notice.value = ''
+    try {
+      const result = await request()
+      await reload()
+      return result
+    }
+    catch (mutationError) {
+      actionError.value = failMessage(mutationError)
+      return null
+    }
+    finally {
+      mark(key, false)
+    }
+  }
+
+  function place(accountId: string, input: { foodId?: string, toyId?: string, dogId?: string }) {
+    const id = String(accountId || '')
+    return mutate('place', async () => {
+      const response = await api.post('/api/activity-center/travel/place', input, {
+        headers: { 'x-account-id': id },
+        skipErrorToast: true,
+      } as any)
+      notice.value = '已出发，宠物开始旅行'
+      return payload<any>(response)
+    }, () => load(id, true))
+  }
+
+  function sendInvite(accountId: string, uid: string) {
+    const id = String(accountId || '')
+    return mutate('invite', async () => {
+      const response = await api.post('/api/activity-center/travel/invite/send', { uid }, {
+        headers: { 'x-account-id': id },
+        skipErrorToast: true,
+      } as any)
+      const result = payload<{ inviteCode: string, expireMinutes: number }>(response)
+      notice.value = result.inviteCode ? `邀请已发出，邀请码 ${result.inviteCode.slice(0, 8)}…` : '邀请已发出'
+      return result
+    }, () => load(id, true))
+  }
+
+  function replyInvite(accountId: string, uid: string, accept: boolean) {
+    const id = String(accountId || '')
+    return mutate(accept ? 'accept' : 'refuse', async () => {
+      const response = await api.post(`/api/activity-center/travel/invite/${accept ? 'accept' : 'refuse'}`, { uid }, {
+        headers: { 'x-account-id': id },
+        skipErrorToast: true,
+      } as any)
+      notice.value = accept ? '已接受同游邀请' : '已拒绝同游邀请'
+      return payload<any>(response)
+    }, () => load(id, true))
+  }
+
+  function claimPass(accountId: string) {
+    const id = String(accountId || '')
+    return mutate('claimPass', async () => {
+      const response = await api.post('/api/activity-center/travel/pass/claim', {}, {
+        headers: { 'x-account-id': id },
+        skipErrorToast: true,
+      } as any)
+      const result = payload<{ claimed: number[], rewards: TravelItemDto[] }>(response)
+      notice.value = result.rewards.length ? `已领取 ${result.rewards.length} 份奖励` : '已领取'
+      return result
+    }, async () => {
+      await load(id, true)
+      await loadPass(id)
+    })
+  }
+
+  function claimInitial(accountId: string) {
+    const id = String(accountId || '')
+    return mutate('initial', async () => {
+      const response = await api.post('/api/activity-center/travel/initial/claim', {}, {
+        headers: { 'x-account-id': id },
+        skipErrorToast: true,
+      } as any)
+      notice.value = '已领取初始道具'
+      return payload<any>(response)
+    }, () => load(id, true))
+  }
+
+  function clearFeedback() {
+    actionError.value = ''
+    notice.value = ''
+  }
+
+  return {
+    activity,
+    pass,
+    loading,
+    passLoading,
+    error,
+    actionError,
+    notice,
+    pending,
+    loadedAccountId,
+    tripRunning,
+    claimableCount,
+    load,
+    loadPass,
+    place,
+    sendInvite,
+    replyInvite,
+    claimPass,
+    claimInitial,
+    clearFeedback,
+  }
+})
