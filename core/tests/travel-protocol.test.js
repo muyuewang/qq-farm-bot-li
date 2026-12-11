@@ -36,7 +36,11 @@ async function loadTypes() {
     const types = {};
     for (const name of TYPE_NAMES) types[`Travel${name}`] = root.lookupType(`gamepb.travelpb.${name}`);
     // 收回守护宠物用的是 DogService 的类型，key 不加 Travel 前缀
-    for (const name of ['GetDogInfoRequest', 'GetDogInfoReply', 'WithdrawDogRequest', 'WithdrawDogReply'])
+    for (const name of [
+        'GetDogInfoRequest', 'GetDogInfoReply',
+        'WithdrawDogRequest', 'WithdrawDogReply',
+        'DeployDogRequest', 'DeployDogReply',
+    ])
         types[name] = root.lookupType(`gamepb.dogpb.${name}`);
     return types;
 }
@@ -334,6 +338,61 @@ test('DTO：等级/经验、宠物特长与旅行加快百分比', async () => {
     assert.deepEqual(bixiong.skillList.map(skill => skill.name), ['长见识', '伴手礼']);
     const jianmei = dto.dogs.find(dog => dog.id === '90001');
     assert.deepEqual(jianmei.skillList.map(skill => skill.name), ['导航仪']);
+});
+
+test('出行宠物名用配置真名：90002 → 牧羊犬（不再拼「宠物犬 90002（速度 100）」）', async () => {
+    const types = await loadTypes();
+    const { service } = buildHarness(types, {
+        ...replies,
+        GetTravelInfo: fixture.settle.replies.GetTravelInfo,
+        GetDogInfo: '',
+    });
+    const dto = await service.getTravelActivity();
+    assert.equal(dto.trip.dogId, '90002');
+    assert.equal(dto.trip.dogName, '牧羊犬');
+    assert.ok(!dto.trip.dogName.includes('速度'), '界面顶部只显示狗名，速度在卡片上以百分比展示');
+});
+
+test('启用看护：DeployDog 请求 {dog_id} 逐字节对齐抓包，另一只狗在旅行中也能启用', async () => {
+    // 2026-12-11「看护和收回.har」：请求 `08 af bf 05`（bodyLen 4），回包同值 90031。
+    const types = await loadTypes();
+    const { service, sent } = buildHarness(types, {
+        ...replies,
+        GetTravelInfo: fixture.settle.replies.GetTravelInfo, // status=2，90002 在路上
+        DeployDog: '08afbf05',
+    });
+    const result = await service.deployTravelDog('acc', '90031');
+    const call = sent.find(item => item.method === 'DeployDog');
+    assert.equal(call.serviceName, 'gamepb.dogpb.DogService');
+    assert.equal(call.body.toString('hex'), '08afbf05');
+    assert.equal(result.dogId, '90031');
+    assert.equal(result.guardDogId, '90031');
+    assert.equal(result.name, '比熊犬');
+    await assert.rejects(() => service.deployTravelDog('acc', ''), /宠物犬 id 无效/);
+    await assert.rejects(() => service.deployTravelDog('acc', '123456'), /宠物犬不存在/);
+});
+
+test('同行名单：ListSentInvites 的 state=6 行进入 companions（自己 + 好友一起展示）', async () => {
+    const types = await loadTypes();
+    const body = Buffer.from(types.TravelListSentInvitesReply.encode(
+        types.TravelListSentInvitesReply.fromObject({
+            invites: [
+                // 已同行：服务端只给人数，名单靠这一行还原
+                { friend: { uid: 1224669173, nickname: '非仙', avatar: 'https://example.test/a.png' }, state: 6 },
+                { friend: { uid: 1256214995, nickname: '梦玩c' }, state: 1 },
+            ],
+        }),
+    ).finish()).toString('hex');
+    const { service } = buildHarness(types, {
+        ...replies,
+        GetTravelInfo: fixture.replies.GetTravelInfo,
+        ListSentInvites: body,
+    });
+    const dto = await service.getTravelActivity();
+    assert.equal(dto.invites.companions.length, 1);
+    assert.equal(dto.invites.companions[0].uid, '1224669173');
+    assert.equal(dto.invites.companions[0].nickname, '非仙');
+    assert.equal(dto.invites.companions[0].avatar, 'https://example.test/a.png');
 });
 
 test('收回守护宠物：WithdrawDog 请求体为空，回包 dog_id = 刚刚收回的那只', async () => {

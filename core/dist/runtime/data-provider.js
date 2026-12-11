@@ -185,6 +185,7 @@ function createDataProvider(options) {
         refuseTravelInvite: (accountRef, uid) => (callWorkerApi(resolveAccountRefId(accountRef), 'refuseTravelInvite', uid)),
         claimTravelInitialItem: (accountRef) => callWorkerApi(resolveAccountRefId(accountRef), 'claimTravelInitialItem'),
         withdrawTravelDog: (accountRef) => callWorkerApi(resolveAccountRefId(accountRef), 'withdrawTravelDog'),
+        deployTravelDog: (accountRef, dogId) => callWorkerApi(resolveAccountRefId(accountRef), 'deployTravelDog', dogId),
         giftQixiSachet: (accountRef, friendGid, messageTextId = 15) => (callWorkerApi(resolveAccountRefId(accountRef), 'giftQixiSachet', friendGid, messageTextId)),
         exchangeWeatherCollectorBottle: (accountRef) => (callWorkerApi(resolveAccountRefId(accountRef), 'exchangeWeatherCollectorBottle')),
         getWeatherFriends: (accountRef) => (callWorkerApi(resolveAccountRefId(accountRef), 'getWeatherFriends')),

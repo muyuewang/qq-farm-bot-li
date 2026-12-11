@@ -45,4 +45,9 @@ export function mountTravelActivityRoutes({ app, ctx, withAccount, mountGet }: A
     app.post('/api/activity-center/travel/dog/withdraw', withAccount((accountId: string) => (
         ctx.provider.withdrawTravelDog(accountId)
     )));
+    // 启用看护（DogService.DeployDog，请求 {dog_id}）。守护与旅行只对同一只狗互斥：
+    // 另一只狗在旅途中也能启用看护，所以这里不做旅行状态前置判断。
+    app.post('/api/activity-center/travel/dog/deploy', withAccount((accountId: string, req: Request) => (
+        ctx.provider.deployTravelDog(accountId, req.body?.dogId)
+    )));
 }

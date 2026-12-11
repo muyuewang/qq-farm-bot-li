@@ -10,10 +10,14 @@ const props = defineProps<{
   notice?: string
   /** 接受邀请后待出发的同游伙伴，出发时原样带给服务端 */
   companion?: { uid: string, inviteCode: string, nickname: string } | null
+  /** 当前账号头像/昵称：旅行中要与同行好友一起展示，区分单人和结伴 */
+  selfAvatar?: string
+  selfName?: string
 }>()
 const emit = defineEmits<{
   place: [{ foodId: string, foodCount: number, toyId: string, dogId: string, companionUid?: string, inviteCode?: string }]
   'withdraw-dog': []
+  'deploy-dog': [string]
   invite: [uid: string]
   accept: [uid: string]
   reject: [uid: string]
@@ -41,6 +45,31 @@ const trip = computed(() => props.activity?.trip ?? null)
 const running = computed(() => trip.value?.status === 1)
 /** 本次出行的宠物犬（用它的头像替代文字占位） */
 const runningDog = computed(() => dogs.value.find(dog => dog.id === String(trip.value?.dogId || '')) || null)
+/** 出行中的狗名：优先用配置名（牧羊犬），回退到后端 dogName，最后才是占位 */
+const runningDogName = computed(() => runningDog.value?.name || trip.value?.dogName || '宠物')
+/** 顶部标题与副标题：直接说清「哪只狗在旅行/在家」，不再出现 90002 这种编号 */
+/**
+ * 同行好友：服务端只给人数（TravelData 11.4），名单来自 ListSentInvites 的 state=6 行。
+ * 接受邀请的一方常常没有 sent 行，这时只显示「同行中 N 人」。
+ */
+const mates = computed(() => props.activity?.invites?.companions ?? [])
+const companionCount = computed(() => props.activity?.invites?.companionCount ?? 0)
+/** 结伴出发：人数 > 0 就算，名单缺失也不影响判断 */
+const isCoop = computed(() => companionCount.value > 0 || mates.value.length > 0)
+const crewLabel = computed(() => isCoop.value ? '同行中' : '旅行中')
+const missingMates = computed(() => Math.max(0, companionCount.value - mates.value.length))
+
+/** 未出行时「宠物」栏显示当前选中的那只，出行中显示真正在路上的那只 */
+const selectedDogName = computed(() => dogs.value.find(dog => dog.id === dogId.value)?.name || '—')
+const factsDogName = computed(() => running.value ? runningDogName.value : selectedDogName.value)
+
+const heroTitle = computed(() => running.value ? `${runningDogName.value}正在旅途中` : '宠物在家等你')
+const heroSubtitle = computed(() => {
+  if (!running.value)
+    return '选好食物和玩具就能出发'
+  const minutes = trip.value?.travelMinutes ?? 0
+  return `已出门 ${durationText(minutes * 60)}，返回后带回明信片`
+})
 
 watch(() => props.activity, (value) => {
   if (!value)
@@ -77,6 +106,38 @@ function dogBlocked(dog?: TravelDogDto | null): { value: boolean, reason: string
   if (dog.fatigued)
     return { value: true, reason: '疲劳中' }
   return { value: false, reason: '' }
+}
+
+/**
+ * 狗卡状态色调：未获得才是灰的（和游戏里一样），旅行中/守护中用各自颜色区分，
+ * 避免「旅行中」看起来跟「未获得」一样。
+ */
+type DogTone = 'idle' | 'lock' | 'trip' | 'guard' | 'rest'
+function dogTone(dog: TravelDogDto): DogTone {
+  if (!dog.unlocked)
+    return 'lock'
+  if (dog.guarding)
+    return 'guard'
+  if (dog.busy)
+    return 'trip'
+  if (dog.pendingClaim || dog.fatigued)
+    return 'rest'
+  return 'idle'
+}
+
+/**
+ * 能否给这只狗启用看护。
+ *
+ * 抓包「看护和收回.har」：收回后 current_dog_id 清空，此时即使另一只狗在旅行中，
+ * 也可以对空闲的这只调用 DeployDog 启用看护 —— 守护与旅行只对同一只狗互斥。
+ * 已有守护狗时不再显示其它狗的入口，避免误切守护位。
+ */
+function canGuard(dog: TravelDogDto): boolean {
+  if (!dog || !dog.unlocked)
+    return false
+  if (dog.guarding || dog.busy || dog.pendingClaim || dog.fatigued)
+    return false
+  return !guardDog.value
 }
 
 const guardDog = computed(() => {
@@ -224,7 +285,6 @@ const inviteLeft = computed(() => {
 
 const inviteOpen = computed(() => (props.activity?.invites.inviteOpen ?? false) && inviteLeft.value > 0)
 const alreadyCompanion = computed(() => props.activity?.invites.alreadyCompanion ?? false)
-const companionCount = computed(() => props.activity?.invites.companionCount ?? 0)
 
 const friends = computed<TravelInviteDto[]>(() => props.activity?.invites.sent ?? [])
 const filteredRows = computed<TravelInviteDto[]>(() => {
@@ -289,8 +349,8 @@ function submitInvite() {
             </template>
           </span>
           <div>
-            <b>{{ running ? '宠物正在旅途中' : '宠物在家等你' }}</b>
-            <p>{{ running ? `已出门 ${trip?.travelMinutes ?? 0} 分钟，返回后带回明信片` : '选好食物和玩具就能出发' }}</p>
+            <b>{{ heroTitle }}</b>
+            <p>{{ heroSubtitle }}</p>
           </div>
         </div>
         <span v-if="running" class="hero__clock">{{ clock }}</span>
@@ -301,6 +361,28 @@ function submitInvite() {
 
       <div v-if="running" class="hero__progress">
         <i :style="{ width: `${progress}%` }" />
+      </div>
+
+      <!-- 谁在路上：自己 + 同行好友，一眼区分单人旅行还是结伴 -->
+      <div v-if="running" class="crew">
+        <span class="crew__tag" :class="isCoop ? 'crew__tag--coop' : 'crew__tag--solo'">{{ crewLabel }}</span>
+        <span class="crew__faces">
+          <span class="crew__face crew__face--self" :title="selfName || '我'">
+            <img v-if="selfAvatar" :src="selfAvatar" alt="">
+            <template v-else>{{ (selfName || '我').slice(0, 1) }}</template>
+          </span>
+          <span
+            v-for="mate in mates"
+            :key="mate.uid"
+            class="crew__face"
+            :title="mate.nickname"
+          >
+            <img v-if="mate.avatar" :src="mate.avatar" alt="">
+            <template v-else>{{ (mate.nickname || '友').slice(0, 1) }}</template>
+          </span>
+          <span v-if="missingMates > 0" class="crew__more">+{{ missingMates }}</span>
+        </span>
+        <span class="crew__who">{{ isCoop ? `我 + ${companionCount} 位好友` : '只有我' }}</span>
       </div>
 
       <div class="levelbar">
@@ -319,7 +401,12 @@ function submitInvite() {
       <dl class="hero__facts">
         <div>
           <dt>宠物</dt>
-          <dd>{{ trip?.dogName || '—' }}</dd>
+          <dd class="hero__dog">
+            {{ factsDogName }}
+            <em class="hero__tag" :class="running ? 'hero__tag--go' : 'hero__tag--home'">
+              {{ running ? '旅行中' : '在家' }}
+            </em>
+          </dd>
         </div>
         <div>
           <dt>食物</dt>
@@ -435,7 +522,7 @@ function submitInvite() {
       <div class="field">
         <div class="field__head">
           <span class="field__title">宠物犬<em>必选</em></span>
-          <span class="field__hint">守护中的狗要先收回才能出游</span>
+          <span class="field__hint">空闲狗可点「看护」启用；守护中要先收回才能出游</span>
         </div>
 
         <div v-if="guardDog" class="guardbar">
@@ -454,7 +541,10 @@ function submitInvite() {
             v-for="dog in dogs"
             :key="dog.id"
             class="pick pick--dog"
-            :class="{ 'pick--on': dogId === dog.id, 'pick--off': dogBlocked(dog).value }"
+            :class="[
+              `pick--${dogTone(dog)}`,
+              { 'pick--on': dogId === dog.id && !dogBlocked(dog).value },
+            ]"
             role="button"
             :tabindex="dogBlocked(dog).value ? -1 : 0"
             @click="!dogBlocked(dog).value && (dogId = dog.id)"
@@ -466,7 +556,7 @@ function submitInvite() {
                 :src="travelAsset(dog.image)"
                 alt=""
                 loading="lazy"
-                :style="dogBlocked(dog).value ? { filter: GRAY_FILTER } : null"
+                :style="dog.unlocked ? null : { filter: GRAY_FILTER }"
               >
               <span v-else class="pick__art-text">{{ dog.name.slice(0, 1) }}</span>
             </span>
@@ -478,10 +568,16 @@ function submitInvite() {
               </span>
               <span class="pick__badges">
                 <em v-if="!dog.unlocked" class="badge badge--lock">未获得</em>
-                <em v-else-if="dog.guarding" class="badge badge--guard">守护中</em>
-                <em v-else-if="dog.busy" class="badge badge--busy">旅行中</em>
-                <em v-else-if="dog.pendingClaim" class="badge badge--busy">待结算</em>
-                <em v-else-if="dog.fatigued" class="badge badge--busy">疲劳中</em>
+                <em v-else-if="dog.guarding" class="badge badge--guard" title="在农场守护中，收回后才能出游">守护中</em>
+                <em
+                  v-else-if="dog.busy"
+                  class="badge badge--busy"
+                  :title="`${dog.name}正在旅途中，归家领取后才能再出门`"
+                >
+                  旅行中
+                </em>
+                <em v-else-if="dog.pendingClaim" class="badge badge--busy" title="已归家，等待领取结算">待结算</em>
+                <em v-else-if="dog.fatigued" class="badge badge--busy" title="刚结束行程，休息后才能再出门">疲劳中</em>
                 <em v-else class="badge badge--ok">可出游</em>
               </span>
             </span>
@@ -492,7 +588,16 @@ function submitInvite() {
               :disabled="busy.withdrawDog"
               @click.stop="emit('withdraw-dog')"
             >
-              收回
+              {{ busy.withdrawDog ? '收回中…' : '收回' }}
+            </button>
+            <button
+              v-else-if="canGuard(dog)"
+              type="button"
+              class="pick__guard"
+              :disabled="busy.deployDog"
+              @click.stop="emit('deploy-dog', dog.id)"
+            >
+              {{ busy.deployDog ? '启用中…' : '启用看护' }}
             </button>
           </div>
         </div>
@@ -511,7 +616,7 @@ function submitInvite() {
           :disabled="running || busy.place || !foodId || !toyId || !dogId"
           @click="submitPlace"
         >
-          {{ running ? '旅途中，等待归家' : busy.place ? '出发中…' : '出发旅行' }}
+          {{ running ? `${runningDogName}旅途中，等待归家` : busy.place ? '出发中…' : '出发旅行' }}
         </button>
       </div>
     </section>
@@ -831,6 +936,68 @@ function submitInvite() {
   gap: 3px;
   margin-top: 2px;
 }
+.crew {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.crew__tag {
+  flex: none;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 16px;
+}
+.crew__tag--solo {
+  color: var(--ui-muted);
+  background: var(--ui-surface-soft);
+}
+.crew__tag--coop {
+  color: #2f7a5a;
+  background: color-mix(in srgb, #2f7a5a 15%, transparent);
+}
+.crew__faces {
+  display: flex;
+  align-items: center;
+}
+.crew__face {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-left: -6px;
+  border: 2px solid var(--ui-surface-solid);
+  border-radius: 50%;
+  overflow: hidden;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ui-subtle);
+  background: var(--ui-surface-soft);
+}
+.crew__face:first-child {
+  margin-left: 0;
+}
+.crew__face--self {
+  border-color: color-mix(in srgb, var(--chuanshu-accent) 70%, var(--ui-surface-solid));
+  color: var(--chuanshu-accent);
+}
+.crew__face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.crew__more {
+  margin-left: 4px;
+  font-size: 10.5px;
+  color: var(--ui-subtle);
+}
+.crew__who {
+  margin-left: 2px;
+  font-size: 10.5px;
+  color: var(--ui-muted);
+}
 .hero__progress {
   height: 5px;
   margin: 13px 0 0;
@@ -862,6 +1029,27 @@ function submitInvite() {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--ui-ink);
+}
+.hero__dog {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.hero__tag {
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-style: normal;
+  font-weight: 500;
+  line-height: 15px;
+}
+.hero__tag--go {
+  color: var(--chuanshu-accent);
+  background: var(--chuanshu-accent-soft);
+}
+.hero__tag--home {
+  color: var(--ui-subtle);
+  background: var(--ui-surface-soft);
 }
 .hero__code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -971,7 +1159,7 @@ function submitInvite() {
   grid-template-columns: repeat(auto-fill, minmax(146px, 1fr));
 }
 .picks--dog {
-  grid-template-columns: repeat(auto-fill, minmax(178px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(198px, 1fr));
 }
 .pick {
   position: relative;
@@ -999,8 +1187,40 @@ function submitInvite() {
   cursor: not-allowed;
   background: var(--ui-surface-soft);
 }
-.pick--off .pick__body b {
+/* 未获得：唯一使用灰图/灰字的态 */
+.pick--lock {
+  cursor: not-allowed;
+  border-style: dashed;
+}
+.pick--lock .pick__body b {
   color: var(--ui-subtle);
+}
+/* 旅行中：蓝色，图片保持彩色 */
+.pick--trip {
+  cursor: default;
+  border-color: color-mix(in srgb, #3d7ea6 40%, var(--ui-border));
+  background: color-mix(in srgb, #3d7ea6 8%, var(--ui-surface-solid));
+}
+.pick--trip .badge--busy {
+  color: #3d7ea6;
+  background: color-mix(in srgb, #3d7ea6 16%, transparent);
+}
+.pick--trip .pick__art {
+  border: 1px solid color-mix(in srgb, #3d7ea6 26%, transparent);
+}
+/* 守护中：琥珀，图片保持彩色 */
+.pick--guard {
+  cursor: default;
+  border-color: color-mix(in srgb, #b4762b 44%, var(--ui-border));
+  background: color-mix(in srgb, #b4762b 10%, var(--ui-surface-solid));
+}
+/* 待结算 / 疲劳：中性但不用灰图 */
+.pick--rest {
+  cursor: not-allowed;
+  background: var(--ui-surface-soft);
+}
+.pick--rest .pick__art {
+  opacity: 0.85;
 }
 .pick__art {
   position: relative;
@@ -1107,6 +1327,25 @@ function submitInvite() {
 }
 .pick__recall:hover:not(:disabled) {
   background: color-mix(in srgb, #b4762b 12%, transparent);
+}
+.pick__guard {
+  flex: none;
+  padding: 3px 10px;
+  border: 1px solid color-mix(in srgb, var(--chuanshu-accent) 46%, transparent);
+  border-radius: 999px;
+  font-size: 10px;
+  color: var(--chuanshu-accent);
+  background: transparent;
+  cursor: pointer;
+}
+.pick__guard:hover:not(:disabled) {
+  background: var(--chuanshu-accent-soft);
+}
+.pick__guard:disabled,
+.pick__recall:disabled {
+  color: var(--ui-subtle);
+  border-color: var(--ui-border);
+  cursor: not-allowed;
 }
 .portion {
   display: flex;

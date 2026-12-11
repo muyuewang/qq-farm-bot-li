@@ -1460,6 +1460,10 @@ async function handleApiCall(msg) {
                     case 'withdrawTravelDog':
                         result = await require('../services/activity-center').withdrawTravelDog();
                         break;
+                    case 'deployTravelDog':
+                        result = await require('../services/activity-center').deployTravelDog(args[0]);
+                        break;
+                        break;
                     case 'redeemGiftCode':
                         result = await require('../services/giftcode').redeemGiftCode(args[0]);
                         break;
