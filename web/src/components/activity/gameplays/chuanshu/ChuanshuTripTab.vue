@@ -56,9 +56,16 @@ const foods = computed<TravelFoodDto[]>(() => props.activity?.foods ?? [])
 const toys = computed(() => props.activity?.toys ?? [])
 const dogs = computed(() => props.activity?.dogs ?? [])
 const trip = computed(() => props.activity?.trip ?? null)
-const running = computed(() => trip.value?.status === 1)
+/**
+ * 是否真的在旅行：以 dog_states 的 state=2（服务层映射为 busy）为准。
+ * 不能再只看 trip.status——抓包里 status 有时仍是 0/2，但狗卡已显示「旅行中」，
+ * 结果就是狗卡说在旅行、顶部却说「在家等你」，上下不一致。
+ */
+const running = computed(() => dogs.value.some(dog => dog.busy) || trip.value?.status === 1)
 /** 本次出行的宠物犬（用它的头像替代文字占位） */
-const runningDog = computed(() => dogs.value.find(dog => dog.id === String(trip.value?.dogId || '')) || null)
+const runningDog = computed(() => dogs.value.find(dog => dog.busy) || dogs.value.find(dog => dog.id === String(trip.value?.dogId || '')) || null)
+/** 回家休息中的狗：旅行归来要歇，顶部卡片同时给出休息倒计时 */
+const restingDog = computed(() => dogs.value.find(dog => dog.resting && !dog.busy) || null)
 /** 出行中的狗名：优先用配置名（牧羊犬），回退到后端 dogName，最后才是占位 */
 const runningDogName = computed(() => runningDog.value?.name || trip.value?.dogName || '宠物')
 /** 顶部标题与副标题：直接说清「哪只狗在旅行/在家」，不再出现 90002 这种编号 */
@@ -75,7 +82,15 @@ const missingMates = computed(() => Math.max(0, companionCount.value - mates.val
 
 /** 未出行时「宠物」栏显示当前选中的那只，出行中显示真正在路上的那只 */
 const selectedDogName = computed(() => dogs.value.find(dog => dog.id === dogId.value)?.name || '—')
-const factsDogName = computed(() => running.value ? runningDogName.value : selectedDogName.value)
+const factsDogName = computed(() => {
+  if (running.value)
+    return runningDogName.value
+  if (restingDog.value)
+    return restingDog.value.name
+  if (guardDog.value)
+    return guardDog.value.name
+  return selectedDogName.value
+})
 
 /** 宠物寄回来的信：state=1 待领取（旅游途中/归来都可能寄） */
 const letters = computed(() => (props.activity?.letters ?? []).filter(letter => letter.state === 1))
@@ -121,12 +136,24 @@ function clockText(sec: number) {
   return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
-const heroTitle = computed(() => running.value ? `${runningDogName.value}正在旅途中` : '宠物在家等你')
+const heroTitle = computed(() => {
+  if (running.value)
+    return `${runningDogName.value}旅行中`
+  if (restingDog.value)
+    return `${restingDog.value.name}休息中`
+  if (guardDog.value)
+    return `${guardDog.value.name}守护中`
+  return '宠物在家等你'
+})
+/** 顶部副标题：旅行给归家倒计时，休息给恢复倒计时，和游戏内状态一一对应 */
 const heroSubtitle = computed(() => {
-  if (!running.value)
-    return '选好食物和玩具就能出发'
-  const minutes = trip.value?.travelMinutes ?? 0
-  return `已出门 ${durationText(minutes * 60)}，返回后带回明信片`
+  if (running.value)
+    return `还需 ${durationText(remaining.value)} 归来，归家后带回明信片`
+  if (restingDog.value)
+    return `还需 ${durationText(restLeft(restingDog.value))} 恢复，结束后可再次出发`
+  if (guardDog.value)
+    return '守护中，先收回才能安排旅行'
+  return '选好食物和玩具就能出发'
 })
 
 watch(() => props.activity, (value) => {
@@ -356,14 +383,25 @@ const progress = computed(() => {
     return 0
   return Math.min(100, Math.max(0, ((minutes * 60 - remaining.value) / (minutes * 60)) * 100))
 })
-const clock = computed(() => {
-  const total = remaining.value
-  const hours = Math.floor(total / 3600)
-  const minutes = Math.floor((total % 3600) / 60)
-  const seconds = total % 60
+function countClock(total: number) {
+  const sec = Math.max(0, Math.floor(total))
+  const hours = Math.floor(sec / 3600)
+  const minutes = Math.floor((sec % 3600) / 60)
+  const seconds = sec % 60
   const pad = (value: number) => String(value).padStart(2, '0')
   return hours > 0 ? `${pad(hours)}:${pad(minutes)}:${pad(seconds)}` : `${pad(minutes)}:${pad(seconds)}`
+}
+/** 顶部倒计时：旅行中显示归家倒计时，休息中显示恢复倒计时 */
+const heroClock = computed(() => {
+  if (running.value)
+    return countClock(remaining.value)
+  if (restingDog.value)
+    return countClock(restLeft(restingDog.value))
+  return ''
 })
+/** 宠物栏状态标签：和狗卡、标题用同一套判断，杜绝上下表述不一 */
+const heroTag = computed(() => running.value ? '旅行中' : restingDog.value ? '休息中' : guardDog.value ? '守护中' : '在家')
+const heroTone = computed(() => running.value ? 'go' : restingDog.value || guardDog.value ? 'rest' : 'home')
 
 const received = computed<TravelInviteDto[]>(() => props.activity?.invites.received ?? [])
 const inviteCode = computed(() => props.activity?.invites.inviteCode ?? '')
@@ -508,7 +546,7 @@ function submitInvite() {
             <p>{{ heroSubtitle }}</p>
           </div>
         </div>
-        <span v-if="running" class="hero__clock">{{ clock }}</span>
+        <span v-if="heroClock" class="hero__clock">{{ heroClock }}</span>
         <button v-else type="button" class="hero__ghost" :disabled="busy.initial" @click="emit('initial')">
           {{ busy.initial ? '领取中…' : '领初始道具' }}
         </button>
@@ -558,9 +596,7 @@ function submitInvite() {
           <dt>宠物</dt>
           <dd class="hero__dog">
             {{ factsDogName }}
-            <em class="hero__tag" :class="running ? 'hero__tag--go' : 'hero__tag--home'">
-              {{ running ? '旅行中' : '在家' }}
-            </em>
+            <em class="hero__tag" :class="`hero__tag--${heroTone}`">{{ heroTag }}</em>
           </dd>
         </div>
         <div>
@@ -1320,6 +1356,10 @@ function submitInvite() {
 .hero__tag--go {
   color: var(--chuanshu-accent);
   background: var(--chuanshu-accent-soft);
+}
+.hero__tag--rest {
+  color: #a8631a;
+  background: color-mix(in srgb, #d4882c 16%, transparent);
 }
 .hero__tag--home {
   color: var(--ui-subtle);

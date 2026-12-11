@@ -129,15 +129,6 @@ function claimInitial() {
 
 <template>
   <div class="pet-travel">
-    <div class="pet-travel__head">
-      <div class="pet-travel__title">
-        <h2>宠物旅行</h2>
-      </div>
-      <button type="button" class="pet-travel__refresh" :disabled="loading" @click="refresh">
-        {{ loading ? '刷新中…' : '刷新' }}
-      </button>
-    </div>
-
     <nav class="pet-travel__tabs" role="tablist">
       <button
         v-for="tab in TABS"
@@ -220,39 +211,6 @@ function claimInitial() {
   gap: 12px;
   color: var(--ui-ink);
 }
-.pet-travel__head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 16px;
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius-card);
-  background: var(--ui-surface);
-  box-shadow: var(--ui-shadow-sm);
-}
-.pet-travel__title {
-  flex: 1;
-  min-width: 0;
-}
-.pet-travel__title h2 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: var(--fw-700);
-  color: var(--ui-ink);
-}
-.pet-travel__refresh {
-  padding: 6px 14px;
-  border: 1px solid var(--ui-border);
-  border-radius: 999px;
-  font-size: 11.5px;
-  color: var(--ui-muted);
-  background: var(--ui-surface-solid);
-  cursor: pointer;
-}
-.pet-travel__refresh:hover:not(:disabled) {
-  color: var(--ui-ink);
-  border-color: var(--ui-border-strong);
-}
 .pet-travel__tabs {
   display: flex;
   gap: 4px;
@@ -334,10 +292,5 @@ function claimInitial() {
   color: var(--ui-danger);
   background: var(--ui-danger-soft);
   border-color: color-mix(in srgb, var(--ui-danger) 26%, transparent);
-}
-@media (max-width: 520px) {
-  .pet-travel__head {
-    padding: 12px;
-  }
 }
 </style>
