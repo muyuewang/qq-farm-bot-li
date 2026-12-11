@@ -158,7 +158,6 @@ onUnmounted(() => {
   />
   <ChuanShuActivityPage
     v-else-if="selectedActivity === 'chuanshu'"
-    :entry-tab="'trip'"
     @back="goBack"
   />
   <WeatherActivityPage
