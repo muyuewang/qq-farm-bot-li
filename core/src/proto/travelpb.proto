@@ -79,9 +79,28 @@ message TravelField10 {
     int64 field_2 = 2;
 }
 
-// 邀请统计，实测只在 SendInvite 之后出现 {4: 1}。
-message TravelInviteStat {
-    int64 field_4 = 4;
+// 本次已结伴的好友（TravelData.field 11，repeated）。
+// 2026-12-11「信.har」实测一条：{1: 1224669173, 2: "非仙", 3: 头像URL, 4: 1}。
+// 之前误当成单数 {4: 人数}，所以「同行名单」只能从 ListSentInvites 的 state=6 猜，
+// 实际这里直接给 uid/昵称/头像，人数 = 列表长度。
+message TravelCompanion {
+    int64 uid = 1;
+    string nickname = 2;
+    string avatar = 3;
+    int64 flag = 4;      // 实测 1，语义未证实
+}
+
+// 宠物旅行期间寄回来的信（TravelData.field 9，repeated）。
+// 2026-12-11「信.har」实测一条：
+//   {1: 1, 2: 5, 3: 1796978433, 4: [{1: 1005, 2: 20}], 5: 90003, 6: 1796972487}
+//   → state=1 待领取、letter_id=5、生成时刻、奖励 20 金豆豆、狗 90003、出发时刻。
+message TravelLetter {
+    int64 state = 1;                    // 1 = 待领取
+    int64 letter_id = 2;
+    int64 created_at = 3;
+    repeated corepb.Item rewards = 4;
+    int64 dog_id = 5;
+    int64 begin_time = 6;
 }
 
 message TravelData {
@@ -92,8 +111,9 @@ message TravelData {
     string note = 6;                     // 实测空串
     repeated corepb.Item remaining = 7;  // 投入后剩余库存
     repeated TravelFoodEntry foods = 8;
+    repeated TravelLetter letters = 9;   // 宠物寄回来的信
     TravelField10 field_10 = 10;
-    TravelInviteStat invite_stat = 11;
+    repeated TravelCompanion companions = 11;
     string invite_code = 12;             // 与 SendInviteReply.invite_code 相同
 }
 
@@ -111,6 +131,17 @@ message GetTravelInfoReply {
 
 message GetTravelRedDotReply {
     bytes field_1 = 1;   // 空 bytes = 无红点
+}
+
+// 领取宠物寄回的信件奖励。
+// 2026-12-11「信.har」实测：请求 {1: 1}（bodyLen 2），回包 {1: [{1: 1005, 2: 20}]}。
+// 请求里的 1 与 TravelLetter.letter_id(5) 不同，按「领取一封待领信件」的标记位处理。
+message ClaimLetterRequest {
+    int64 letter_state = 1;
+}
+
+message ClaimLetterReply {
+    repeated corepb.Item rewards = 1;
 }
 
 message ClaimInitialItemReply {

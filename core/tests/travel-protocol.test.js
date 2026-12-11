@@ -24,6 +24,8 @@ const TYPE_NAMES = [
     'PlaceItemReply',
     'SendInviteRequest',
     'SendInviteReply',
+    'ClaimLetterRequest',
+    'ClaimLetterReply',
 ];
 
 async function loadTypes() {
@@ -427,4 +429,61 @@ test('好友状态：state 4 = 疲劳中，排在可邀请/已同行/旅行中�
     const rows = dto.invites.sent;
     assert.deepEqual(rows.map(row => row.state), [1, 3, 4], '可邀请 → 旅行中 → 疲劳中');
     assert.equal(rows[2].nickname, '风筝有风');
+});
+
+
+test('信件：TravelData.field 9 解出 dog/奖励（抓包 20 金豆豆），ClaimLetter 请求 0801', async () => {
+    // 2026-12-11「信.har」TravelData.field 9 =
+    //   {1:1 待领取, 2:5, 3:1796978433, 4:[{1005,20}], 5:90003, 6:1796972487}
+    const types = await loadTypes();
+    const data = types.TravelTravelData.encode(types.TravelTravelData.fromObject({
+        letters: [{
+            state: 1,
+            letter_id: 5,
+            created_at: 1796978433,
+            rewards: [{ id: 1005, count: 20 }],
+            dog_id: 90003,
+            begin_time: 1796972487,
+        }],
+    })).finish();
+    // GetTravelInfoReply{ data = field 1 }
+    const replyHex = Buffer.concat([Buffer.from([0x0a, data.length]), Buffer.from(data)]).toString('hex');
+
+    const { service, sent } = buildHarness(types, {
+        ...replies,
+        GetTravelInfo: replyHex,
+        ClaimLetter: '0a0508ed071014',
+    });
+    const dto = await service.getTravelActivity();
+    assert.equal(dto.letters.length, 1);
+    assert.equal(dto.letters[0].state, 1);
+    assert.equal(dto.letters[0].letterId, '5');
+    assert.equal(dto.letters[0].dogId, '90003');
+    assert.equal(dto.letters[0].dogName, '斑点狗');
+    assert.deepEqual(dto.letters[0].rewards, [{ id: '1005', count: 20, name: '金豆豆' }]);
+
+    const result = await service.claimTravelLetter('acc');
+    const call = sent.find(item => item.method === 'ClaimLetter');
+    assert.equal(call.serviceName, 'gamepb.travelpb.TravelService');
+    assert.equal(call.body.toString('hex'), '0801', '抓包请求 {letter_state:1}');
+    assert.deepEqual(result.rewards, [{ id: '1005', count: 20 }]);
+});
+
+test('同行名单：TravelData.field 11 是 repeated 好友，人数 = 列表长度', async () => {
+    const types = await loadTypes();
+    const data = types.TravelTravelData.encode(types.TravelTravelData.fromObject({
+        companions: [
+            { uid: 1224669173, nickname: '非仙', avatar: 'https://example.test/f.png', flag: 1 },
+        ],
+    })).finish();
+    const replyHex = Buffer.concat([Buffer.from([0x0a, data.length]), Buffer.from(data)]).toString('hex');
+    const { service } = buildHarness(types, {
+        ...replies,
+        GetTravelInfo: replyHex,
+    });
+    const dto = await service.getTravelActivity();
+    assert.equal(dto.invites.companions.length, 1);
+    assert.equal(dto.invites.companions[0].nickname, '非仙');
+    assert.equal(dto.invites.companionCount, 1);
+    assert.equal(dto.invites.alreadyCompanion, true);
 });

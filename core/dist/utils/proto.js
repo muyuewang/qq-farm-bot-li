@@ -91,6 +91,8 @@ async function loadProto() {
         'SendInviteRequest',
         'SendInviteReply',
         'GrowthFundOperateRequest',
+        'ClaimLetterRequest',
+        'ClaimLetterReply',
     ]) {
         types[`Travel${name}`] = root.lookupType(`gamepb.travelpb.${name}`);
     }

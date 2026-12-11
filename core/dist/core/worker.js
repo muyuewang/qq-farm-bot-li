@@ -1457,6 +1457,9 @@ async function handleApiCall(msg) {
                     case 'claimTravelInitialItem':
                         result = await require('../services/activity-center').claimTravelInitialItem();
                         break;
+                    case 'claimTravelLetter':
+                        result = await require('../services/activity-center').claimTravelLetter();
+                        break;
                     case 'withdrawTravelDog':
                         result = await require('../services/activity-center').withdrawTravelDog();
                         break;

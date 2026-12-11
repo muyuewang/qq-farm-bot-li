@@ -37,6 +37,31 @@ export interface TravelTripDto {
   remaining: TravelItemDto[]
 }
 
+export interface TravelLetterDto {
+  /** 1 = 待领取 */
+  state: number
+  letterId: string
+  createdAt: number
+  beginTime: number
+  dogId: string
+  dogName: string
+  rewards: Array<{ id: string, count: number, name: string }>
+}
+
+export interface TravelCollectionDto {
+  id: string
+  name: string
+  desc: string
+  effectDesc: string
+  rarity: number
+  rarityColor: string
+  series: string
+  image: string
+  /** 已收进珍藏室 */
+  owned: boolean
+  count: number
+}
+
 export interface TravelShopDto {
   price: number
   currencyId: string
@@ -146,6 +171,12 @@ export interface TravelActivityDto {
   beginTime: number
   endTime: number
   active: boolean
+  /** 宠物寄回来的信（TravelData.field 9） */
+  letters: TravelLetterDto[]
+  /** 文创藏品（旅行纪念第二 tab） */
+  collections: TravelCollectionDto[]
+  /** 卡牌碎片·川蜀（明信片册顶部持有数） */
+  cardChip: { id: string, name: string, desc: string, image: string, count: number }
   trip: TravelTripDto
   /** 宠物游历等级 / 当前等级内经验 / 升到下一级所需经验 */
   level: number
@@ -395,6 +426,21 @@ export const useTravelStore = defineStore('travel', () => {
       } as any)
       const result = payload<{ ok: boolean, dogId: string, name?: string }>(response)
       notice.value = `${result.name || '宠物'} 已开始看护，可随时收回`
+      return result
+    }, () => load(id, true))
+  }
+
+  /** 领取宠物寄回的信件奖励（TravelService.ClaimLetter）。 */
+  function claimLetter(accountId: string) {
+    const id = String(accountId || '')
+    return mutate('claimLetter', async () => {
+      const response = await api.post('/api/activity-center/travel/letter/claim', {}, {
+        headers: { 'x-account-id': id },
+        skipErrorToast: true,
+      } as any)
+      const result = payload<{ ok: boolean, rewards: Array<{ id: string, count: number }> }>(response)
+      const gained = result.rewards.map(item => `${item.count}`).join(' + ')
+      notice.value = result.rewards.length ? `已领取信件奖励：${gained}` : '已领取信件'
       return result
     }, () => load(id, true))
   }

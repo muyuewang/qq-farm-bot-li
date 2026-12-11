@@ -29,7 +29,12 @@ const WANTED_DIRS = [
     'petTravelCityDetail',
     'petTravelLetter',
     'petTravelRecord',
+    // 旅行纪念 · 文创藏品（ItemInfo type35，730011~730016）
+    'collectIcon',
 ];
+
+/** 不在 WANTED_DIRS 里、但要单独补的名字（gui/texture/icon/... 太杂，按名字白名单）。 */
+const EXTRA_NAMES = ['icon_petTravel_cardChip'];
 
 const dry = process.argv.includes('--dry');
 
@@ -81,7 +86,11 @@ async function main() {
         const segments = resourcePath.split('/');
         // .../<dir>/<name>，只要叶子资源本身
         const dir = segments[segments.length - 2];
-        if (!WANTED_DIRS.includes(dir)) continue;
+        const name = segments[segments.length - 1];
+        if (!WANTED_DIRS.includes(dir) && !EXTRA_NAMES.includes(name)) continue;
+        // collectIcon / icon 这类公共图集只留本次用到的几组，避免把整套 gui 图都拉下来：
+        // 川蜀纪行文创藏品 = gui/texture/collectIcon/icon_collect_6_1 … 6_6（ItemInfo 730011~730016）
+        if (dir === 'collectIcon' && !/^icon_collect_6_[1-6]$/.test(name)) continue;
         if (segments.length < 3) continue;
         const index = Number(rawIndex);
         const compressed = manifest.uuids[index];

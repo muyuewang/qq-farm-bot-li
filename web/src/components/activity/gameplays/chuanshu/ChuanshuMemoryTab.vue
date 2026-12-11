@@ -5,6 +5,8 @@ import { travelAsset } from './assets'
 
 const props = defineProps<{ activity: TravelActivityDto | null }>()
 
+/** 旅行纪念两个分册：明信片册 / 文创藏品（游戏里就是这两个 tab） */
+const tab = ref<'cards' | 'collections'>('cards')
 const expanded = ref(false)
 const PREVIEW = 10
 /** 加载失败的卡面回落到首字水印，避免出现裂图 */
@@ -19,6 +21,9 @@ const total = computed(() => props.activity?.collection.total ?? 0)
 const visibleCards = computed(() => (expanded.value ? cards.value : cards.value.slice(0, PREVIEW)))
 const hiddenCount = computed(() => Math.max(0, total.value - PREVIEW))
 const diaries = computed(() => props.activity?.diaries ?? [])
+const collections = computed(() => props.activity?.collections ?? [])
+const ownedCollections = computed(() => collections.value.filter(item => item.owned).length)
+const cardChip = computed(() => props.activity?.cardChip ?? null)
 
 const RARITY_TONE: Record<number, string> = {
   1: 'sand',
@@ -47,6 +52,30 @@ function stars(count: number) {
 
 <template>
   <div class="memory">
+    <div class="memory__tabs" role="tablist">
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="tab === 'cards'"
+        class="memory__tab"
+        :class="{ 'memory__tab--on': tab === 'cards' }"
+        @click="tab = 'cards'"
+      >
+        明信片册
+      </button>
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="tab === 'collections'"
+        class="memory__tab"
+        :class="{ 'memory__tab--on': tab === 'collections' }"
+        @click="tab = 'collections'"
+      >
+        文创藏品
+      </button>
+    </div>
+
+    <div v-if="tab === 'cards'" class="memory__body">
     <div class="memory__main">
       <section class="panel">
         <header class="panel__head">
@@ -62,6 +91,16 @@ function stars(count: number) {
         <p class="hint">
           今日还可赠送 3 · 索要 1
         </p>
+
+        <!-- 卡牌碎片·川蜀：用于兑换川蜀明信片卡牌，背包里 1010 的数量 -->
+        <div v-if="cardChip" class="chip">
+          <img v-if="cardChip.image" class="chip__art" :src="travelAsset(cardChip.image)" alt="">
+          <div class="chip__text">
+            <b>{{ cardChip.name }}</b>
+            <small>{{ cardChip.desc || '用于兑换川蜀获取的明信片卡牌。' }}</small>
+          </div>
+          <span class="chip__count">持有 <b>{{ cardChip.count }}</b></span>
+        </div>
 
         <div class="cards">
           <article v-for="card in visibleCards" :key="card.id" class="card" :class="{ 'card--owned': card.owned }">
@@ -135,6 +174,41 @@ function stars(count: number) {
         </div>
       </section>
     </aside>
+    </div>
+
+    <div v-else class="memory__body memory__body--single">
+      <section class="panel">
+        <header class="panel__head">
+          <div class="panel__title">
+            <h3>{{ collections[0]?.series || '文创藏品' }}</h3>
+            <p>川蜀纪行限定文创，全部收进珍藏室。</p>
+          </div>
+          <div class="panel__stat">
+            <b>{{ ownedCollections }}</b><i>/</i><span>{{ collections.length }} 件</span>
+          </div>
+        </header>
+
+        <div class="collects">
+          <article
+            v-for="item in collections"
+            :key="item.id"
+            class="collect"
+            :class="{ 'collect--owned': item.owned }"
+            :style="item.rarityColor ? { '--collect-tone': `#${item.rarityColor}` } : null"
+          >
+            <div class="collect__art">
+              <img v-if="item.image" :src="travelAsset(item.image)" alt="" loading="lazy">
+              <span v-else class="collect__mark">藏</span>
+            </div>
+            <b class="collect__name">{{ item.name }}</b>
+            <small class="collect__state">{{ item.owned ? (item.count > 1 ? `已收录 ×${item.count}` : '已收录') : '未收集' }}</small>
+          </article>
+          <div v-if="!collections.length" class="empty">
+            还没有藏品数据
+          </div>
+        </div>
+      </section>
+    </div>
   </div>
 </template>
 
@@ -145,10 +219,46 @@ function stars(count: number) {
   --chuanshu-amber: #cf8b3f;
   --chuanshu-violet: #8a7cb8;
   --chuanshu-crimson: #c1605a;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.memory__tabs {
+  display: inline-flex;
+  gap: 4px;
+  align-self: flex-start;
+  padding: 3px;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  background: var(--ui-surface-soft);
+}
+.memory__tab {
+  padding: 5px 16px;
+  border: none;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ui-muted);
+  background: transparent;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.memory__tab:hover {
+  color: var(--ui-ink);
+}
+.memory__tab--on {
+  color: var(--chuanshu-accent);
+  background: var(--ui-surface-solid);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+}
+.memory__body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
   gap: 16px;
   align-items: start;
+}
+.memory__body--single {
+  grid-template-columns: minmax(0, 1fr);
 }
 .memory__main,
 .memory__side {
@@ -438,5 +548,115 @@ function stars(count: number) {
   .memory {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 12px;
+  padding: 8px 11px;
+  border: 1px dashed color-mix(in srgb, var(--chuanshu-accent) 32%, var(--ui-border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--chuanshu-accent-soft) 40%, transparent);
+}
+.chip__art {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 8px;
+  object-fit: contain;
+  background: var(--ui-surface-solid);
+}
+.chip__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+.chip__text b {
+  font-size: 12px;
+  color: var(--ui-ink);
+}
+.chip__text small {
+  font-size: 10.5px;
+  color: var(--ui-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chip__count {
+  flex: none;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  color: var(--chuanshu-accent);
+  background: var(--ui-surface-solid);
+}
+.chip__count b {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.collects {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  margin-top: 4px;
+}
+.collect {
+  --collect-tone: var(--chuanshu-accent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 10px 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  background: var(--ui-surface-soft);
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.collect:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--collect-tone) 40%, var(--ui-border));
+}
+.collect__art {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 10px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 38%,
+    color-mix(in srgb, var(--collect-tone) 22%, transparent),
+    color-mix(in srgb, var(--collect-tone) 8%, transparent));
+}
+.collect__art img {
+  width: 88%;
+  height: 88%;
+  object-fit: contain;
+}
+.collect__mark {
+  font-size: 22px;
+  font-weight: 700;
+  color: color-mix(in srgb, var(--collect-tone) 60%, var(--ui-subtle));
+}
+.collect__name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ui-ink);
+}
+.collect__state {
+  font-size: 10.5px;
+  color: var(--ui-subtle);
+}
+.collect--owned {
+  border-color: color-mix(in srgb, var(--collect-tone) 46%, var(--ui-border));
+  background: color-mix(in srgb, var(--collect-tone) 10%, var(--ui-surface-solid));
+}
+.collect--owned .collect__state {
+  color: #2f7a5a;
+}
+.collect:not(.collect--owned) .collect__art img {
+  filter: grayscale(0.85) opacity(0.55);
 }
 </style>
