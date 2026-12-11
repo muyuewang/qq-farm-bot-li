@@ -264,6 +264,8 @@ export interface TravelActivityDto {
   /** 钱包余额：1001 金币 / 1004 钻石 / 1005 金豆豆 */
   wallet: { gold: number, diamond: number, goldBean: number }
   trip: TravelTripDto
+  /** 归家后「游历结算」待领：结算单有城市记录且无已领标记（TravelData.field 6） */
+  settlePending: boolean
   /** 宠物游历等级 / 当前等级内经验 / 升到下一级所需经验 */
   level: number
   exp: number
@@ -378,7 +380,10 @@ export const useTravelStore = defineStore('travel', () => {
     }
   }
 
-  const tripRunning = computed(() => activity.value?.trip.status === 1)
+  /** 旅行中以狗的实际状态为准；status 是行程序号（1/2），不能当状态枚举用 */
+  const tripRunning = computed(() => !!activity.value?.dogs.some(dog => dog.busy))
+  /** 归家后弹出的「游历结算」待领：对应 ClaimSettle */
+  const settlePending = computed(() => activity.value?.settlePending === true)
   const claimableCount = computed(() => pass.value?.claimable.length || 0)
 
   function mark(key: string, value: boolean) {
@@ -553,6 +558,24 @@ export const useTravelStore = defineStore('travel', () => {
     }, () => load(id, true))
   }
 
+  /**
+   * 领取游历结算（TravelService.ClaimSettle，空请求）。
+   * 归家后 status=1 时游戏弹「游历结算」，点领取才把基础 / 随机 / 事件 / 剩余道具奖励入账，
+   * 并给游历经验；回包是全量 TravelData，所以成功后整页刷新即可。
+   */
+  function claimSettle(accountId: string) {
+    const id = String(accountId || '')
+    return mutate('claimSettle', async () => {
+      const response = await api.post('/api/activity-center/travel/settle/claim', {}, {
+        headers: { 'x-account-id': id },
+        skipErrorToast: true,
+      } as any)
+      const result = payload<{ ok: boolean, trip: any }>(response)
+      toast.success('已领取游历结算奖励')
+      return result
+    }, () => load(id, true))
+  }
+
   /** 领到的奖励写进本地记录：奖励 id/count 来自服务端回包，名字用待领信件里的对应项 */
   function rememberLetterClaim(accountId: string, letter: TravelLetterDto, rewards: TravelLetterLogDto['rewards']) {
     const key = `${letter.letterId}-${letter.createdAt}`
@@ -680,6 +703,7 @@ export const useTravelStore = defineStore('travel', () => {
     /** 好友持卡缓存（cardId → 好友列表） */
     cardHolders,
     tripRunning,
+    settlePending,
     claimableCount,
     load,
     loadPass,
@@ -689,6 +713,7 @@ export const useTravelStore = defineStore('travel', () => {
     claimPass,
     claimInitial,
     claimLetter,
+    claimSettle,
     buyFood,
     unlockCard,
     loadCardHolders,

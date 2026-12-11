@@ -31,6 +31,8 @@ function mountTravelActivityRoutes({ app, ctx, withAccount, mountGet }) {
     app.post('/api/activity-center/travel/initial/claim', withAccount((accountId) => (ctx.provider.claimTravelInitialItem(accountId))));
     // 领取宠物寄回的信（TravelService.ClaimLetter，请求 {letter_state:1}），回包是奖励道具。
     app.post('/api/activity-center/travel/letter/claim', withAccount((accountId) => (ctx.provider.claimTravelLetter(accountId))));
+    // 领取游历结算 / 游历日记奖励（TravelService.ClaimSettle，空请求，回包全量 TravelData）。
+    app.post('/api/activity-center/travel/settle/claim', withAccount((accountId) => (ctx.provider.claimTravelSettle(accountId))));
     // 行囊食物购买（TravelService.BuyGoods）：{goods_id, num}，num 是份数。
     app.post('/api/activity-center/travel/food/buy', withAccount((accountId, req) => (ctx.provider.buyTravelFood(accountId, req.body?.goodsId, req.body?.count))));
     // 收回守护中的宠物犬（DogService.WithdrawDog，请求体为空），收回后才能出游。

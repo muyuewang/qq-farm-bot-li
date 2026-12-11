@@ -321,6 +321,24 @@ function createTravelService(deps) {
             image: String(card?.image || ''),
         };
     }
+    /**
+     * 游历结算是否待领（截图的「游历结算 → 领取」弹窗）。
+     *
+     * 逐帧对照 6 份抓包：TravelData.field 6 的结算单里 cities(field 2) 非空、
+     * 且 field_1 没有 0x65 已领标记 = 待领；领完 ClaimSettle 回包带 field_1=0x65，
+     * 旅行途中该字段是空 message。status 只是行程序号（1/2），不能拿来判结算。
+     */
+    function settleIsPending(data) {
+        const settle = data?.settle;
+        if (!settle || typeof settle !== 'object')
+            return false;
+        const cities = Array.isArray(settle.cities) ? settle.cities : [];
+        if (!cities.length)
+            return false;
+        const flag = settle.field_1;
+        const flagLen = flag == null ? 0 : Number(flag.length || 0);
+        return flagLen === 0;
+    }
     function tripDto(data) {
         const trip = data?.trip || {};
         const placement = data?.placement || {};
@@ -347,6 +365,8 @@ function createTravelService(deps) {
         const remainingSec = endTime > 0 ? Math.max(0, endTime - now) : 0;
         return {
             status,
+            /** 归家后「游历结算」待领（ClaimSettle），前端与自动化都用这个判据 */
+            settlePending: settleIsPending(data),
             dogId,
             dogName: dogName(dogId),
             beginTime,
@@ -572,6 +592,8 @@ function createTravelService(deps) {
             endTime: ACTIVITY_END,
             active: now >= ACTIVITY_BEGIN && now <= ACTIVITY_END,
             trip,
+            /** 游历结算待领（TravelData.field 6 结算单，页面「领取」按钮与自动化共用） */
+            settlePending: settleIsPending(data),
             /** 宠物游历等级与经验（basic.field 1/2）；等级决定食物解锁段位 */
             level,
             exp,
@@ -729,14 +751,20 @@ function createTravelService(deps) {
             },
         };
     }
-    /** 出发：食物 + 玩具 + 狗。数量固定按 1 投入，服务端回包给出实际剩余。 */
+    /**
+     * 出发：食物 + 玩具（可不带）+ 狗。数量固定按 1 投入，服务端回包给出实际剩余。
+     *
+     * 玩具是可选行囊位：自动化在「玩具库存全为 0」时不带玩具出发，
+     * 所以这里允许 toyId 为空串 / 0 / null，空值时请求里直接省略 toy 子消息。
+     */
     function normalizePlaceInput(input) {
         const foodId = str(input?.foodId) || DEFAULT_FOOD_ID;
-        const toyId = str(input?.toyId) || DEFAULT_TOY_ID;
+        const rawToy = input?.toyId == null ? '' : str(input.toyId);
+        const toyId = rawToy === '0' ? '' : rawToy;
         const dogId = str(input?.dogId) || DEFAULT_DOG_ID;
         if (!foodById.has(foodId))
             fail('食物不存在', 'TRAVEL_INPUT_INVALID');
-        if (!toyById.has(toyId))
+        if (toyId && !toyById.has(toyId))
             fail('玩具不存在', 'TRAVEL_INPUT_INVALID');
         if (!dogById.has(dogId))
             fail('宠物犬不存在', 'TRAVEL_INPUT_INVALID');
@@ -745,7 +773,7 @@ function createTravelService(deps) {
             toyId,
             dogId,
             foodCount: Math.max(1, num(input?.foodCount) || 1),
-            toyCount: Math.max(1, num(input?.toyCount) || 1),
+            toyCount: toyId ? Math.max(1, num(input?.toyCount) || 1) : 0,
         };
     }
     async function placeItem(input) {
@@ -764,7 +792,8 @@ function createTravelService(deps) {
         return serializeMutation(async () => {
             const reply = await rpc('PlaceItem', 'TravelPlaceItemRequest', 'TravelPlaceItemReply', {
                 food: { id: picking.foodId, count: picking.foodCount },
-                toy: { id: picking.toyId, count: picking.toyCount },
+                // 没玩具就不发这个子消息：proto3 会省略 undefined，服务端按空行囊位处理。
+                toy: picking.toyId ? { id: picking.toyId, count: picking.toyCount } : undefined,
                 dog_id: picking.dogId,
                 companion_uid: companionUid || 0,
                 companion_flag: companionUid ? 1 : 0,
@@ -956,6 +985,20 @@ function createTravelService(deps) {
         });
     }
     /**
+     * 领取游历结算（截图的「游历结算 → 领取」，也就是游历日记那一次旅行的奖励）。
+     *
+     * 2026-12-11 15:21 抓包实测：TravelService.ClaimSettle 请求 0 字节，
+     * 回包 798B = {1: TravelData}，与 GetTravelInfo 同构；领取后 status 1→0、
+     * basic 由 {1:1} 变 {1:2, 2:59}（结算给探险经验）、休息中的狗状态归 0。
+     * 只在 status=1（有结算待领）时调用，避免对空闲账号发无效写请求。
+     */
+    async function claimTravelSettle() {
+        return serializeMutation(async () => {
+            const reply = await rpc('ClaimSettle', 'TravelClaimSettleRequest', 'TravelClaimSettleReply', {});
+            return { ok: true, trip: tripDto(plainReply(reply)) };
+        });
+    }
+    /**
      * 行囊食物购买（TravelService.BuyGoods）。
      *
      * 2026-12-11「购买行囊食物2.har」：请求解密后 `08 b1 ea 01 10 01`
@@ -1088,6 +1131,8 @@ function createTravelService(deps) {
         refuseTravelInvite: (_accountId, uid) => replyInvite(uid, false),
         claimTravelInitialItem: () => claimInitialItem(),
         claimTravelLetter: (_accountId) => claimTravelLetter(),
+        /** 领取游历结算 / 游历日记奖励（TravelService.ClaimSettle，空请求） */
+        claimTravelSettle: (_accountId) => claimTravelSettle(),
         /** 购买行囊食物（TravelService.BuyGoods，请求 {goods_id, num}） */
         buyTravelFood: (_accountId, goodsId, count) => buyTravelFood(goodsId, count),
         /** 用卡牌碎片解锁明信片（CardBookService.UnlockCardByFragment） */

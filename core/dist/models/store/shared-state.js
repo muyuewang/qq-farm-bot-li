@@ -113,6 +113,19 @@ const DEFAULT_ACCOUNT_CONFIG = {
         close_friend_auto_gids: [],
         close_friend_auto_place_item: true,
         close_friend_auto_claim_reward: true,
+        // 宠物旅行自动化：常驻玩法，功能开关默认全开；
+        // 买食物默认只花金币，点券 / 钻石要用户显式打开（1001/1002/1004）。
+        travel_auto_enabled: true,
+        travel_auto_claim_letter: true,
+        travel_auto_claim_settle: true,
+        travel_auto_claim_pass: true,
+        travel_auto_start_trip: true,
+        travel_auto_buy_food: true,
+        travel_auto_buy_allow_gold: true,
+        travel_auto_buy_allow_coupon: false,
+        travel_auto_buy_allow_diamond: false,
+        /** 高加点狗在看守时先收回，出发后让另一条狗接替看护 */
+        travel_auto_guard_swap: true,
     },
     plantingStrategy: 'max_exp',
     preferredSeedId: 0,

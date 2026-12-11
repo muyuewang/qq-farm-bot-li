@@ -95,6 +95,17 @@ export interface AutomationConfig {
   close_friend_auto_gids?: string[]
   close_friend_auto_place_item?: boolean
   close_friend_auto_claim_reward?: boolean
+  /** 宠物旅行自动化（领奖 / 出游 / 买食物 / 看护换岗，默认全开） */
+  travel_auto_enabled?: boolean
+  travel_auto_claim_letter?: boolean
+  travel_auto_claim_settle?: boolean
+  travel_auto_claim_pass?: boolean
+  travel_auto_start_trip?: boolean
+  travel_auto_buy_food?: boolean
+  travel_auto_buy_allow_gold?: boolean
+  travel_auto_buy_allow_coupon?: boolean
+  travel_auto_buy_allow_diamond?: boolean
+  travel_auto_guard_swap?: boolean
 }
 
 export interface IntervalsConfig {

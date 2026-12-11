@@ -1,0 +1,30 @@
+/**
+ * 宠物旅行自动化：自动领奖 + 自动出游。
+ *
+ * 设计约束（与项目里其它自动任务一致）：
+ *   - 一轮串行、步间隔 800ms，整轮挂进 automation-lock 的同一把全局锁。
+ *   - 只在服务端明确给出的状态上发写请求：status=1 才领结算、有 state=1 的信才领信、
+ *     战令有可领档才领、没有任何狗在旅行（status=2 / dog.state=2）才出发。
+ *   - 每次写完重读一次旅行状态，绝不用旧快照继续判断下一笔。
+ *   - 单轮写入有上限、失败只记日志不重试同一笔；跳过原因按天去重，避免 10 分钟一轮刷满日志。
+ *
+ * 狗的「旅行加点」= TravelPetDog.speed（界面显示的「旅行加快 +X%」= speed/100），
+ * 按降序依次选中；守护中的高加点狗先收回，再从高到低找出游狗，出发后让另一只狗看守。
+ * 休息中的狗（state=3 或 restRemainingSec>0，界面有倒计时）一律不能出游。
+ */
+export {};
+/** 按旅行加点降序（同分按 id 降序，与配置表里越靠后的狗越高级一致）。 */
+export declare function rankTravelDogs(dogs: any[]): any[];
+/**
+ * 能出游的狗：已解锁、状态空闲、不在休息倒计时、不疲劳、不在守护。
+ * 休息判定同时看 state 与 restRemainingSec：服务端休息结束时间戳是权威值，
+ * state 有可能先归 0 而倒计时还没走完（或反过来），两处任一命中都不出游。
+ */
+export declare function canTravel(dog: any): boolean;
+/** 能看护的狗：除出游狗之外、已解锁且不在旅行/休息/疲劳中的空闲狗。 */
+export declare function canGuard(dog: any, tripDogId: string): boolean;
+/** 已解锁的高等级食物优先；库存为 0 时只在允许该货币购买时作为候选。 */
+export declare function pickTravelFood(state: any, automation: any): any | null;
+/** 玩具只从有库存的里挑，优先稀有度高的；全没库存就返回 null（不带玩具出发）。 */
+export declare function pickTravelToy(state: any): any | null;
+//# sourceMappingURL=travel-auto.d.ts.map

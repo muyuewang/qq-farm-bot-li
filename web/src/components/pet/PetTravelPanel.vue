@@ -82,6 +82,10 @@ function buyFood(input: { goodsId: string, count: number }) {
 function claimLetter() {
   travelStore.claimLetter(accountId())
 }
+/** 归家后的游历结算（ClaimSettle）：点领取把本次旅行奖励与游历经验入账。 */
+function claimSettle() {
+  travelStore.claimSettle(accountId())
+}
 /** 启用看护：另一只狗在旅行中也能启用空闲的这只（守护与旅行只对同一只狗互斥）。 */
 function deployDog(dogId: string) {
   if (!dogId)
@@ -175,6 +179,7 @@ function claimInitial() {
         @withdraw-dog="withdrawDog"
         @deploy-dog="deployDog"
         @claim-letter="claimLetter"
+        @claim-settle="claimSettle"
         @buy-food="buyFood"
       />
       <ChuanshuMapTab v-else-if="activeTab === 'map'" :activity="activity" />

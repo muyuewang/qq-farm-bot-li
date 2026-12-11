@@ -106,12 +106,37 @@ message TravelLetter {
     int64 begin_time = 6;
 }
 
+// TravelData.field 6：游历结算单。
+// 2026-12-11 多份抓包逐帧对照（15:21 / xin1 / xin2 / 看护和收回 / 购买行囊食物1）：
+//   待领结算：{2:[{city_id, end_time=归家时刻,…}], 3:bytes(1):01}，field_1 缺失
+//   已领结算：{1:bytes(1):65, 2:[同上], 3:bytes(1):01}   ← 0x65 就是「已领取」标记
+//   旅行中　：bytes(0)（空 message / 空 bytes），没有城市记录
+// 所以「游历结算待领」= cities 非空且 field_1 为空；别用 status 判，status 是行程序号。
+// 以前按 string note 声明会把 message 当 utf8 硬解，这里改成 message。
+message TravelSettle {
+    bytes field_1 = 1;
+    repeated TravelSettleCity cities = 2;
+    bytes field_3 = 3;
+}
+
+message TravelSettleCity {
+    int64 city_id = 1;
+    int64 end_time = 2;
+    int64 field_3 = 3;
+    int64 field_4 = 4;
+    bytes field_5 = 5;
+}
+
 message TravelData {
     TravelField1 basic = 1;
     TravelTrip trip = 2;
-    int64 status = 3;                    // 0=空闲，1=旅行中
+    // 行程序号（2026-12-11 逐帧对照）：第 1 次旅行中=1、归家待结算仍是 1、
+    // 领完结算=0、第 2 次出发与旅行中=2。不是状态枚举：
+    // 判断「旅行中」看 trip.dog_states 里的 state=2 + end_time，
+    // 判断「结算待领」看 settle 的 cities / field_1。
+    int64 status = 3;
     TravelPlacement placement = 4;
-    string note = 6;                     // 实测空串
+    TravelSettle settle = 6;
     repeated corepb.Item remaining = 7;  // 投入后剩余库存
     repeated TravelFoodEntry foods = 8;
     repeated TravelLetter letters = 9;   // 宠物寄回来的信
@@ -145,6 +170,16 @@ message ClaimLetterRequest {
 
 message ClaimLetterReply {
     repeated corepb.Item rewards = 1;
+}
+
+// 游历结算「领取」（截图：基础奖励 / 随机奖励 / 事件奖励 / 剩余道具 + 领取按钮）。
+// 2026-12-11 15:21「gate-obt...15_21_15.har」实测：请求 0 字节，回包 798B = {1: TravelData}；
+// 领取后 basic 由 {1:1} 变 {1:2, 2:59}（结算给探险经验）、status 回到 0、狗状态归 0。
+// 同一方法在 xin1/xin2/疲劳中/看护和收回/购买行囊食物1/2.har 里都出现过。
+message ClaimSettleRequest {}
+
+message ClaimSettleReply {
+    TravelData data = 1;
 }
 
 message ClaimInitialItemReply {

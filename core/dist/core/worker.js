@@ -26,6 +26,7 @@ const { createSolarCalendarAutomation, isSolarCalendarAutomationEnabled, SOLAR_C
 const { isRareShopAutomationEnabled } = require('../services/rare-shop-auto');
 const { startYishuTimer } = require('../services/yishuhuanfu-auto');
 const { startCloseFriendTimer } = require('../services/close-friend-auto');
+const { startTravelTimer } = require('../services/travel-auto');
 const { resetSessionGains, recordOperation, initStatsWithPersistence, saveStats } = require('../services/stats');
 const { initStatusBar, setStatusPlatform, statusData } = require('../services/status');
 const { setRecordGoldExpHook } = require('../services/status');
@@ -625,6 +626,7 @@ function startBusinessLoops() {
     startSolarCalendarTimer();
     startYishuTimer(workerScheduler, () => loginReady);
     startCloseFriendTimer(workerScheduler, () => loginReady);
+    startTravelTimer(workerScheduler, () => loginReady);
 }
 function runMysteryShopTick() {
     if (!loginReady)
@@ -770,6 +772,7 @@ function applyRuntimeConfig(snapshot, syncNow = false) {
             startSolarCalendarTimer();
             startYishuTimer(workerScheduler, () => loginReady);
             startCloseFriendTimer(workerScheduler, () => loginReady);
+            startTravelTimer(workerScheduler, () => loginReady);
         }
     }
     if (syncNow)
@@ -1459,6 +1462,9 @@ async function handleApiCall(msg) {
                         break;
                     case 'claimTravelLetter':
                         result = await require('../services/activity-center').claimTravelLetter();
+                        break;
+                    case 'claimTravelSettle':
+                        result = await require('../services/activity-center').claimTravelSettle();
                         break;
                     case 'buyTravelFood':
                         result = await require('../services/activity-center').buyTravelFood(undefined, args[0], args[1]);
