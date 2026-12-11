@@ -9,6 +9,10 @@ const DIR_BY_PREFIX: Array<[string, string]> = [
   ['img_petTrevelIcon', 'petTravelIcon'],
   ['img_petTravelCard', 'petTravelCards'],
   ['icon_petTravel_dog', 'petTravelDogIcon'],
+  // 卡牌碎片·川蜀（ItemInfo 1010）
+  ['icon_petTravel_cardChip', 'icon'],
+  // 文创藏品（ItemInfo type35 组 6，蜀不胜数）
+  ['icon_collect_', 'collectIcon'],
   ['img_petTravelCityDetail', 'petTravelCityDetail'],
   ['img_petTravelLetter', 'petTravelLetter'],
   ['img_petTravelRecord', 'petTravelRecord'],

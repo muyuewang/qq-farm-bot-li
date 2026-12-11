@@ -18,6 +18,7 @@ const emit = defineEmits<{
   place: [{ foodId: string, foodCount: number, toyId: string, dogId: string, companionUid?: string, inviteCode?: string }]
   'withdraw-dog': []
   'deploy-dog': [string]
+  'claim-letter': []
   invite: [uid: string]
   accept: [uid: string]
   reject: [uid: string]
@@ -62,6 +63,13 @@ const missingMates = computed(() => Math.max(0, companionCount.value - mates.val
 /** 未出行时「宠物」栏显示当前选中的那只，出行中显示真正在路上的那只 */
 const selectedDogName = computed(() => dogs.value.find(dog => dog.id === dogId.value)?.name || '—')
 const factsDogName = computed(() => running.value ? runningDogName.value : selectedDogName.value)
+
+/** 宠物寄回来的信：state=1 待领取（旅游途中/归来都可能寄） */
+const letters = computed(() => (props.activity?.letters ?? []).filter(letter => letter.state === 1))
+const rewardText = computed(() => {
+  const rewards = letters.value[0]?.rewards ?? []
+  return rewards.map(item => `${item.name || '道具'} ×${item.count}`).join('、')
+})
 
 const heroTitle = computed(() => running.value ? `${runningDogName.value}正在旅途中` : '宠物在家等你')
 const heroSubtitle = computed(() => {
@@ -421,6 +429,23 @@ function submitInvite() {
           <dd class="hero__code">{{ inviteCode ? inviteCode.slice(0, 8) : '—' }}</dd>
         </div>
       </dl>
+    </section>
+
+    <!-- 宠物寄回来的信：有就置顶提醒，点领取拿奖励（抓包 20 金豆豆） -->
+    <section v-if="letters.length" class="mailbox">
+      <span class="mailbox__badge" aria-hidden="true">信</span>
+      <div class="mailbox__text">
+        <b>{{ letters[0].dogName }} 寄来一封信</b>
+        <small>{{ rewardText || '点击领取奖励' }}</small>
+      </div>
+      <button
+        type="button"
+        class="mailbox__btn"
+        :disabled="busy.claimLetter"
+        @click="emit('claim-letter')"
+      >
+        {{ busy.claimLetter ? '领取中…' : '领取' }}
+      </button>
     </section>
 
     <section class="picker">
@@ -1054,6 +1079,62 @@ function submitInvite() {
 .hero__code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   color: var(--chuanshu-accent);
+}
+.mailbox {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, #c9a227 40%, var(--ui-border));
+  border-radius: 12px;
+  background: linear-gradient(100deg,
+    color-mix(in srgb, #f6e6b6 55%, var(--ui-surface-solid)),
+    var(--ui-surface-solid));
+}
+.mailbox__badge {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 9px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #8a6a12;
+  background: #fff8e2;
+  border: 1px solid color-mix(in srgb, #c9a227 38%, transparent);
+}
+.mailbox__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+.mailbox__text b {
+  font-size: 12.5px;
+  color: var(--ui-ink);
+}
+.mailbox__text small {
+  font-size: 10.5px;
+  color: #8a6a12;
+}
+.mailbox__btn {
+  flex: none;
+  padding: 5px 14px;
+  border: none;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #fff;
+  background: #c9a227;
+  cursor: pointer;
+}
+.mailbox__btn:disabled {
+  color: var(--ui-subtle);
+  background: var(--ui-surface-soft);
+  cursor: not-allowed;
 }
 .picker,
 .company {

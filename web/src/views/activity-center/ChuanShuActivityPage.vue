@@ -73,6 +73,10 @@ watch(activeTab, (tab) => {
 function place(input: { foodId: string, foodCount?: number, toyId: string, dogId: string, companionUid?: string, inviteCode?: string }) {
   travelStore.place(accountId(), input).then(() => { companion.value = null }).catch(() => {})
 }
+/** 领取宠物寄回的信件奖励（ClaimLetter），成功后 store 会刷新。 */
+function claimLetter() {
+  travelStore.claimLetter(accountId())
+}
 /** 收回守护中的宠物犬，收回后同一只狗才能出门旅行。 */
 /** 启用看护：另一只狗在旅行中也能启用空闲的这只（守护与旅行只对同一只狗互斥）。 */
 function deployDog(dogId: string) {
@@ -178,6 +182,7 @@ function claimInitial() {
           @initial="claimInitial"
           @withdraw-dog="withdrawDog"
           @deploy-dog="deployDog"
+          @claim-letter="claimLetter"
         />
         <ChuanshuPassTab
           v-else-if="activeTab === 'pass'"

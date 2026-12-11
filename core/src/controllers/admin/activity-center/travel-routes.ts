@@ -41,6 +41,10 @@ export function mountTravelActivityRoutes({ app, ctx, withAccount, mountGet }: A
     app.post('/api/activity-center/travel/initial/claim', withAccount((accountId: string) => (
         ctx.provider.claimTravelInitialItem(accountId)
     )));
+    // 领取宠物寄回的信（TravelService.ClaimLetter，请求 {letter_state:1}），回包是奖励道具。
+    app.post('/api/activity-center/travel/letter/claim', withAccount((accountId: string) => (
+        ctx.provider.claimTravelLetter(accountId)
+    )));
     // 收回守护中的宠物犬（DogService.WithdrawDog，请求体为空），收回后才能出游。
     app.post('/api/activity-center/travel/dog/withdraw', withAccount((accountId: string) => (
         ctx.provider.withdrawTravelDog(accountId)

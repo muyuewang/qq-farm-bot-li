@@ -1,5 +1,40 @@
 [
  {
+  "dir": "collectIcon",
+  "name": "icon_collect_6_1",
+  "file": "collectIcon/icon_collect_6_1.png"
+ },
+ {
+  "dir": "collectIcon",
+  "name": "icon_collect_6_2",
+  "file": "collectIcon/icon_collect_6_2.png"
+ },
+ {
+  "dir": "collectIcon",
+  "name": "icon_collect_6_3",
+  "file": "collectIcon/icon_collect_6_3.png"
+ },
+ {
+  "dir": "collectIcon",
+  "name": "icon_collect_6_4",
+  "file": "collectIcon/icon_collect_6_4.png"
+ },
+ {
+  "dir": "collectIcon",
+  "name": "icon_collect_6_5",
+  "file": "collectIcon/icon_collect_6_5.png"
+ },
+ {
+  "dir": "collectIcon",
+  "name": "icon_collect_6_6",
+  "file": "collectIcon/icon_collect_6_6.png"
+ },
+ {
+  "dir": "icon",
+  "name": "icon_petTravel_cardChip",
+  "file": "icon/icon_petTravel_cardChip.png"
+ },
+ {
   "dir": "petTravelCards",
   "name": "img_petTravelCard_0",
   "file": "petTravelCards/img_petTravelCard_0.png"
