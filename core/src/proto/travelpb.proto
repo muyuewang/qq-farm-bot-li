@@ -1,0 +1,193 @@
+syntax = "proto3";
+
+package gamepb.travelpb;
+
+import "corepb.proto";
+
+// 宠物旅行（TravelService）协议。
+//
+// 项目内没有官方 .proto，字段号全部由 2026-12-11 的 WebSocket 抓包
+// （gate-obt.nqf.qq.com_2026_12_11_11_24_23.har）反解得到，语义见
+// docs/travel-protocols.md。无法证实的字段一律保留 field_N 命名，
+// 不要凭猜测改名——名字一改，后面的人就分不清哪个是实测的。
+//
+// 抓包实测的请求/回包（hex 长度均为解密后长度）：
+//   GetTravelInfo       空 -> {1: TravelData}           690~760B
+//   GetTravelRedDot     空 -> {1: bytes}                2B（空=无红点）
+//   ClaimInitialItem    空 -> {1: TravelData}           690B
+//   GetMap              空 -> 空                        0B
+//   ListReceivedInvites 空 -> 空                        0B
+//   GetDiaries          {1: 0} -> 空                    0B
+//   ListSentInvites     空 -> {1: [TravelInvite], 3: n} 1082B
+//   PlaceItem           {1: Item, 2: Item, 3: dog_id} -> {1: TravelData} 28B/718B
+//   SendInvite          {1: uid} -> {1: status, 2: 30, 3: uuid}           7B/42B
+
+// 行程槽位。state：0=空闲，1=刚出发，2=旅行中（顺序由连续三次抓包推出）。
+message TravelDogSlot {
+    int64 dog_id = 1;
+    int64 state = 2;
+}
+
+// TravelData.field 2：行程。
+// 1/2 各是一条 {dog_id, state} 记录；3/4 在 PlaceItem 回包里写入「出发时刻」，
+// 5/6 在后续 GetTravelInfo 里给出权威的 begin/end（抓包 1796959048 / 1796972728）。
+message TravelTrip {
+    TravelDogSlot previous = 1;
+    TravelDogSlot current = 2;
+    int64 field_3 = 3;
+    int64 field_4 = 4;
+    int64 begin_time = 5;
+    int64 end_time = 6;
+}
+
+// TravelData.field 4：本次投入的食物与玩具，PlaceItem 请求的同构回显。
+message TravelPlacement {
+    corepb.Item food = 1;
+    corepb.Item toy = 2;
+}
+
+message TravelFoodTier {
+    int64 field_1 = 1;   // 实测恒为 4
+    int64 field_2 = 2;   // 实测 1,1,6,6,11,11,16,16,21,21（每 2 条 +5）
+}
+
+// 解锁条件文案，实测 {1:"最低等级", 2:"30"}，2 是字符串不是 int。
+message TravelFoodCondition {
+    string title = 1;
+    string value = 2;
+}
+
+// TravelData.field 8：食物图鉴/持有表，实测 10 条 = TravelFood 全部 10 条，
+// 靠 field 6 与 TravelFood.food_id 一一对上。
+message TravelFoodEntry {
+    int64 entry_id = 1;      // 30001/30004/30005/30008/30009/30012/30013/30016/30017/30020
+    int64 field_3 = 3;       // 10000 / 20 交替，疑似上限或权重
+    int64 unlocked = 5;      // 实测 1
+    int64 food_id = 6;       // 8010011 … 8010054
+    int64 field_7 = 7;       // 实测 1
+    TravelFoodTier tier = 8;
+    int64 field_12 = 12;     // 未设置时 18446744011573954816
+    int64 field_13 = 13;
+    TravelFoodCondition condition = 14;
+}
+
+message TravelField10 {
+    int64 field_1 = 1;
+    int64 field_2 = 2;
+}
+
+// 邀请统计，实测只在 SendInvite 之后出现 {4: 1}。
+message TravelInviteStat {
+    int64 field_4 = 4;
+}
+
+message TravelData {
+    TravelField1 basic = 1;
+    TravelTrip trip = 2;
+    int64 status = 3;                    // 0=空闲，1=旅行中
+    TravelPlacement placement = 4;
+    string note = 6;                     // 实测空串
+    repeated corepb.Item remaining = 7;  // 投入后剩余库存
+    repeated TravelFoodEntry foods = 8;
+    TravelField10 field_10 = 10;
+    TravelInviteStat invite_stat = 11;
+    string invite_code = 12;             // 与 SendInviteReply.invite_code 相同
+}
+
+message TravelField1 {
+    int64 field_1 = 1;   // 实测恒为 1
+}
+
+message GetTravelInfoReply {
+    TravelData data = 1;
+}
+
+message GetTravelRedDotReply {
+    bytes field_1 = 1;   // 空 bytes = 无红点
+}
+
+message ClaimInitialItemReply {
+    TravelData data = 1;
+}
+
+// 请求体字段号未知：抓包里的 GetMap 是空请求、空回包。
+message GetMapRequest {}
+
+message GetMapReply {}
+
+// 抓包实际发送 {1: 0}，回包空（当时没有明信片）。
+message GetDiariesRequest {
+    int64 field_1 = 1;
+}
+
+message GetDiariesReply {
+    bytes field_1 = 1;
+}
+
+message TravelFriend {
+    int64 uid = 1;
+    string openid = 2;
+    string nickname = 3;
+    string avatar = 4;
+    int64 level = 6;
+    bytes field_8 = 8;
+    int64 field_10 = 10;
+    repeated corepb.Item gifts = 13;
+    int64 field_14 = 14;
+    int64 invited_at = 19;
+    int64 field_25 = 25;
+    int64 field_26 = 26;
+}
+
+message TravelInvite {
+    TravelFriend friend = 1;
+    int64 state = 5;   // 实测 1 / 6（1=待接受，6=已同行，未证实）
+}
+
+message ListSentInvitesReply {
+    repeated TravelInvite invites = 1;
+    int64 total = 3;
+}
+
+message ListReceivedInvitesReply {
+    repeated TravelInvite invites = 1;
+    int64 total = 3;
+}
+
+// 出发。实测 28B：{1:{8010011,1}, 2:{70110003,1}, 3:90031, 4:0, 5:0, 6:""}
+message PlaceItemRequest {
+    corepb.Item food = 1;
+    corepb.Item toy = 2;
+    int64 dog_id = 3;
+    int64 field_4 = 4;
+    int64 field_5 = 5;
+    string field_6 = 6;
+}
+
+message PlaceItemReply {
+    TravelData data = 1;
+}
+
+// 实测 7B：{1: bytes(5)}。field 1 是 length-delimited，内容是定长外置的
+// varint 编码 uid —— 抓包里 94cc8ae003 解出来正好是好友「风筝有风」的
+// uid 1006806548（与 ListSentInvites 的 friend.uid 对上）。所以这里不能用
+// int64（那会写成 0x08 varint），必须声明为 bytes 再手工塞 varint。
+message SendInviteRequest {
+    bytes uid = 1;
+}
+
+// 实测 42B：{1: 1, 2: 30, 3: "<uuid>"}
+message SendInviteReply {
+    int64 status = 1;
+    int64 expire_minutes = 2;
+    string invite_code = 3;
+}
+
+// 川蜀纪行的战令走 ActivityService.Operate 的两个全局 selector：
+//   75 = 解锁进阶（growth_fund_unlock）
+//   76 = 领取档位（growth_fund_claim，抓包实测把 tier1 的 state 从 2 推到 3）
+// 请求体只有 activity_id + operate_type，没有额外参数。
+message GrowthFundOperateRequest {
+    int64 activity_id = 1;
+    int64 operate_type = 2;
+}

@@ -60,6 +60,7 @@ async function loadProto() {
         getResourcePath('proto', 'giftcode.proto'),
         getResourcePath('proto', 'iaapb.proto'),
         getResourcePath('proto', 'closefriendpb.proto'),
+        getResourcePath('proto', 'travelpb.proto'),
     ], { keepCase: true });
     // 网关
     types.GateMessage = root.lookupType('gatepb.Message');
@@ -72,6 +73,26 @@ async function loadProto() {
     types.MilkTeaOperateReply = root.lookupType('gamepb.activitypb.MilkTeaOperateReply');
     types.MilkTeaGetGroupReply = root.lookupType('gamepb.activitypb.MilkTeaGetGroupReply');
     types.MilkTeaOperateRequest = root.lookupType('gamepb.activitypb.MilkTeaOperateRequest');
+    // 宠物旅行（字段号由抓包反解，见 docs/travel-protocols.md）
+    for (const name of [
+        'TravelData',
+        'GetTravelInfoReply',
+        'GetTravelRedDotReply',
+        'ClaimInitialItemReply',
+        'GetMapRequest',
+        'GetMapReply',
+        'GetDiariesRequest',
+        'GetDiariesReply',
+        'ListSentInvitesReply',
+        'ListReceivedInvitesReply',
+        'PlaceItemRequest',
+        'PlaceItemReply',
+        'SendInviteRequest',
+        'SendInviteReply',
+        'GrowthFundOperateRequest',
+    ]) {
+        types[`Travel${name}`] = root.lookupType(`gamepb.travelpb.${name}`);
+    }
     types.PlayerLoginRequest = root.lookupType('gamepb.userpb.PlayerLoginRequest');
     types.PlayerLoginReply = root.lookupType('gamepb.userpb.PlayerLoginReply');
     types.PlayerSceneLoginRequest = root.lookupType('gamepb.globalscenepb.PlayerSceneLoginRequest');

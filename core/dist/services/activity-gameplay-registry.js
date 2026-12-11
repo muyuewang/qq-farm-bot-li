@@ -113,6 +113,12 @@ const GAMEPLAY_ADAPTERS = [
             context.yishuHuanfu?.activityId,
         ],
     },
+    {
+        gameplayKey: 'chuanshu',
+        detailTarget: 'chuanshu',
+        priority: 95,
+        activityIds: () => ['2026122500', '2026122501'],
+    },
 ];
 function normalizeActivityId(value) {
     if (value == null)
