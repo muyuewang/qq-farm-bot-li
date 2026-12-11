@@ -64,6 +64,19 @@ const failedCards = ref(new Set<string>())
 function markFailed(id: string) {
   failedCards.value = new Set(failedCards.value).add(id)
 }
+/** 日记顶部的官方场景插画：extraRes 的 petTravelRecord/topBg（小狗、行李箱、车站） */
+const DIARY_ART = travelAsset('img_petTravelRecord_topBg')
+/**
+ * 奖励图标是服务端 itemDto 给的完整 URL（/game-config/seed_images_named/...），
+ * 不是 travelAsset 的图名；个别道具没有图标文件，加载失败就回落成首字文字牌。
+ */
+const failedLoot = ref(new Set<string>())
+function lootKey(item: { id: string }, index: number) {
+  return `${item.id}-${index}`
+}
+function markLootFailed(item: { id: string }, index: number) {
+  failedLoot.value = new Set(failedLoot.value).add(lootKey(item, index))
+}
 
 const cards = computed<TravelCardDto[]>(() => props.activity?.collection.cards ?? [])
 const pickedCard = computed<TravelCardDto | null>(() => (
@@ -512,6 +525,9 @@ function stars(count: number) {
     <Teleport to="body">
       <div v-if="pickedDiary" class="dview" @click.self="closeDetail">
         <div class="dview__card" role="dialog" aria-modal="true" aria-label="游历日记">
+          <div class="dview__art">
+            <img :src="DIARY_ART" alt="宠物们带着行囊在车站等候出发">
+          </div>
           <button type="button" class="dview__close" aria-label="关闭" @click="closeDetail">
             ×
           </button>
@@ -535,9 +551,15 @@ function stars(count: number) {
           <div class="dview__loot">
             <h4>本次收获</h4>
             <ul v-if="pickedDiary.rewards.length">
-              <li v-for="(item, i) in pickedDiary.rewards" :key="`${item.id}-${i}`">
-                <img v-if="item.image" :src="travelAsset(item.image)" alt="" loading="lazy">
-                <span v-else class="dview__loot-mark">物</span>
+              <li v-for="(item, i) in pickedDiary.rewards" :key="lootKey(item, i)" :title="`${item.name || item.id} ×${item.count}`">
+                <img
+                  v-if="item.image && !failedLoot.has(lootKey(item, i))"
+                  :src="item.image"
+                  alt=""
+                  loading="lazy"
+                  @error="markLootFailed(item, i)"
+                >
+                <span v-else class="dview__loot-mark">{{ (item.name || item.id).slice(0, 1) }}</span>
                 <b>{{ item.name || item.id }}</b>
                 <small>×{{ item.count }}</small>
               </li>
@@ -1489,8 +1511,31 @@ function stars(count: number) {
     linear-gradient(180deg, #fffdf6, #fbf2df);
   box-shadow: 0 22px 60px rgb(40 26 10 / 34%);
 }
+/* 官方场景插画：铺满卡片顶部，底部用纸色渐变收口 */
+.dview__art {
+  position: relative;
+  height: 126px;
+  margin: -18px -20px 12px;
+  overflow: hidden;
+  background: #f3dfba;
+}
+.dview__art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 58%;
+}
+.dview__art::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 28px;
+  background: linear-gradient(180deg, transparent, #fffdf6);
+}
 .dview__close {
   position: absolute;
+  z-index: 2;
   top: 10px;
   right: 10px;
   width: 26px;
@@ -1577,7 +1622,7 @@ function stars(count: number) {
 }
 .dview__loot ul {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
   gap: 7px;
   margin: 0;
   padding: 0;
@@ -1601,11 +1646,13 @@ function stars(count: number) {
   object-fit: contain;
   background: #f2e6cf;
 }
+/* 没有图标文件的道具用首字文字牌兜底，不出现裂图 */
 .dview__loot-mark {
   display: grid;
   place-items: center;
-  font-size: 10px;
-  color: #b39a76;
+  font-size: 11px;
+  font-weight: 700;
+  color: #8a6a43;
 }
 .dview__loot b {
   flex: 1;
