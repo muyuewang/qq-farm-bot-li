@@ -27,14 +27,43 @@ const pick = (row, keys) => keys.reduce((acc, key) => {
 const itemInfo = JSON.parse(fs.readFileSync(path.join(root, 'core/src/gameConfig/ItemInfo.json'), 'utf8'));
 const items = Array.isArray(itemInfo) ? itemInfo : Object.values(itemInfo);
 const itemById = new Map(items.map(row => [String(row.id), row]));
+
+/** cocos 资源路径 → 素材文件名（.../img_petTrevelIcon_food6/spriteFrame → img_petTrevelIcon_food6）。 */
+const iconName = (value) => {
+    const segments = String(value || '').split('/').filter(Boolean);
+    const index = segments.lastIndexOf('spriteFrame');
+    return index > 0 ? segments[index - 1] : '';
+};
+
+// 卡图编号 = ItemInfo 里 type=37 的出现顺序（实测 img_petTravelCard_0 = 茶馆 = 1700001，
+// img_petTravelCard_1 = 变脸 = 1700002）。这里不能按 id 重排，否则卡面全错位。
 const cards = items
     .filter(row => Number(row.type) === 37)
-    .map(row => pick(row, ['id', 'name', 'desc', 'effectDesc', 'rarity', 'rarity_color']))
-    .sort((a, b) => Number(a.id) - Number(b.id));
+    .map((row, index) => ({
+        ...pick(row, ['id', 'name', 'desc', 'effectDesc', 'rarity', 'rarity_color']),
+        image: `img_petTravelCard_${index}`,
+    }));
 
-const cities = load('TravelCity').map(row => pick(row, [
-    'city_id', 'name', 'desc', 'is_lock_hide', 'card_list', 'food_list', 'city_pos', 'city_icon', 'collection_series_id',
-]));
+const cities = load('TravelCity').map(row => ({
+    ...pick(row, ['city_id', 'name', 'desc', 'is_lock_hide', 'card_list', 'food_list', 'city_pos', 'city_icon', 'collection_series_id']),
+    icon: iconName(row.city_icon),
+}));
+
+/** 旅行商店（MCGoods.shop_id=3）：食物与宠物犬都在这里卖，货币 1001=金币 / 1004=钻石。 */
+const shopRows = load('MCGoods').filter(row => Number(row.shop_id) === 3);
+const shopByItem = new Map(shopRows.map(row => [String(row.item_id), row]));
+const currencyName = (id) => itemById.get(String(id))?.name || '';
+const shopOf = (itemId) => {
+    const row = shopByItem.get(String(itemId));
+    if (!row)
+        return null;
+    return {
+        price: Number(row.price_count) || 0,
+        currency_id: String(row.price_id || ''),
+        currency: currencyName(row.price_id),
+        cond: String(row.conds || ''),
+    };
+};
 
 // 收集奖励按界面文案落盘（5/10/20/30/40 种），道具名用 ItemInfo 反查。
 const collectionRewards = [
@@ -59,9 +88,37 @@ const data = {
     cities,
     cards,
     collection_rewards: collectionRewards,
-    foods: load('TravelFood').map(row => pick(row, ['food_id', 'place_max', 'area_id', 'level', 'food_traveltime_min', 'effects', 'food_tag'])),
-    toys: load('TravelToy').map(row => pick(row, ['toy_id', 'toy_type', 'event_weights', 'desc'])),
-    dogs: load('TravelDog').map(row => pick(row, ['dog_id', 'speed', 'skill_ids'])),
+    foods: load('TravelFood').map((row) => {
+        const item = itemById.get(String(row.food_id));
+        return {
+            ...pick(row, ['food_id', 'place_max', 'area_id', 'level', 'food_traveltime_min', 'effects', 'food_tag']),
+            name: item?.name || '',
+            icon: iconName(item?.icon_res),
+            rarity: item?.rarity ?? null,
+            rarity_color: item?.rarity_color ?? null,
+            desc: item?.desc || '',
+            shop: shopOf(row.food_id),
+        };
+    }),
+    toys: load('TravelToy').map((row) => {
+        const item = itemById.get(String(row.toy_id));
+        return {
+            ...pick(row, ['toy_id', 'toy_type', 'event_weights', 'desc']),
+            name: item?.name || '',
+            icon: iconName(item?.icon_res),
+            rarity: item?.rarity ?? null,
+        };
+    }),
+    dogs: load('TravelDog').map((row, index) => {
+        const cfg = load('DogCfg').find(dog => Number(dog.id) === Number(row.dog_id)) || {};
+        return {
+            ...pick(row, ['dog_id', 'speed', 'skill_ids']),
+            name: cfg.name || '',
+            skill_desc: cfg.dog_skill_desc || '',
+            icon: `icon_petTravel_dog_${index}`,
+            shop: shopOf(row.dog_id),
+        };
+    }),
     events: load('TravelEvent').map(row => pick(row, ['event_id', 'event_type', 'name', 'desc'])),
     letters: load('TravelLetter').map(row => pick(row, ['letter_id', 'content', 'rewards'])),
     levels: load('TravelLevel').map(row => pick(row, ['level', 'exp', 'unlock_skill_ids'])),

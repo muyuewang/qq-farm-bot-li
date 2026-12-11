@@ -22,6 +22,7 @@ const WANTED = {
     'ListSentInvites': 'ListSentInvitesReply',
     'ListReceivedInvites': 'ListReceivedInvitesReply',
     'PlaceItem': 'PlaceItemReply',
+    'GetTravelInfo': 'GetTravelInfoReply',
 };
 
 async function main() {

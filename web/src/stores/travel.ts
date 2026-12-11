@@ -37,20 +37,67 @@ export interface TravelTripDto {
   remaining: TravelItemDto[]
 }
 
+export interface TravelShopDto {
+  price: number
+  currencyId: string
+  currency: string
+  cond: string
+}
+
 export interface TravelFoodDto extends TravelItemDto {
   level: number
   placeMax: number
+  /** 单份时长（分钟），出发时长 = travelMinutes × 份数 */
   travelMinutes: number
   tag: string
   effects: string
   unlocked: boolean
   owned: number
+  /** 解锁所需旅行等级（服务端档位 + 条件文案） */
+  unlockLevel: number
+  unlockTitle: string
+  unlockValue: string
+  /** 单份售价；0 表示不需购买 */
+  price: number
+  currency: string
+  shop: TravelShopDto | null
+}
+
+export interface TravelSkillDto {
+  id: string
+  name: string
+  desc: string
 }
 
 export interface TravelDogDto {
   id: string
+  name: string
   speed: number
   skills: string[]
+  /** 技能明细：长见识 / 导航仪 / 不白来 / 伴手礼 */
+  skillList: TravelSkillDto[]
+  /** 旅行加快百分比（speed / 100） */
+  speedBonus: number
+  skillDesc: string
+  image: string
+  /** 已拥有（未拥有的不能选） */
+  unlocked: boolean
+  /** trip.field 2 的原始状态：0 空闲 / 2 旅行中 / 3 已归家待领取 / 4 疲劳中 */
+  state: number
+  /** 正在旅行 */
+  busy: boolean
+  /** 已归家待领取结算（结案后回到 0） */
+  pendingClaim: boolean
+  /** 疲劳中（按好友侧枚举同义处理） */
+  fatigued: boolean
+  /** 正在农场守护：要先收回才能出游 */
+  guarding: boolean
+  shop: TravelShopDto | null
+}
+
+export interface TravelToyDto extends TravelItemDto {
+  type: string
+  desc: string
 }
 
 export interface TravelCityDto {
@@ -60,6 +107,8 @@ export interface TravelCityDto {
   hidden: boolean
   discovered: boolean
   cards: TravelCardDto[]
+  /** 地图图标名（img_petTrevelIcon_city0…），已解锁用彩色图 */
+  image?: string
   position: { x: number, y: number }
 }
 
@@ -98,9 +147,17 @@ export interface TravelActivityDto {
   endTime: number
   active: boolean
   trip: TravelTripDto
+  /** 宠物游历等级 / 当前等级内经验 / 升到下一级所需经验 */
+  level: number
+  exp: number
+  nextLevelExp: number
+  /** 当前等级解锁的宠物特长 */
+  levelSkills: TravelSkillDto[]
+  /** 当前守护中的宠物犬 id；非空时对应狗要先收回才能出游 */
+  guardDogId: string
   dogs: TravelDogDto[]
   foods: TravelFoodDto[]
-  toys: Array<TravelItemDto & { type: string, desc: string }>
+  toys: TravelToyDto[]
   cities: TravelCityDto[]
   collection: {
     total: number
@@ -246,7 +303,15 @@ export const useTravelStore = defineStore('travel', () => {
 
   function place(
     accountId: string,
-    input: { foodId?: string, toyId?: string, dogId?: string, companionUid?: string, inviteCode?: string },
+    input: {
+      foodId?: string
+      /** 食物份数：每份按 travelMinutes 叠加（2 份宠物香肠 = 8 小时） */
+      foodCount?: number
+      toyId?: string
+      dogId?: string
+      companionUid?: string
+      inviteCode?: string
+    },
   ) {
     const id = String(accountId || '')
     return mutate('place', async () => {
@@ -254,7 +319,8 @@ export const useTravelStore = defineStore('travel', () => {
         headers: { 'x-account-id': id },
         skipErrorToast: true,
       } as any)
-      notice.value = input.companionUid ? '已与好友结伴出发' : '已出发，宠物开始旅行'
+      const extra = input.foodCount && input.foodCount > 1 ? `（${input.foodCount} 份食物）` : ''
+      notice.value = input.companionUid ? `已与好友结伴出发${extra}` : `已出发，宠物开始旅行${extra}`
       return payload<any>(response)
     }, () => load(id, true))
   }
@@ -300,6 +366,20 @@ export const useTravelStore = defineStore('travel', () => {
     })
   }
 
+  /** 收回守护中的宠物犬（DogService.WithdrawDog，空请求），收回后才能去旅行。 */
+  function withdrawGuardDog(accountId: string) {
+    const id = String(accountId || '')
+    return mutate('withdrawDog', async () => {
+      const response = await api.post('/api/activity-center/travel/dog/withdraw', {}, {
+        headers: { 'x-account-id': id },
+        skipErrorToast: true,
+      } as any)
+      const result = payload<{ ok: boolean, dogId: string }>(response)
+      notice.value = result.dogId ? '宠物已收回，可以出门旅行了' : '已收回守护宠物'
+      return result
+    }, () => load(id, true))
+  }
+
   function claimInitial(accountId: string) {
     const id = String(accountId || '')
     return mutate('initial', async () => {
@@ -336,6 +416,7 @@ export const useTravelStore = defineStore('travel', () => {
     replyInvite,
     claimPass,
     claimInitial,
+    withdrawGuardDog,
     clearFeedback,
   }
 })

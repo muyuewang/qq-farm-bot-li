@@ -66,8 +66,12 @@ watch(activeTab, (tab) => {
     travelStore.loadPass(accountId())
 })
 
-function place(input: { foodId: string, toyId: string, dogId: string, companionUid?: string, inviteCode?: string }) {
+function place(input: { foodId: string, foodCount?: number, toyId: string, dogId: string, companionUid?: string, inviteCode?: string }) {
   travelStore.place(accountId(), input).then(() => { companion.value = null }).catch(() => {})
+}
+/** 收回守护中的宠物犬，收回后同一只狗才能出门旅行。 */
+function withdrawDog() {
+  travelStore.withdrawGuardDog(accountId())
 }
 function joinPartner(partner: { uid: string, inviteCode: string, nickname: string }) {
   companion.value = partner
@@ -160,6 +164,7 @@ function claimInitial() {
           @join="joinPartner"
           @unjoin="unjoinPartner"
           @initial="claimInitial"
+          @withdraw-dog="withdrawDog"
         />
         <ChuanshuPassTab
           v-else-if="activeTab === 'pass'"

@@ -14,7 +14,8 @@ export function mountTravelActivityRoutes({ app, ctx, withAccount, mountGet }: A
     app.post('/api/activity-center/travel/pass/claim', withAccount((accountId: string) => (
         ctx.provider.claimTravelPass(accountId)
     )));
-    // 出发：foodId / toyId / dogId 缺省用配置默认值，count 缺省 1。
+    // 出发：foodId / toyId / dogId 缺省用配置默认值，foodCount 可多份（每份叠加时长）。
+    // 同游出发时再带 companionUid + inviteCode（抓包 field 4/5/6）。
     app.post('/api/activity-center/travel/place', withAccount((accountId: string, req: Request) => (
         ctx.provider.placeTravelItem(accountId, {
             foodId: req.body?.foodId,
@@ -22,6 +23,8 @@ export function mountTravelActivityRoutes({ app, ctx, withAccount, mountGet }: A
             toyId: req.body?.toyId,
             toyCount: req.body?.toyCount,
             dogId: req.body?.dogId,
+            companionUid: req.body?.companionUid,
+            inviteCode: req.body?.inviteCode,
         })
     )));
     // 邀请好友同游：uid 必填（好友 uid 数字串）。
@@ -37,5 +40,9 @@ export function mountTravelActivityRoutes({ app, ctx, withAccount, mountGet }: A
     )));
     app.post('/api/activity-center/travel/initial/claim', withAccount((accountId: string) => (
         ctx.provider.claimTravelInitialItem(accountId)
+    )));
+    // 收回守护中的宠物犬（DogService.WithdrawDog，请求体为空），收回后才能出游。
+    app.post('/api/activity-center/travel/dog/withdraw', withAccount((accountId: string) => (
+        ctx.provider.withdrawTravelDog(accountId)
     )));
 }

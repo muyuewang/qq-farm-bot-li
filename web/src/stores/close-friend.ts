@@ -29,9 +29,13 @@ export interface CloseFriendDto {
   relationType: number
   /** 只有确证过的类型才有中文名，其它为空串 */
   relationTypeName: string
+  /** 关系等级（界面「兄弟 2 级」）：服务端 f6 */
   relationLevel: number
+  /** 已领取升级奖励到的等级（服务端 f10），小于 relationLevel 说明还有等级奖励可领 */
+  claimedLevel?: number
+  rewardClaimable?: boolean
   intimacy: number
-  /** 抓包恒为 400，疑似下一级所需 */
+  /** 距下一级还需的亲密度（1 级 100+400、2 级 540+330） */
   intimacyNext: number
   remark: string
   stats: CloseFriendStatsDto
@@ -278,9 +282,13 @@ export const useCloseFriendStore = defineStore('close-friend', () => {
     return mutate('/api/close-friend/remark', { gid, remark })
   }
 
-  /** 领取互动记录里的密友奖励；eventType 与记录的 eventType 一致（1=等级提升）。 */
-  function claimReward(gid: string, eventType = 1) {
-    return mutate('/api/close-friend/claim-reward', { gid, eventType })
+  /**
+   * 领取密友「亲密度等级提升」奖励。
+   * level 必须传本次要领取的关系等级（2 级就传 2）：服务端按 (已领等级, 目标等级) 校验，
+   * 固定发 1 级在 2 级以后一定失败（2026-12-11 抓包确认）。
+   */
+  function claimReward(gid: string, level = 1, claimedLevel?: number) {
+    return mutate('/api/close-friend/claim-reward', { gid, level, claimedLevel })
   }
 
   /** 把互动记录标记已读（服务端按页标记，抓包 f1=1）。 */

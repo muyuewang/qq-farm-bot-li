@@ -329,22 +329,63 @@ test('写操作：申请/解除/拒绝/改称谓/标记已读 的请求字节与
     assert.equal(captured.at(-1).body.toString('hex'), '08f9d6ffc504');
 });
 
-test('领奖：请求体为 gid + 事件类型，f2 默认 0 被省略，非法 GID 本地拒绝', async () => {
+test('领奖：请求体 = gid + 已领等级 + 目标等级（1 级 / 2 级两例与抓包逐字节一致）', async () => {
     replies.set('ClaimCloseFriendReward', '');
     captured.length = 0;
+    // 1 级：gid + {f2:0, f3:1}
     const result = await closeFriend.claimCloseFriendReward('1224669173', 1);
     const sent = captured.at(-1);
     assert.equal(sent.service, 'gamepb.closefriendpb.CloseFriendService');
     assert.equal(sent.method, 'ClaimCloseFriendReward');
-    // 抓包两例：08f5effbc704 1000 1801 / 08f9d6ffc504 1000 1801，逐字节对齐。
     assert.equal(sent.body.toString('hex'), '08f5effbc70410001801');
     assert.equal(result.ok, true);
     assert.equal(result.gid, '1224669173');
-    assert.equal(result.eventType, 1);
-    // 不传事件类型时默认 1（等级提升）
-    await closeFriend.claimCloseFriendReward('1220537209');
-    assert.equal(captured.at(-1).body.toString('hex'), '08f9d6ffc50410001801');
+    assert.equal(result.targetLevel, 1);
+    assert.equal(result.claimedLevel, 0);
+    assert.deepEqual(result.rewards, []);
+
+    // 2 级（2026-12-11 抓包 亲密升级领奖.har）：gid + {f2:1, f3:2} = 08 f5effbc704 1001 1802
+    await closeFriend.claimCloseFriendReward('1224669173', 2);
+    assert.equal(captured.at(-1).body.toString('hex'), '08f5effbc70410011802');
+
+    // 显式给出已领等级时按传入值发送（服务端回 f10 时用得上）
+    await closeFriend.claimCloseFriendReward('1224669173', 3, 1);
+    assert.equal(captured.at(-1).body.toString('hex'), '08f5effbc70410011803');
+
     await assert.rejects(() => closeFriend.claimCloseFriendReward(''), /有效的 GID/);
+});
+
+test('领奖回包解析：{1:[{1:2168,2:1}]} = 道具 2168 ×1', async () => {
+    // 2026-12-11 抓包回包：0a05 08 f810 1001 → rewards=[{id:2168, count:1}]
+    replies.set('ClaimCloseFriendReward', '0a0508f8101001');
+    const result = await closeFriend.claimCloseFriendReward('1224669173', 2);
+    assert.deepEqual(result.rewards, [{ id: '2168', count: 1 }]);
+});
+
+test('密友条目：2 级样本 {f6:2,f7:540,f8:330,f10:1} 解出等级 2、距下一级 330、已领 1 级', () => {
+    // 2026-12-11 亲密升级领奖.har 里非仙那一条的手工字节（不经我们的 proto 编码，避免自证）：
+    //   08 f5effbc704  gid 1224669173
+    //   10 03          relation_type 3（兄弟）
+    //   1a 06 e99d9ee4bb99  非仙
+    //   30 02          f6 = 2   关系等级 → 界面「兄弟2级」
+    //   38 9c04        f7 = 540 亲密度
+    //   40 ca02        f8 = 330 距下一级还差
+    //   50 01          f10 = 1  已领取等级
+    //   60 9401        f12 = 148 对方等级
+    const friendHex = '08f5effbc70410031a06e99d9ee4bb993002389c0440ca025001609401';
+    const replyHex = `0a1c${friendHex}1001`;
+    const reply = types.GetCloseFriendsReply.decode(Buffer.from(replyHex, 'hex'));
+    const friend = reply.friends[0];
+    assert.equal(String(friend.gid), '1224669173');
+    assert.equal(friend.name, '非仙');
+    assert.equal(Number(friend.relation_type), 3);
+    assert.equal(Number(friend.relation_level), 2, '服务端 f6 才是关系等级（旧版本误当成 f10）');
+    assert.equal(Number(friend.intimacy), 540);
+    assert.equal(Number(friend.intimacy_next), 330);
+    assert.equal(Number(friend.claimed_level), 1);
+    assert.equal(Number(friend.level), 148);
+    // 等级 2 > 已领 1 ⇒ 还有 2 级奖励可领，这正是界面要显示的「领 2 级奖」
+    assert.ok(Number(friend.relation_level) > Number(friend.claimed_level));
 });
 
 test('互动记录已读：请求体按页标记（抓包 08 01），页码非法时兜底为 1', async () => {

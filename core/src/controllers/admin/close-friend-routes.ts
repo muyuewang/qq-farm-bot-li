@@ -94,13 +94,15 @@ function mountCloseFriendRoutes(app: Application, ctx: AdminContext): void {
         }
     });
 
-    // 领取互动记录里的密友奖励（htbag：{gid, eventType}，eventType 默认 1=等级提升）。
+    // 领取密友等级奖励（{gid, level} 或 {gid, targetLevel, claimedLevel}）。
+    // level 必须给「本次要领取的等级」，缺省 1 只对 1 级有效：2 级以后带上 level 才不会被服务端拒绝。
     app.post('/api/close-friend/claim-reward', async (req: Request, res: Response) => {
         const id = getAccId(ctx, req);
         if (!id) return res.status(400).json({ ok: false, error: 'Missing x-account-id' });
 
         try {
-            const data = await ctx.provider.claimCloseFriendReward(id, req.body?.gid, req.body?.eventType);
+            const level = req.body?.level ?? req.body?.targetLevel ?? req.body?.eventType;
+            const data = await ctx.provider.claimCloseFriendReward(id, req.body?.gid, level, req.body?.claimedLevel);
             return res.json({ ok: true, data });
         } catch (error: any) {
             return handleApiError(res, error);
