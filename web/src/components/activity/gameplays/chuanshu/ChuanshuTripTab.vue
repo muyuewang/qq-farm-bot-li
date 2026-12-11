@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TravelActivityDto, TravelDogDto, TravelFoodDto, TravelInviteDto } from '@/stores/travel'
+import type { TravelActivityDto, TravelDogDto, TravelFoodDto, TravelInviteDto, TravelLetterLogDto } from '@/stores/travel'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { GRAY_FILTER, travelAsset } from './assets'
 
@@ -13,6 +13,8 @@ const props = defineProps<{
   /** 当前账号头像/昵称：旅行中要与同行好友一起展示，区分单人和结伴 */
   selfAvatar?: string
   selfName?: string
+  /** 已领取的信件记录（服务端领完即删，本地留档） */
+  letterLog?: TravelLetterLogDto[]
 }>()
 const emit = defineEmits<{
   place: [{ foodId: string, foodCount: number, toyId: string, dogId: string, companionUid?: string, inviteCode?: string }]
@@ -66,10 +68,47 @@ const factsDogName = computed(() => running.value ? runningDogName.value : selec
 
 /** 宠物寄回来的信：state=1 待领取（旅游途中/归来都可能寄） */
 const letters = computed(() => (props.activity?.letters ?? []).filter(letter => letter.state === 1))
+const firstLetter = computed(() => letters.value[0] ?? null)
 const rewardText = computed(() => {
-  const rewards = letters.value[0]?.rewards ?? []
+  const rewards = firstLetter.value?.rewards ?? []
   return rewards.map(item => `${item.name || '道具'} ×${item.count}`).join('、')
 })
+
+/** 来信记录：本地留档 + 服务端仍保留的已领信件（state > 1）合并去重，按时间倒序 */
+const logOpen = ref(false)
+const letterRecords = computed(() => {
+  const rows: TravelLetterLogDto[] = [...(props.letterLog ?? [])]
+  const seen = new Set(rows.map(row => row.key))
+  for (const letter of props.activity?.letters ?? []) {
+    if (letter.state <= 1)
+      continue
+    const key = `${letter.letterId}-${letter.createdAt}`
+    if (seen.has(key))
+      continue
+    seen.add(key)
+    rows.push({
+      key,
+      letterId: letter.letterId,
+      dogName: letter.dogName,
+      createdAt: letter.createdAt,
+      claimedAt: letter.createdAt,
+      rewards: letter.rewards,
+    })
+  }
+  return rows.sort((a, b) => b.claimedAt - a.claimedAt)
+})
+function rewardsLine(rewards: TravelLetterLogDto['rewards']) {
+  if (!rewards.length)
+    return '奖励已领取'
+  return rewards.map(item => `${item.name || '道具'} ×${item.count}`).join('、')
+}
+function clockText(sec: number) {
+  if (!sec)
+    return '—'
+  const date = new Date(sec * 1000)
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
 
 const heroTitle = computed(() => running.value ? `${runningDogName.value}正在旅途中` : '宠物在家等你')
 const heroSubtitle = computed(() => {
@@ -435,7 +474,7 @@ function submitInvite() {
     <section v-if="letters.length" class="mailbox">
       <span class="mailbox__badge" aria-hidden="true">信</span>
       <div class="mailbox__text">
-        <b>{{ letters[0].dogName }} 寄来一封信</b>
+        <b>{{ firstLetter?.dogName }} 寄来一封信</b>
         <small>{{ rewardText || '点击领取奖励' }}</small>
       </div>
       <button
@@ -446,6 +485,25 @@ function submitInvite() {
       >
         {{ busy.claimLetter ? '领取中…' : '领取' }}
       </button>
+    </section>
+
+    <!-- 来信记录：信件领完服务端就删了，这里留一份本地账，能看到领过什么 -->
+    <section v-if="letterRecords.length" class="letterlog">
+      <button type="button" class="letterlog__head" :aria-expanded="logOpen" @click="logOpen = !logOpen">
+        <span class="letterlog__icon" aria-hidden="true">✉</span>
+        <span class="letterlog__title">来信记录</span>
+        <span class="letterlog__count">已领 {{ letterRecords.length }} 封</span>
+        <i class="letterlog__arrow" :class="{ 'letterlog__arrow--open': logOpen }" />
+      </button>
+      <ul v-if="logOpen" class="letterlog__list">
+        <li v-for="row in letterRecords" :key="row.key" class="letterlog__row">
+          <div class="letterlog__main">
+            <b>{{ row.dogName || '宠物' }} 的来信</b>
+            <small>{{ clockText(row.claimedAt) }}</small>
+          </div>
+          <span class="letterlog__gifts">{{ rewardsLine(row.rewards) }}</span>
+        </li>
+      </ul>
     </section>
 
     <section class="picker">
@@ -1135,6 +1193,100 @@ function submitInvite() {
   color: var(--ui-subtle);
   background: var(--ui-surface-soft);
   cursor: not-allowed;
+}
+.letterlog {
+  margin-bottom: 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  background: var(--ui-surface-solid);
+  overflow: hidden;
+}
+.letterlog__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 12px;
+  border: none;
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  cursor: pointer;
+}
+.letterlog__head:hover {
+  background: var(--ui-surface-soft);
+}
+.letterlog__icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 7px;
+  font-size: 12px;
+  color: var(--ui-muted);
+  background: var(--ui-surface-soft);
+}
+.letterlog__title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ui-ink);
+}
+.letterlog__count {
+  margin-left: auto;
+  font-size: 10.5px;
+  color: var(--ui-subtle);
+}
+.letterlog__arrow {
+  width: 6px;
+  height: 6px;
+  margin-right: 2px;
+  border-right: 1.5px solid var(--ui-muted);
+  border-bottom: 1.5px solid var(--ui-muted);
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform 0.18s ease;
+}
+.letterlog__arrow--open {
+  transform: rotate(-135deg) translateY(-2px);
+}
+.letterlog__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--ui-border);
+}
+.letterlog__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+}
+.letterlog__row + .letterlog__row {
+  border-top: 1px dashed var(--ui-border);
+}
+.letterlog__main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.letterlog__main b {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ui-ink);
+}
+.letterlog__main small {
+  font-size: 10px;
+  color: var(--ui-subtle);
+}
+.letterlog__gifts {
+  flex: none;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  color: #8a6a12;
+  background: color-mix(in srgb, #f6e6b6 62%, var(--ui-surface-solid));
 }
 .picker,
 .company {

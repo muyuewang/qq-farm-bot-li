@@ -1,7 +1,7 @@
 {
   "activity_id": "2026122501",
   "group_id": "2026122500",
-  "generated_at": "2026-12-11T09:18:51.769Z",
+  "generated_at": "2026-12-11T09:32:29.695Z",
   "source": "tools/json/allconfig/Travel*.json + core/src/gameConfig/ItemInfo.json",
   "area": {
     "area_id": 1,
@@ -45,6 +45,7 @@
       "food_list": [
         8010014
       ],
+      "collect_list": null,
       "city_pos": {
         "x": 0,
         "y": 0
@@ -68,6 +69,7 @@
       "food_list": [
         8010014
       ],
+      "collect_list": null,
       "city_pos": {
         "x": 100,
         "y": 100
@@ -91,6 +93,7 @@
       "food_list": [
         8010024
       ],
+      "collect_list": null,
       "city_pos": {
         "x": 200,
         "y": 200
@@ -114,6 +117,7 @@
       "food_list": [
         8010024
       ],
+      "collect_list": null,
       "city_pos": {
         "x": -100,
         "y": -100
@@ -137,6 +141,7 @@
       "food_list": [
         8010034
       ],
+      "collect_list": null,
       "city_pos": {
         "x": -200,
         "y": -200
@@ -160,6 +165,7 @@
       "food_list": [
         8010034
       ],
+      "collect_list": null,
       "city_pos": {
         "x": -200,
         "y": 100
@@ -183,6 +189,7 @@
       "food_list": [
         8010044
       ],
+      "collect_list": null,
       "city_pos": {
         "x": -400,
         "y": 200
@@ -206,6 +213,7 @@
       "food_list": [
         8010044
       ],
+      "collect_list": null,
       "city_pos": {
         "x": -300,
         "y": 300
@@ -229,6 +237,7 @@
       "food_list": [
         8010054
       ],
+      "collect_list": null,
       "city_pos": {
         "x": 300,
         "y": 300
@@ -252,6 +261,7 @@
       "food_list": [
         8010054
       ],
+      "collect_list": null,
       "city_pos": {
         "x": 400,
         "y": 400
@@ -267,6 +277,14 @@
       "is_lock_hide": true,
       "card_list": null,
       "food_list": null,
+      "collect_list": [
+        730011,
+        730012,
+        730013,
+        730014,
+        730015,
+        730016
+      ],
       "city_pos": {
         "x": 200,
         "y": 100
@@ -1299,7 +1317,8 @@
       "rarity": 3,
       "rarity_color": "B09DED",
       "icon": "icon_collect_6_1",
-      "series": "蜀不胜数"
+      "series": "蜀不胜数",
+      "city": "熊猫基地"
     },
     {
       "id": 730012,
@@ -1309,7 +1328,8 @@
       "rarity": 3,
       "rarity_color": "B09DED",
       "icon": "icon_collect_6_2",
-      "series": "蜀不胜数"
+      "series": "蜀不胜数",
+      "city": "熊猫基地"
     },
     {
       "id": 730013,
@@ -1319,7 +1339,8 @@
       "rarity": 3,
       "rarity_color": "B09DED",
       "icon": "icon_collect_6_3",
-      "series": "蜀不胜数"
+      "series": "蜀不胜数",
+      "city": "熊猫基地"
     },
     {
       "id": 730014,
@@ -1329,7 +1350,8 @@
       "rarity": 3,
       "rarity_color": "B09DED",
       "icon": "icon_collect_6_4",
-      "series": "蜀不胜数"
+      "series": "蜀不胜数",
+      "city": "熊猫基地"
     },
     {
       "id": 730015,
@@ -1339,7 +1361,8 @@
       "rarity": 3,
       "rarity_color": "B09DED",
       "icon": "icon_collect_6_5",
-      "series": "蜀不胜数"
+      "series": "蜀不胜数",
+      "city": "熊猫基地"
     },
     {
       "id": 730016,
@@ -1349,7 +1372,8 @@
       "rarity": 3,
       "rarity_color": "B09DED",
       "icon": "icon_collect_6_6",
-      "series": "蜀不胜数"
+      "series": "蜀不胜数",
+      "city": "熊猫基地"
     }
   ],
   "card_chip": {
