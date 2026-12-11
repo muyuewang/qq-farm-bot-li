@@ -30,7 +30,7 @@ function hasWxCredential(account) {
         && !!String(account.refreshtoken || '').trim();
 }
 /**
- * 一次性票据渠道（雷电模拟器）没有 refreshtoken，也没有上游刷新端点。
+ * 一次性票据渠道（雷电模拟器）没有 refreshtoken，也没有可用的刷新端点。
  * 不在这里拦住，保活会反复拿一张 10 分钟就过期的票据去换 Code 并打满失败日志；
  * 直接标记 needsRescan，让面板提示重新扫码。历史账号没有 provider 字段，按应用宝兼容。
  */

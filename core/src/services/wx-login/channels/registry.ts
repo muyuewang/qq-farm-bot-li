@@ -11,7 +11,7 @@ import type { ChannelId, ScanChannel } from './types';
  * 步骤：
  *   1. 在 channels/ 下新增实现 ScanChannel 的文件（见 types.ts 的契约）；
  *   2. 在 CHANNELS 里注册，并按想展示的顺序加进 CHANNEL_ORDER；
- *   3. 若上游尚未开放或已失效，加进 UNAVAILABLE（下拉置灰 + 接口拒绝创建任务）。
+ *   3. 若渠道尚未开放或已失效，加进 UNAVAILABLE（下拉置灰 + 接口拒绝创建任务）。
  * service / 路由 / 前端列表都从这里读，不需要改动。
  */
 const CHANNELS: Record<ChannelId, ScanChannel> = {
@@ -20,16 +20,16 @@ const CHANNELS: Record<ChannelId, ScanChannel> = {
     appstore: appstoreChannel,
 };
 
-/** 默认渠道：应用宝授权入口已被上游关闭，改用同宿主的手游助手。 */
+/** 默认渠道：应用宝授权入口已停用，改用同宿主的手游助手。 */
 const DEFAULT_CHANNEL: ChannelId = 'gameassist';
 
 /** 下拉顺序：可用渠道在前，失效渠道保留展示便于解释历史问题。 */
 const CHANNEL_ORDER: ChannelId[] = ['gameassist', 'ldplayer', 'appstore'];
 
 /**
- * 上游已关闭、实测取不到凭据的渠道。
+ * 已停用、实测取不到凭据的渠道。
  * - appstore：`pcyyb_oauth` 对任何 code 都返回 403 / -107。
- * 保留实现与展示，等上游恢复后只需从这里移除。
+ * 保留实现与展示，恢复启用时只需从这里移除。
  */
 const UNAVAILABLE: ChannelId[] = ['appstore'];
 

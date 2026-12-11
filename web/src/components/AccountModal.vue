@@ -79,7 +79,7 @@ async function loadWxChannels() {
       wxChannels.value = [
         { id: 'gameassist', label: '腾讯手游助手', description: '微信扫码 · 支持自动连回', can_refresh: true, available: true },
         { id: 'ldplayer', label: '雷电模拟器', description: '微信扫码 · 一次性票据，掉线需重扫', can_refresh: false, available: true },
-        { id: 'appstore', label: '应用宝', description: '授权入口已被上游关闭', can_refresh: true, available: false },
+        { id: 'appstore', label: '应用宝', description: '授权入口已停用', can_refresh: true, available: false },
       ]
     }
   }

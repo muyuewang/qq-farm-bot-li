@@ -35,6 +35,6 @@ export interface RequestOptions {
  */
 export declare function httpRequest(url: string, jar: CookieJar | null, options?: RequestOptions): Promise<HttpResult>;
 export declare function parseJson(body: Buffer): any;
-/** 只保留数字业务码，避免把上游回显的凭据写进日志。 */
+/** 只保留数字业务码，避免把服务端回显的凭据写进日志。 */
 export declare function numericCode(value: unknown): number | null;
 //# sourceMappingURL=http.d.ts.map

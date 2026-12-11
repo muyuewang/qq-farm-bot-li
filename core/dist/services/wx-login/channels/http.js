@@ -156,7 +156,7 @@ function parseJson(body) {
         throw new Error('empty response body');
     return JSON.parse(text);
 }
-/** 只保留数字业务码，避免把上游回显的凭据写进日志。 */
+/** 只保留数字业务码，避免把服务端回显的凭据写进日志。 */
 function numericCode(value) {
     if (typeof value === 'number' && Number.isSafeInteger(value))
         return value;

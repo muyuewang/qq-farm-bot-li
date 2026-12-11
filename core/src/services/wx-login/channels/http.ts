@@ -168,7 +168,7 @@ export function parseJson(body: Buffer): any {
     return JSON.parse(text);
 }
 
-/** 只保留数字业务码，避免把上游回显的凭据写进日志。 */
+/** 只保留数字业务码，避免把服务端回显的凭据写进日志。 */
 export function numericCode(value: unknown): number | null {
     if (typeof value === 'number' && Number.isSafeInteger(value)) return value;
     if (typeof value === 'string' && /^-?\d+$/.test(value.trim())) {

@@ -90,7 +90,7 @@ test('失效渠道授权失败转成可操作的中文提示', async () => {
         };
         await assert.rejects(
             () => new WxLoginService().confirm(session),
-            /应用宝扫码授权入口已被上游关闭/,
+            /应用宝扫码授权入口已停用/,
         );
     }
     finally {

@@ -79,7 +79,7 @@ exports.ldplayerChannel = {
             accessToken: '',
             refreshToken: '',
             loginType: 'WX',
-            // 票据本身不带过期时间；上游实测 10 分钟量级就可能失效，按保守值记。
+            // 票据本身不带过期时间；实测 10 分钟量级就可能失效，按保守值记。
             expiresIn: 600,
             expiresAt: now + 600 * 1000,
             observedAt: now,

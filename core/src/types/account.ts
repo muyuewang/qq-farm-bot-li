@@ -19,7 +19,7 @@ export interface Account {
   loginBuffer?: string;
   /**
    * 扫码登录渠道 id（gameassist / ldplayer / appstore）。
-   * 决定续期时走哪个上游刷新端点；历史账号字段缺省，按应用宝凭据兼容处理。
+   * 决定续期时走哪个刷新端点；历史账号字段缺省，按应用宝凭据兼容处理。
    */
   wxLoginProvider?: string;
   expires_in?: number;

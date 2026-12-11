@@ -6,7 +6,7 @@ import type { ChannelId, ScanChannel } from './types';
  * 步骤：
  *   1. 在 channels/ 下新增实现 ScanChannel 的文件（见 types.ts 的契约）；
  *   2. 在 CHANNELS 里注册，并按想展示的顺序加进 CHANNEL_ORDER；
- *   3. 若上游尚未开放或已失效，加进 UNAVAILABLE（下拉置灰 + 接口拒绝创建任务）。
+ *   3. 若渠道尚未开放或已失效，加进 UNAVAILABLE（下拉置灰 + 接口拒绝创建任务）。
  * service / 路由 / 前端列表都从这里读，不需要改动。
  */
 declare const CHANNELS: Record<ChannelId, ScanChannel>;

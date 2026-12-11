@@ -23,13 +23,13 @@ const STAGE_LABELS = {
     transport: '渠道通信',
     rpc: '渠道指令',
 };
-/** 渠道错误转成面板可读文案；保留阶段但不回显上游原文与凭据。 */
+/** 渠道错误转成面板可读文案；保留阶段但不回显服务端原文与凭据。 */
 function describeChannelError(channel, error) {
     if (error instanceof types_1.ChannelExchangeError) {
         const stage = STAGE_LABELS[error.stage] || error.stage;
         const suffix = error.code === null ? '' : `（代码 ${error.code}）`;
         if (error.provider === 'appstore' && error.stage === 'oauth_callback') {
-            return '应用宝扫码授权入口已被上游关闭，请改用腾讯手游助手或雷电模拟器';
+            return '应用宝扫码授权入口已停用，请改用腾讯手游助手或雷电模拟器';
         }
         if (error.stage === 'oauth_callback' && error.code === -107) {
             return `${channel.label}微信授权被拒绝，请确认扫码的微信已授权该渠道`;
@@ -74,7 +74,7 @@ class WxLoginService {
     async createQrSession(channelId) {
         const channel = (0, registry_1.getChannel)(channelId);
         if (!(0, registry_1.isChannelAvailable)(channel.id)) {
-            throw new Error(`${channel.label}扫码渠道已被上游关闭，请改用腾讯手游助手或雷电模拟器`);
+            throw new Error(`${channel.label}扫码渠道已停用，请改用腾讯手游助手或雷电模拟器`);
         }
         const jar = new http_1.CookieJar();
         const spec = channel.buildOAuth();
