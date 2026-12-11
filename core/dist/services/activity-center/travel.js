@@ -485,6 +485,7 @@ function createTravelService(deps) {
             collections: (travel_2026122501_json_1.default.collections || []).map((row) => {
                 const id = str(row.id);
                 const held = counts.get(id) || 0;
+                const city = String(row.city || '');
                 return {
                     id,
                     name: String(row.name || ''),
@@ -495,6 +496,10 @@ function createTravelService(deps) {
                     series: String(row.series || ''),
                     // 素材在 extraRes 的 collectIcon/ 下，前端按前缀找目录
                     image: String(row.icon || ''),
+                    /** 出自哪个城市：TravelCity.collect_list 里挂着这件的城（实测熊猫基地） */
+                    city,
+                    /** 获取途径文案：详情弹层直接用，避免前端再拼一遍 */
+                    wayDesc: city ? `在川蜀·${city}旅行中有机会带回` : '川蜀旅途中随机获得',
                     owned: held > 0,
                     count: held,
                 };
@@ -680,7 +685,7 @@ function createTravelService(deps) {
      * 领取宠物寄回的信件奖励。
      *
      * 2026-12-11「信.har」：请求 `08 01` = {letter_state:1}（bodyLen 2），
-     * 回包 `0a04 08 f5 07 10 14`… 实际是 repeated Item：[{id:1005, count:20}]（20 金豆豆）。
+     * 回包 `0a05 08 ed 07 10 14` = repeated Item：[{id:1005, count:20}]（20 金豆豆）。
      * 请求里的 1 与 TravelLetter.letter_id(5) 无关，按「领取待领信件」的标记位发。
      */
     async function claimTravelLetter() {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { TravelActivityDto, TravelCardDto } from '@/stores/travel'
-import { computed, ref } from 'vue'
+import type { TravelActivityDto, TravelCardDto, TravelCollectionDto } from '@/stores/travel'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { travelAsset } from './assets'
 
 const props = defineProps<{ activity: TravelActivityDto | null }>()
@@ -9,6 +9,20 @@ const props = defineProps<{ activity: TravelActivityDto | null }>()
 const tab = ref<'cards' | 'collections'>('cards')
 const expanded = ref(false)
 const PREVIEW = 10
+/** 点开的藏品：详情弹层（描述 + 效果 + 获取途径） */
+const pickedCollection = ref<TravelCollectionDto | null>(null)
+function openCollection(item: TravelCollectionDto) {
+  pickedCollection.value = item
+}
+function closeCollection() {
+  pickedCollection.value = null
+}
+function onKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape')
+    closeCollection()
+}
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 /** 加载失败的卡面回落到首字水印，避免出现裂图 */
 const failedCards = ref(new Set<string>())
 function markFailed(id: string) {
@@ -195,6 +209,11 @@ function stars(count: number) {
             class="collect"
             :class="{ 'collect--owned': item.owned }"
             :style="item.rarityColor ? { '--collect-tone': `#${item.rarityColor}` } : null"
+            role="button"
+            tabindex="0"
+            @click="openCollection(item)"
+            @keydown.enter="openCollection(item)"
+            @keydown.space.prevent="openCollection(item)"
           >
             <div class="collect__art">
               <img v-if="item.image" :src="travelAsset(item.image)" alt="" loading="lazy">
@@ -207,8 +226,58 @@ function stars(count: number) {
             还没有藏品数据
           </div>
         </div>
+
+        <p v-if="collections.length" class="collects__hint">
+          点击任意藏品查看描述与获取途径
+        </p>
       </section>
     </div>
+
+    <!-- 藏品详情：描述 / 陈列效果 / 获取途径 -->
+    <Teleport to="body">
+      <div v-if="pickedCollection" class="sview" @click.self="closeCollection">
+        <div class="sview__card" role="dialog" aria-modal="true" :aria-label="pickedCollection.name">
+          <button type="button" class="sview__close" aria-label="关闭" @click="closeCollection">
+            ×
+          </button>
+          <div
+            class="sview__art"
+            :style="pickedCollection.rarityColor ? { '--collect-tone': `#${pickedCollection.rarityColor}` } : null"
+          >
+            <img v-if="pickedCollection.image" :src="travelAsset(pickedCollection.image)" alt="">
+            <span v-else class="collect__mark">藏</span>
+            <span class="sview__star">{{ stars(pickedCollection.rarity) }}</span>
+          </div>
+          <div class="sview__body">
+            <div class="sview__tags">
+              <span class="sview__tag">{{ pickedCollection.series || '蜀不胜数' }}</span>
+              <span class="sview__tag sview__tag--soft">{{ pickedCollection.owned ? '已收录' : '未收集' }}</span>
+            </div>
+            <h3>{{ pickedCollection.name }}</h3>
+            <p v-if="pickedCollection.effectDesc" class="sview__effect">
+              {{ pickedCollection.effectDesc }}
+            </p>
+            <p class="sview__desc">
+              {{ pickedCollection.desc || '暂无藏品描述。' }}
+            </p>
+            <dl class="sview__rows">
+              <div>
+                <dt>获取途径</dt>
+                <dd>{{ pickedCollection.wayDesc || '川蜀旅途中随机获得' }}</dd>
+              </div>
+              <div>
+                <dt>陈列位置</dt>
+                <dd>珍藏室 · {{ pickedCollection.series || '蜀不胜数' }}系列</dd>
+              </div>
+              <div v-if="pickedCollection.owned">
+                <dt>持有数量</dt>
+                <dd>{{ pickedCollection.count }} 件</dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -658,5 +727,176 @@ function stars(count: number) {
 }
 .collect:not(.collect--owned) .collect__art img {
   filter: grayscale(0.85) opacity(0.55);
+}
+.collect {
+  cursor: pointer;
+}
+.collect:focus-visible {
+  outline: 2px solid var(--collect-tone);
+  outline-offset: 2px;
+}
+.collects__hint {
+  margin: 10px 0 0;
+  font-size: 11px;
+  color: var(--ui-subtle);
+  text-align: center;
+}
+/* 藏品详情弹层：Teleport 到 body，取不到页面的 --chuanshu-* 变量，这里直接给 fallback */
+.sview {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(18 22 20 / 46%);
+  backdrop-filter: blur(3px);
+  animation: sview-fade 0.16s ease-out;
+}
+.sview__card {
+  --collect-tone: var(--chuanshu-accent, #c96a35);
+  position: relative;
+  display: flex;
+  width: min(600px, 100%);
+  max-height: calc(100vh - 40px);
+  overflow: hidden;
+  border: 1px solid var(--ui-border);
+  border-radius: 18px;
+  background: var(--ui-surface-solid);
+  box-shadow: 0 24px 64px rgb(0 0 0 / 26%);
+  animation: sview-pop 0.18s ease-out;
+}
+.sview__close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--ui-border);
+  border-radius: 50%;
+  font-size: 17px;
+  line-height: 1;
+  color: var(--ui-muted);
+  background: color-mix(in srgb, var(--ui-surface-solid) 82%, transparent);
+  cursor: pointer;
+}
+.sview__close:hover {
+  color: var(--ui-ink);
+  border-color: var(--ui-border-strong);
+}
+.sview__art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 210px;
+  background:
+    radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--collect-tone) 30%, transparent), transparent 68%),
+    linear-gradient(160deg, color-mix(in srgb, var(--collect-tone) 14%, var(--ui-surface-soft)), var(--ui-surface-soft));
+}
+.sview__art img {
+  width: 84%;
+  height: 84%;
+  object-fit: contain;
+  filter: drop-shadow(0 10px 18px color-mix(in srgb, var(--collect-tone) 26%, transparent));
+}
+.sview__star {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  letter-spacing: 2px;
+  color: #fff;
+  background: color-mix(in srgb, var(--collect-tone) 78%, #000 8%);
+}
+.sview__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  padding: 22px 22px 20px;
+  overflow-y: auto;
+}
+.sview__tags {
+  display: flex;
+  gap: 6px;
+}
+.sview__tag {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  color: color-mix(in srgb, var(--collect-tone) 86%, #000 10%);
+  background: color-mix(in srgb, var(--collect-tone) 14%, transparent);
+}
+.sview__tag--soft {
+  color: var(--ui-muted);
+  background: var(--ui-surface-soft);
+}
+.sview__body h3 {
+  margin: 2px 0 0;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--ui-ink);
+  letter-spacing: 0.5px;
+}
+.sview__effect {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--collect-tone) 78%, var(--ui-ink));
+}
+.sview__desc {
+  margin: 2px 0 4px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--ui-muted);
+}
+.sview__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: 11px;
+  background: var(--ui-surface-soft);
+}
+.sview__rows > div {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.sview__rows dt {
+  flex: none;
+  width: 60px;
+  font-size: 11px;
+  color: var(--ui-subtle);
+}
+.sview__rows dd {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ui-ink);
+}
+@keyframes sview-fade {
+  from { opacity: 0; }
+}
+@keyframes sview-pop {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+}
+@media (max-width: 640px) {
+  .sview__card {
+    flex-direction: column;
+  }
+  .sview__art {
+    width: 100%;
+    height: 190px;
+  }
 }
 </style>

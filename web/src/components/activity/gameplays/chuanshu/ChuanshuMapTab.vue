@@ -68,7 +68,7 @@ watch(cities, (list) => {
     return
   if (list.some(city => city.id === selectedId.value))
     return
-  selectedId.value = (list.find(city => city.discovered) || list[0]).id
+  selectedId.value = (list.find(city => city.discovered) || list[0])!.id
 }, { immediate: true })
 
 const selected = computed<TravelCityDto | null>(() => (

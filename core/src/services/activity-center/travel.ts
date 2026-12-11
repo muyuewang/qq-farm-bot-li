@@ -506,6 +506,7 @@ function createTravelService(deps: any) {
             collections: (catalog.collections || []).map((row: any) => {
                 const id = str(row.id);
                 const held = counts.get(id) || 0;
+                const city = String(row.city || '');
                 return {
                     id,
                     name: String(row.name || ''),
@@ -516,6 +517,10 @@ function createTravelService(deps: any) {
                     series: String(row.series || ''),
                     // 素材在 extraRes 的 collectIcon/ 下，前端按前缀找目录
                     image: String(row.icon || ''),
+                    /** 出自哪个城市：TravelCity.collect_list 里挂着这件的城（实测熊猫基地） */
+                    city,
+                    /** 获取途径文案：详情弹层直接用，避免前端再拼一遍 */
+                    wayDesc: city ? `在川蜀·${city}旅行中有机会带回` : '川蜀旅途中随机获得',
                     owned: held > 0,
                     count: held,
                 };

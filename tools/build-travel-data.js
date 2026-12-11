@@ -45,7 +45,7 @@ const cards = items
     }));
 
 const cities = load('TravelCity').map(row => ({
-    ...pick(row, ['city_id', 'name', 'desc', 'is_lock_hide', 'card_list', 'food_list', 'city_pos', 'city_icon', 'collection_series_id']),
+    ...pick(row, ['city_id', 'name', 'desc', 'is_lock_hide', 'card_list', 'food_list', 'collect_list', 'city_pos', 'city_icon', 'collection_series_id']),
     icon: iconName(row.city_icon),
 }));
 
@@ -80,6 +80,19 @@ const collectionRewards = [
 }));
 
 /**
+ * 藏品出自哪个城市：TravelCity.collect_list 里列出该城的藏品 id。
+ * 目前只有熊猫基地（4010601 / series 3002）挂着这 6 件，所以「获取途径」就写这个城市。
+ */
+const collectCity = new Map();
+for (const city of cities) {
+    for (const itemId of city.collect_list || []) {
+        const key = String(itemId);
+        if (!collectCity.has(key)) collectCity.set(key, String(city.name || ''));
+    }
+}
+const collectCityOf = (itemId) => collectCity.get(String(itemId)) || '';
+
+/**
  * 旅行纪念 · 文创藏品（界面「蜀不胜数」）。
  *
  * ItemInfo type=35 是珍藏室藏品，colletIcon 组 6（icon_collect_6_*）正好 6 个：
@@ -96,6 +109,8 @@ const collections = items
         ...pick(row, ['id', 'name', 'desc', 'effectDesc', 'rarity', 'rarity_color']),
         icon: iconName(row.icon_res),
         series: '蜀不胜数',
+        // 获取途径：TravelCity.collect_list 指名这些藏品出自哪个城市（实测只有熊猫基地 4010601）
+        city: collectCityOf(row.id),
     }));
 
 /** 卡牌碎片·川蜀：ItemInfo 1010，用于兑换川蜀明信片卡牌。 */

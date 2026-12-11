@@ -173,6 +173,7 @@ function claimInitial() {
           :companion="companion"
           :self-avatar="selfAvatar"
           :self-name="selfName"
+          :letter-log="travelStore.letterLog"
           @place="place"
           @invite="invite"
           @accept="accept"

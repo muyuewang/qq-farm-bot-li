@@ -48,6 +48,18 @@ export interface TravelLetterDto {
   rewards: Array<{ id: string, count: number, name: string }>
 }
 
+/** 已领取信件记录：服务端领完就把这封信从 TravelData.field 9 里删掉，只能本地留档。 */
+export interface TravelLetterLogDto {
+  /** letterId + createdAt，够防重复 */
+  key: string
+  letterId: string
+  dogName: string
+  /** 服务端下发这封信的时间 */
+  createdAt: number
+  claimedAt: number
+  rewards: Array<{ id: string, count: number, name: string }>
+}
+
 export interface TravelCollectionDto {
   id: string
   name: string
@@ -57,6 +69,10 @@ export interface TravelCollectionDto {
   rarityColor: string
   series: string
   image: string
+  /** 出自哪个城市（TravelCity.collect_list）：详情里作为「获取途径」 */
+  city: string
+  /** 获取途径文案，后端已拼好 */
+  wayDesc: string
   /** 已收进珍藏室 */
   owned: boolean
   count: number
@@ -71,6 +87,8 @@ export interface TravelShopDto {
 
 export interface TravelFoodDto extends TravelItemDto {
   level: number
+  /** 稀有度配色（后端从 ItemInfo.rarity_color 带下来，卡片描边用） */
+  rarityColor: string
   placeMax: number
   /** 单份时长（分钟），出发时长 = travelMinutes × 份数 */
   travelMinutes: number
@@ -253,7 +271,32 @@ export const useTravelStore = defineStore('travel', () => {
   const notice = ref('')
   const pending = ref<Record<string, boolean>>({})
   const loadedAccountId = ref('')
+  /** 已领信件记录：服务端领完就从 TravelData.field 9 删掉，只能自己在本地留档 */
+  const letterLog = ref<TravelLetterLogDto[]>([])
   let sequence = 0
+
+  const LETTER_LOG_LIMIT = 30
+  function letterLogKey(accountId: string) {
+    return `chuanshu:letter-log:${accountId}`
+  }
+  function readLetterLog(accountId: string): TravelLetterLogDto[] {
+    try {
+      const raw = localStorage.getItem(letterLogKey(accountId))
+      const rows = raw ? JSON.parse(raw) : []
+      return Array.isArray(rows) ? rows.filter((row: any) => row && row.key) : []
+    }
+    catch {
+      return []
+    }
+  }
+  function writeLetterLog(accountId: string, rows: TravelLetterLogDto[]) {
+    try {
+      localStorage.setItem(letterLogKey(accountId), JSON.stringify(rows.slice(0, LETTER_LOG_LIMIT)))
+    }
+    catch {
+      // 隐私模式下写不进去不影响领取本身
+    }
+  }
 
   const tripRunning = computed(() => activity.value?.trip.status === 1)
   const claimableCount = computed(() => pass.value?.claimable.length || 0)
@@ -280,6 +323,7 @@ export const useTravelStore = defineStore('travel', () => {
         return false
       activity.value = payload<TravelActivityDto>(response)
       loadedAccountId.value = id
+      letterLog.value = readLetterLog(id)
       return true
     }
     catch (loadError) {
@@ -430,17 +474,42 @@ export const useTravelStore = defineStore('travel', () => {
     }, () => load(id, true))
   }
 
+  /** 领到的奖励写进本地记录：奖励 id/count 来自服务端回包，名字用待领信件里的对应项 */
+  function rememberLetterClaim(accountId: string, letter: TravelLetterDto, rewards: TravelLetterLogDto['rewards']) {
+    const key = `${letter.letterId}-${letter.createdAt}`
+    const rows = readLetterLog(accountId).filter(row => row.key !== key)
+    rows.unshift({
+      key,
+      letterId: letter.letterId,
+      dogName: letter.dogName,
+      createdAt: letter.createdAt,
+      claimedAt: Math.floor(Date.now() / 1000),
+      rewards,
+    })
+    letterLog.value = rows.slice(0, LETTER_LOG_LIMIT)
+    writeLetterLog(accountId, letterLog.value)
+  }
+
   /** 领取宠物寄回的信件奖励（TravelService.ClaimLetter）。 */
   function claimLetter(accountId: string) {
     const id = String(accountId || '')
     return mutate('claimLetter', async () => {
+      // 领之前先记下这封信：服务端领完就删，之后再读不到信纸与狗名
+      const letter = activity.value?.letters.find(row => row.state === 1) || null
       const response = await api.post('/api/activity-center/travel/letter/claim', {}, {
         headers: { 'x-account-id': id },
         skipErrorToast: true,
       } as any)
       const result = payload<{ ok: boolean, rewards: Array<{ id: string, count: number }> }>(response)
-      const gained = result.rewards.map(item => `${item.count}`).join(' + ')
-      notice.value = result.rewards.length ? `已领取信件奖励：${gained}` : '已领取信件'
+      // 回包只给 id+count，名字从待领信件的 rewards 里按 id 反查，不假定是金豆
+      const rewards = (result.rewards || []).map(item => ({
+        ...item,
+        name: letter?.rewards.find(row => row.id === item.id)?.name || '',
+      }))
+      const gained = rewards.map(item => `${item.name || '道具'} ×${item.count}`).join('、')
+      notice.value = rewards.length ? `已领取信件奖励：${gained}` : '已领取信件'
+      if (letter)
+        rememberLetterClaim(id, letter, rewards)
       return result
     }, () => load(id, true))
   }
@@ -472,6 +541,8 @@ export const useTravelStore = defineStore('travel', () => {
     notice,
     pending,
     loadedAccountId,
+    /** 已领信件记录（本地留档，按账号隔离） */
+    letterLog,
     tripRunning,
     claimableCount,
     load,
@@ -481,6 +552,7 @@ export const useTravelStore = defineStore('travel', () => {
     replyInvite,
     claimPass,
     claimInitial,
+    claimLetter,
     withdrawGuardDog,
     deployGuardDog,
     clearFeedback,
