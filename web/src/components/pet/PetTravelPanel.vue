@@ -132,7 +132,6 @@ function claimInitial() {
     <div class="pet-travel__head">
       <div class="pet-travel__title">
         <h2>宠物旅行</h2>
-        <p>常驻玩法 · 带上食物与玩具，让宠物出门游历</p>
       </div>
       <button type="button" class="pet-travel__refresh" :disabled="loading" @click="refresh">
         {{ loading ? '刷新中…' : '刷新' }}
@@ -240,11 +239,6 @@ function claimInitial() {
   font-size: 16px;
   font-weight: var(--fw-700);
   color: var(--ui-ink);
-}
-.pet-travel__title p {
-  margin: 3px 0 0;
-  font-size: 11.5px;
-  color: var(--ui-muted);
 }
 .pet-travel__refresh {
   padding: 6px 14px;
