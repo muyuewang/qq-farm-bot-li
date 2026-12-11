@@ -92,7 +92,7 @@ function buildCallbackCredential(source: Map<string, string>, json: any, now: nu
 
 function assertScope(scope: string): void {
     if (scope && !scope.includes('snsapi_runtime_pcsdk')) {
-        // 少了运行时授权只能拿到普通登录态，换 loginBuffer 会被上游以 10002 拒绝。
+        // 少了运行时授权只能拿到普通登录态，换 loginBuffer 会被服务端以 10002 拒绝。
         throw new ChannelExchangeError('gameassist', 'oauth_callback', 'missing snsapi_runtime_pcsdk scope');
     }
 }

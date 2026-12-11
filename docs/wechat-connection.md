@@ -14,8 +14,8 @@
 - **新增渠道步骤**：在 `channels/` 下新增一个实现 `ScanChannel` 的文件（`buildOAuth` 生成二维码页、`exchange` 把 code 换成 `loginBuffer` 与长效凭据，可选 `refresh` 实现滚动续期）→ 在 `CHANNELS` 与 `CHANNEL_ORDER` 各加一行。`service.ts`、路由、前端下拉都不用改。
 - 支撑层：`types.ts`（契约与 `loginBufferHostAppId` 宿主校验）、`http.ts`（按域隔离的 `CookieJar` 与重定向跟随）、`credentials.ts`（渠道共用的 token 滚动请求）、`appstore.ts`（`requestLoginBuffer`，被手游助手复用）。
 - 接口：`GET /api/wx-login/channels` 返回渠道列表与默认项；`POST /api/wx-login/tasks` 接受 `channel` 字段，未知或失效渠道直接 400；任务回包带 `channel` / `channel_label` / `can_refresh`。
-- 凭据持久化新增 `wxLoginProvider`，决定续期走哪个上游端点：手游助手走 `syzs_refresh_token`，应用宝与**历史账号（字段缺省）**走 `pc_yyb_refresh_token_auth`，雷电不参与自动连回（`wx-keepalive` 的 `canRecoverAccount` 与 `wx-credential` 的重扫闸门都会跳过）。
-- 渠道错误按阶段转成面板文案（`微信授权回调` / `换取登录票据` / `刷新登录凭据`），不回显上游原文与凭证明文。
+- 凭据持久化新增 `wxLoginProvider`，决定续期走哪个刷新端点：手游助手走 `syzs_refresh_token`，应用宝与**历史账号（字段缺省）**走 `pc_yyb_refresh_token_auth`，雷电不参与自动连回（`wx-keepalive` 的 `canRecoverAccount` 与 `wx-credential` 的重扫闸门都会跳过）。
+- 渠道错误按阶段转成面板文案（`微信授权回调` / `换取登录票据` / `刷新登录凭据`），不回显服务端原文与凭证明文。
 
 ## 2026-11-02 双端分别更新
 

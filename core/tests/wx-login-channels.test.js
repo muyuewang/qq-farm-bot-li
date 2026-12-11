@@ -68,7 +68,7 @@ test('渠道列表带齐前端下拉所需的展示字段', () => {
     }
 });
 
-test('各渠道 OAuth 参数符合上游要求', () => {
+test('各渠道 OAuth 参数符合渠道要求', () => {
     const gameassist = getChannel('gameassist').buildOAuth();
     const url = new URL(gameassist.url);
     assert.equal(url.searchParams.get('appid'), 'wxef99873dbfab493c');
@@ -181,7 +181,7 @@ test('腾讯手游助手：回调缺少运行时授权时拒绝', async () => {
 
 test('service：失效渠道不能创建扫码会话，雷电不能走自动连回', async () => {
     const service = new WxLoginService();
-    await assert.rejects(() => service.createQrSession('appstore'), /已被上游关闭/);
+    await assert.rejects(() => service.createQrSession('appstore'), /已停用/);
     await assert.rejects(() => service.refreshOAuthToken({
         openid: 'o', refreshtoken: 'r', accesstoken: 'a', provider: 'ldplayer',
     }), /一次性票据/);

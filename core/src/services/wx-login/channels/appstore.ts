@@ -145,13 +145,13 @@ function positiveSeconds(value: unknown, fallback = DEFAULT_EXPIRES_IN_SECONDS):
 /**
  * 应用宝渠道：微信 OAuth 回调下发 cookie，再用 openid/access_token 换 loginBuffer。
  * 2026-12-11 实测授权入口 `pcyyb_oauth` 对任何 code 统一返回 403 / -107，
- * 已在 registry 标为失效（下拉置灰、接口拒绝创建任务）。实现保留，便于上游恢复后
+ * 已在 registry 标为失效（下拉置灰、接口拒绝创建任务）。实现保留，恢复启用时
  * 只需从 UNAVAILABLE 移除即可重新启用，也作为同宿主渠道的凭据工具被手游助手复用。
  */
 export const appstoreChannel: ScanChannel = {
     id: 'appstore',
     label: '应用宝',
-    description: '授权入口已被上游关闭',
+    description: '授权入口已停用',
     hostAppId: APPSTORE_APP_ID,
     canRefresh: true,
 

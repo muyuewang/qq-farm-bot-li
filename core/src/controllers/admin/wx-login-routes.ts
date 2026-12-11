@@ -66,7 +66,7 @@ function mountWxLoginRoutes(app: Application, ctx: AdminContext): void {
         }
         // 失效渠道在界面上已置灰，这里再挡一次，避免绕过前端拿到必然失败的二维码。
         if (typeof requested === 'string' && requested && !isChannelAvailable(requested)) {
-            return res.status(400).json({ ok: false, error: '该扫码渠道已被上游关闭，请改用腾讯手游助手或雷电模拟器' });
+            return res.status(400).json({ ok: false, error: '该扫码渠道已停用，请改用腾讯手游助手或雷电模拟器' });
         }
         try {
             const task = await createTask(typeof requested === 'string' ? requested : undefined);
