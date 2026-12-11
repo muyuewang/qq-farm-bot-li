@@ -106,6 +106,8 @@ async function loadProto(): Promise<void> {
     }
     // 明信片卡册（CardBookService）：字段号见 cardbookpb.proto 顶部抓包记录
     for (const name of [
+        'GetCardBookRequest',
+        'GetCardBookReply',
         'GetDailyQuotaRequest',
         'GetDailyQuotaReply',
         'GetFriendCardCountsRequest',

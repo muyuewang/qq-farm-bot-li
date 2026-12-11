@@ -187,6 +187,34 @@ function createTravelService(deps: any) {
     }
 
     /**
+     * 玩家卡册里已收录的明信片（CardBookService.GetCardBook）。
+     *
+     * 明信片是独立卡册系统，不一定出现在 ItemService.Bag 里；只读背包会把已拥有的
+     * 卡全判成未收录、界面一片灰。
+     *
+     * 2026-12-11「图标解锁.har」实测（卡册已有 1 张「茶馆」）：
+     * 请求 4B = 08011000 = {1:book_id=1, 2:0}；
+     * 回包 24B = {1:[{1:1700001, 2:1, 4:1796984502, 5:1, 6:90003, 8:90031}]}。
+     * 卡册 0 张时回包是 0 字节，说明只下发已拥有的卡。
+     */
+    async function readCardBookOwned(): Promise<Set<string>> {
+        try {
+            const type = types.CardBookGetCardBookReply;
+            if (!type) return new Set();
+            // proto3 会省略默认值 0，这里按抓包原样发送 4B 请求
+            const { body, meta } = await sendMsgAsync(CARD_BOOK_SERVICE, 'GetCardBook', Buffer.from('08011000', 'hex'));
+            if (Number(meta?.error_code ?? 0) !== 0)
+                return new Set();
+            const reply = type.decode(body || new Uint8Array());
+            return new Set((reply?.cards || [])
+                .filter((row: any) => num(row?.count) > 0)
+                .map((row: any) => str(row?.card_id)));
+        } catch {
+            return new Set();
+        }
+    }
+
+    /**
      * 明信片每日赠送 / 索要次数（CardBookService.GetDailyQuota，空请求）。
      *
      * 2026-12-11「明信片索要和解锁2.har」实测回包 `{1:3, 2:1}`，与卡册界面
@@ -506,10 +534,13 @@ function createTravelService(deps: any) {
     }
 
     async function getTravelActivity() {
-        const [data, bagItems, guardDogId, cardQuota, diaries] = await Promise.all([
-            readInfo(), readBagItems(), readGuardDogId(), readCardQuota(), readDiaries(),
+        const [data, bagItems, guardDogId, cardQuota, diaries, bookOwned] = await Promise.all([
+            readInfo(), readBagItems(), readGuardDogId(), readCardQuota(), readDiaries(), readCardBookOwned(),
         ]);
+        // 背包与卡册取并集：卡册是权威来源，背包对已落袋的道具再做一层兜底。
         const owned = ownedCardIds(bagItems);
+        for (const id of bookOwned)
+            owned.add(id);
         const counts = countById(bagItems);
         const invites = await readInvites();
         const now = getServerTimeSec();
