@@ -5,6 +5,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import ActivityShell from '@/components/activity/ActivityShell.vue'
 import { ChuanshuMapTab, ChuanshuMemoryTab, ChuanshuPassTab, ChuanshuTripTab } from '@/components/activity/gameplays/chuanshu'
 import { useAccountStore } from '@/stores/account'
+import { useFriendStore } from '@/stores/friend'
 import { useTravelStore } from '@/stores/travel'
 
 const props = withDefaults(defineProps<{ entryTab?: ActivityTabKey }>(), { entryTab: 'trip' })
@@ -12,7 +13,9 @@ const emit = defineEmits<{ back: [] }>()
 
 const accountStore = useAccountStore()
 const travelStore = useTravelStore()
+const friendStore = useFriendStore()
 const { currentAccountId } = storeToRefs(accountStore)
+const { friends, loading: friendsLoading } = storeToRefs(friendStore)
 const { activity, pass, loading, error, actionError, notice, pending, claimableCount } = storeToRefs(travelStore)
 
 const TABS: Array<{ key: ActivityTabKey, label: string }> = [
@@ -49,6 +52,8 @@ async function refresh() {
     return
   await travelStore.load(id, true)
   await travelStore.loadPass(id)
+  // 同游右栏直接列好友，走 store 自带 TTL 缓存，不阻塞主数据渲染
+  void friendStore.fetchFriends(id)
 }
 
 onMounted(() => {
@@ -142,6 +147,8 @@ function claimInitial() {
           :pending="pendingMap"
           :action-error="actionError"
           :notice="notice"
+          :friends="friends"
+          :friends-loading="friendsLoading"
           @place="place"
           @invite="invite"
           @accept="accept"
