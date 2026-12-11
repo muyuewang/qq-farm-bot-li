@@ -608,8 +608,13 @@ function createTravelService(deps: any) {
                 shop: dog.shop || null,
             })),
             foods: (catalog.foods || []).map((food: any) => foodDto(food, data)),
+            // 玩具库存和食物同源于 data.remaining（实测 70110003×2），
+            // 之前写死 count:1 导致界面既不显示库存、也判不出没货。
             toys: (catalog.toys || []).map((toy: any) => ({
-                ...itemDto({ id: toy.toy_id, count: 1 }),
+                ...itemDto({ id: toy.toy_id, count: (() => {
+                    const row = (data?.remaining || []).find((item: any) => str(item?.id) === str(toy.toy_id));
+                    return row ? num(row.count) : 0;
+                })() }),
                 name: String(toy.name || ''),
                 image: String(toy.icon || ''),
                 rarity: Number(toy.rarity) || 0,
