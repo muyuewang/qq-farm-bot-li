@@ -22,7 +22,7 @@ export {};
 
 const store = require('../models/store');
 const { normalizeAutoCodeRefresh, DEFAULT_AUTO_CODE_REFRESH } = require('../config/config');
-const { refreshAccountCredential, renewOAuthToken, ensureFreshGameCode, hasWxCredential } = require('./wx-credential');
+const { refreshAccountCredential, renewOAuthToken, ensureFreshGameCode, hasWxCredential, isRescanOnlyAccount } = require('./wx-credential');
 const { tryRefreshQqGameCode, isQqCodeRefreshConfigured } = require('./qq-credential');
 const { inspectAccountCodeHealth } = require('./code-watch');
 const { classifyProtocolError, computeRefreshBackoff, REFRESH_BACKOFF_MS } = require('./wx-login/recovery-policy');
@@ -219,7 +219,12 @@ function nameOf(account: any, key: string): string {
  */
 function canRecoverAccount(account: any): boolean {
     if (!account) return false;
-    if (platformOf(account) === 'wx') return hasWxCredential(account) || !!String(account.loginBuffer || '').trim();
+    if (platformOf(account) === 'wx') {
+        // 雷电等一次性票据渠道只有一张 10 分钟量级的 loginBuffer，且没有刷新端点：
+        // 虽然字段上看「有长效凭证」，实际不能免扫码恢复，别让面板给出能自愈的错觉。
+        if (isRescanOnlyAccount(account)) return false;
+        return hasWxCredential(account) || !!String(account.loginBuffer || '').trim();
+    }
     return isQqCodeRefreshConfigured();
 }
 

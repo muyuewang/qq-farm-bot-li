@@ -7,12 +7,24 @@ const node_crypto_1 = __importDefault(require("node:crypto"));
 const service_1 = require("../../services/wx-login/service");
 const { createAuthRequired } = require('./middleware');
 const store = require('../../models/store');
+const { listChannels, getChannel, isChannelAvailable } = require('../../services/wx-login/channels/registry');
 const TARGET_APP_ID = 'wx5306c5978fdb76e4';
 const TASK_TTL_MS = 110_000;
 const tasks = new Map();
 const wxLogin = new service_1.WxLoginService();
 function destroy(task) { wxLogin.destroy(task.session); task.code = undefined; tasks.delete(task.id); }
-function publicTask(task) { return { task_id: task.id, app_id: TARGET_APP_ID, status: task.status, expires_at: Math.floor((task.createdAt + TASK_TTL_MS) / 1000) }; }
+function publicTask(task) {
+    const channel = getChannel(task.session.channel);
+    return {
+        task_id: task.id,
+        app_id: TARGET_APP_ID,
+        status: task.status,
+        channel: channel.id,
+        channel_label: channel.label,
+        can_refresh: channel.canRefresh,
+        expires_at: Math.floor((task.createdAt + TASK_TTL_MS) / 1000),
+    };
+}
 function findTask(req, res) {
     const task = tasks.get(String(req.params.taskId || ''));
     if (!task || Date.now() - task.createdAt > TASK_TTL_MS) {
@@ -23,8 +35,8 @@ function findTask(req, res) {
     }
     return task;
 }
-async function createTask() {
-    const { session, qr } = await wxLogin.createQrSession();
+async function createTask(channelId) {
+    const { session, qr } = await wxLogin.createQrSession(channelId);
     const task = { id: node_crypto_1.default.randomBytes(32).toString('hex'), createdAt: Date.now(), status: 'waiting', session, qr };
     tasks.set(task.id, task);
     return task;
@@ -41,14 +53,31 @@ async function consumeCode(task) { if (task.status !== 'ready_for_code')
     throw new Error('Login code is not ready'); task.code = await wxLogin.issueCode(task.session, TARGET_APP_ID); }
 function mountWxLoginRoutes(app, ctx) {
     app.use('/api/wx-login', createAuthRequired(ctx));
-    app.post('/api/wx-login/tasks', async (req, res) => { if (req.body?.app_id && req.body.app_id !== TARGET_APP_ID)
-        return res.status(400).json({ ok: false, error: 'Unsupported app_id' }); try {
-        const task = await createTask();
-        res.json({ ok: true, data: { ...publicTask(task), qr_url: `/api/wx-login/tasks/${task.id}/qr` } });
-    }
-    catch (error) {
-        res.status(502).json({ ok: false, error: error.message });
-    } });
+    // 渠道列表由注册表下发：顺序、展示名、失效标记都在后端一处维护。
+    app.get('/api/wx-login/channels', (_req, res) => {
+        res.json({ ok: true, data: { channels: listChannels(), default_channel: getChannel().id } });
+    });
+    app.post('/api/wx-login/tasks', async (req, res) => {
+        if (req.body?.app_id && req.body.app_id !== TARGET_APP_ID)
+            return res.status(400).json({ ok: false, error: 'Unsupported app_id' });
+        const requested = req.body?.channel;
+        if (requested !== undefined && typeof requested !== 'string')
+            return res.status(400).json({ ok: false, error: 'Unsupported channel' });
+        if (typeof requested === 'string' && requested && !listChannels().some((item) => item.id === requested)) {
+            return res.status(400).json({ ok: false, error: 'Unsupported channel' });
+        }
+        // 失效渠道在界面上已置灰，这里再挡一次，避免绕过前端拿到必然失败的二维码。
+        if (typeof requested === 'string' && requested && !isChannelAvailable(requested)) {
+            return res.status(400).json({ ok: false, error: '该扫码渠道已被上游关闭，请改用腾讯手游助手或雷电模拟器' });
+        }
+        try {
+            const task = await createTask(typeof requested === 'string' ? requested : undefined);
+            res.json({ ok: true, data: { ...publicTask(task), qr_url: `/api/wx-login/tasks/${task.id}/qr` } });
+        }
+        catch (error) {
+            res.status(502).json({ ok: false, error: error.message });
+        }
+    });
     app.get('/api/wx-login/tasks/:taskId/qr', (req, res) => { const task = findTask(req, res); if (task)
         res.type('jpeg').send(task.qr); });
     app.delete('/api/wx-login/tasks/:taskId', (req, res) => {
@@ -94,6 +123,7 @@ function mountWxLoginRoutes(app, ctx) {
                 task.pending = consumeCode(task).finally(() => { task.pending = undefined; });
             await task.pending;
             // 续期凭据随 Code 一起下发：前端在新增/重新登录账号时一并提交，之后就能免扫码续期。
+            const channel = getChannel(task.session.channel);
             const credential = {
                 wxid: task.session.openid || '',
                 refreshtoken: task.session.refreshtoken || '',
@@ -102,6 +132,10 @@ function mountWxLoginRoutes(app, ctx) {
                 expires_in: Number(task.session.expires_in) || 0,
                 expires_at: Number(task.session.expires_at) || 0,
                 wxCredentialRefreshedAt: Number(task.session.expires_at) ? Date.now() : 0,
+                // 渠道随凭据一起落库：续期端点按渠道分派，一次性票据渠道跳过自动连回。
+                wxLoginProvider: channel.id,
+                canRefresh: channel.canRefresh,
+                hostAppId: task.session.hostAppId || '',
             };
             const body = (req.body && typeof req.body === 'object') ? req.body : {};
             const accountId = String(body.account_id || body.accountId || '').trim();
@@ -119,6 +153,7 @@ function mountWxLoginRoutes(app, ctx) {
                         refreshtoken: credential.refreshtoken,
                         accesstoken: credential.accesstoken,
                         loginBuffer: credential.loginBuffer,
+                        wxLoginProvider: credential.wxLoginProvider,
                         expires_in: credential.expires_in,
                         expires_at: credential.expires_at,
                         wxCredentialRefreshedAt: credential.wxCredentialRefreshedAt,
