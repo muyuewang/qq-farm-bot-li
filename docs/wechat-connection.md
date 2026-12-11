@@ -1,5 +1,22 @@
 # 微信连接适配与掉线诊断
 
+## 2026-12-11 微信扫码渠道抽象层
+
+应用宝授权入口 `pcyyb_oauth` 对任何 code 统一返回 `403 / -107`，但同一宿主的取 `loginBuffer` 接口仍可用。因此把扫码流程从「写死应用宝」拆成渠道层，界面下拉可选：
+
+| 顺序 | 渠道 id | 展示 | 状态 |
+| --- | --- | --- | --- |
+| 1 | `gameassist` | 腾讯手游助手 | **默认**，支持自动连回 |
+| 2 | `ldplayer` | 雷电模拟器 | 可用，一次性票据，掉线需重扫 |
+| 3 | `appstore` | 应用宝(已失效) | 置灰，接口拒绝创建任务 |
+
+- 后端唯一改动点是 `core/src/services/wx-login/channels/registry.ts`：`CHANNELS` 注册实现、`CHANNEL_ORDER` 决定下拉顺序、`UNAVAILABLE` 标记失效、`DEFAULT_CHANNEL` 设默认。也可用环境变量 `WX_SCAN_CHANNEL` 覆盖默认（显式传参优先）。
+- **新增渠道步骤**：在 `channels/` 下新增一个实现 `ScanChannel` 的文件（`buildOAuth` 生成二维码页、`exchange` 把 code 换成 `loginBuffer` 与长效凭据，可选 `refresh` 实现滚动续期）→ 在 `CHANNELS` 与 `CHANNEL_ORDER` 各加一行。`service.ts`、路由、前端下拉都不用改。
+- 支撑层：`types.ts`（契约与 `loginBufferHostAppId` 宿主校验）、`http.ts`（按域隔离的 `CookieJar` 与重定向跟随）、`credentials.ts`（渠道共用的 token 滚动请求）、`appstore.ts`（`requestLoginBuffer`，被手游助手复用）。
+- 接口：`GET /api/wx-login/channels` 返回渠道列表与默认项；`POST /api/wx-login/tasks` 接受 `channel` 字段，未知或失效渠道直接 400；任务回包带 `channel` / `channel_label` / `can_refresh`。
+- 凭据持久化新增 `wxLoginProvider`，决定续期走哪个上游端点：手游助手走 `syzs_refresh_token`，应用宝与**历史账号（字段缺省）**走 `pc_yyb_refresh_token_auth`，雷电不参与自动连回（`wx-keepalive` 的 `canRecoverAccount` 与 `wx-credential` 的重扫闸门都会跳过）。
+- 渠道错误按阶段转成面板文案（`微信授权回调` / `换取登录票据` / `刷新登录凭据`），不回显上游原文与凭证明文。
+
 ## 2026-11-02 双端分别更新
 
 QQ 抓包确认 `1.16.1.6_20261028`、TSDK `v3.9.0.1793452320`。微信启动后下载第 78 版官方包，配置资源明确为 `version=1.16.1.6`、`proto=20261028`，微信 WeChatAppEx 小程序界面也显示 `1.16.1.6`；微信默认版本单独更新为 `1.16.1.6_20261028`。

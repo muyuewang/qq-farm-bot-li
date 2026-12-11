@@ -598,14 +598,17 @@ function createQqBotPushService(options: any = {}) {
         syncReloginStatus();
         await wx.confirm(session);
         const code = await wx.issueCode(session, WX_TARGET_APP_ID);
-        // 用新 code 更新账号并重新上线；同时保存 loginBuffer，以后可免扫码
+        // 用新 code 更新账号并重新上线；同时保存 loginBuffer 与扫码渠道。
+        // 字段名必须和 store 白名单一致（旧写法 wxLoginBuffer 会被过滤掉，凭据其实没落盘），
+        // wxLoginProvider 让后续续期按本次扫码的渠道分派刷新端点。
         const account = deps.getAccount(accountId) || {};
         const success = await deps.reloginAccount(accountId, {
             code,
             platform: 'wx',
             loginType: 'manual',
             name: account.name || accountName,
-            wxLoginBuffer: session.loginBuffer || '',
+            loginBuffer: session.loginBuffer || '',
+            wxLoginProvider: session.channel,
         });
         clearReloginSession(accountId, session);
         if (success) {
