@@ -148,12 +148,11 @@ function relationName(type: number): string {
 }
 
 /**
- * 关系等级（界面「兄弟 1 级」）。
+ * 关系等级（界面「兄弟 2 级」）。
  *
- * 服务端会省略「等于默认值」的 f10：同一密友在 11:32 的抓包里，刚建立关系那次
- * f10=1，之后所有回包都不带 f10，而 f7(亲密度) + f8(下一级还差) 恒为 500
- * （100+400、230+270），说明等级没有变化，缺字段只代表「仍是默认的 1 级」。
- * 因此有值用值，无值时按默认等级 1 处理；未建立关系（relation_type=0）才返回 0。
+ * 2026-12-11 抓到 2 级样本后确认等级在 f6：{f6:2, f7:540, f8:330, f10:1}，界面「兄弟2级 ♡540」。
+ * 旧样本 1 级时 f6=f10=1，两者无法区分，曾误把 f10 当等级。
+ * 未建立关系（relation_type=0）返回 0，其余按默认 1 级兜底。
  */
 function relationLevelOf(raw: any, relationType: number): number {
     const level = num(raw.relation_level);
@@ -166,6 +165,8 @@ function relationLevelOf(raw: any, relationType: number): number {
 function mapFriend(raw: any): any {
     const relationType = num(raw.relation_type);
     const stats = raw.stats || {};
+    const relationLevel = relationLevelOf(raw, relationType);
+    const claimedLevel = num(raw.claimed_level);
     return {
         gid: String(num(raw.gid) || ''),
         name: String(raw.name || ''),
@@ -173,9 +174,12 @@ function mapFriend(raw: any): any {
         level: num(raw.level),
         relationType,
         relationTypeName: relationName(relationType),
-        relationLevel: relationLevelOf(raw, relationType),
+        relationLevel,
+        /** 已领取升级奖励的等级（f10）；关系等级 > 它说明还有等级奖励没领 */
+        claimedLevel,
+        rewardClaimable: relationType > 0 && relationLevel > claimedLevel,
         intimacy: num(raw.intimacy),
-        /** 抓包恒为 400，疑似下一级所需亲密度，界面无对应项。 */
+        /** 距下一级还需的亲密度：1 级 100+400=500、2 级 540+330=870 */
         intimacyNext: num(raw.intimacy_next),
         remark: String(raw.remark || ''),
         stats: {
@@ -368,25 +372,36 @@ function setCloseFriendRemark(gidInput: unknown, remarkInput: unknown): Promise<
 }
 
 /**
- * 领取互动记录里的密友奖励（亲密度等级提升奖励）。
+ * 领取密友「亲密度等级提升」奖励。
  *
- * 抓包两例明文：`08f5effbc704 1000 1801`（gid 1224669173）、`08f9d6ffc504 1000 1801`（gid 1220537209）
- * → f1 密友 gid、f2 恒 0、f3 = 事件类型（与 interaction.event_type 同源，1=等级提升）。
- * 回包是空 body，奖励由服务端推送下发，所以前端领完必须强制刷新概览。
- *
- * f2 是 0，protobufjs 仍会显式编码成 `1000`，所以线上字节与抓包完全一致（10 字节）。
+ * 2026-12-11 抓包（1.18.1.14，账号已是兄弟 2 级）：`08f5effbc704 1001 1802`
+ *   f1 = 密友 gid、f2 = 已领取等级（1）、f3 = 本次目标等级（2）。
+ * 对照 12-05 的 1 级样本 `08f5effbc704 1000 1801`：f2 就是「已领到几级」。之前固定发
+ * f2=0 时 2 级奖励必然被服务端拒绝（「该等级奖励不可领取」），这是领取一直失败的原因。
+ * 回包新版会直接下发奖励：{1:[{1:2168, 2:1}]}，所以这里解析出来返回给调用方。
  */
-function claimCloseFriendReward(gidInput: unknown, eventTypeInput: unknown = 1): Promise<any> {
+function claimCloseFriendReward(
+    gidInput: unknown,
+    targetLevelInput: unknown = 1,
+    claimedLevelInput?: unknown,
+): Promise<any> {
     return serializeMutation(async () => {
         const gid = toGidLong(gidInput);
-        const eventType = Math.max(1, Number(eventTypeInput) || 1);
+        const targetLevel = Math.max(1, Number(targetLevelInput) || 1);
+        const claimedLevel = claimedLevelInput == null
+            ? Math.max(0, targetLevel - 1)
+            : Math.max(0, Number(claimedLevelInput) || 0);
         const result = await callWithPayload(
             'ClaimCloseFriendReward',
             'ClaimCloseFriendRewardRequest',
             'ClaimCloseFriendRewardReply',
-            { gid, page_index: 0, event_type: eventType },
+            { gid, claimed_level: claimedLevel, target_level: targetLevel },
         );
-        return { ok: true, gid: String(gid), eventType, hex: result.hex };
+        const rewards = (result?.reply?.rewards || []).map((item: any) => ({
+            id: String(num(item?.id) || ''),
+            count: num(item?.count),
+        }));
+        return { ok: true, gid: String(gid), targetLevel, claimedLevel, rewards, hex: result.hex };
     });
 }
 

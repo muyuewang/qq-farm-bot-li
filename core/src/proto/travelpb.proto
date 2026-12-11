@@ -32,8 +32,11 @@ message TravelDogSlot {
 // 1/2 各是一条 {dog_id, state} 记录；3/4 在 PlaceItem 回包里写入「出发时刻」，
 // 5/6 在后续 GetTravelInfo 里给出权威的 begin/end（抓包 1796959048 / 1796972728）。
 message TravelTrip {
-    TravelDogSlot previous = 1;
-    TravelDogSlot current = 2;
+    // 实测都是 repeated：拥有两只狗时两条都下发（"1":[{90003},{90031}]）。
+    // field 1 = 已解锁的宠物犬，field 2 = 每只狗的状态（0 空闲 / 2 旅行中）。
+    // 写成单数会只保留最后一条，界面会少显示一只狗、也判不出解锁。
+    repeated TravelDogSlot owned_dogs = 1;
+    repeated TravelDogSlot dog_states = 2;
     int64 field_3 = 3;
     int64 field_4 = 4;
     int64 begin_time = 5;
@@ -94,8 +97,12 @@ message TravelData {
     string invite_code = 12;             // 与 SendInviteReply.invite_code 相同
 }
 
+// TravelData.field 1：宠物游历等级。
+// 2026-12-11 15:21 抓包结算前后对比：领 259 探险经验前 {1:1}，之后 {1:2, 2:59}。
+// → field_1 = 等级、field_2 = 当前等级内的经验（1→2 需 200，259-200=59 完全吻合）。
 message TravelField1 {
-    int64 field_1 = 1;   // 实测恒为 1
+    int64 level = 1;
+    int64 exp = 2;
 }
 
 message GetTravelInfoReply {

@@ -1,7 +1,7 @@
 {
     "activity_id": "2026122501",
     "group_id": "2026122500",
-    "generated_at": "2026-12-11T06:06:42.177Z",
+    "generated_at": "2026-12-11T07:40:00.229Z",
     "source": "tools/json/allconfig/Travel*.json + core/src/gameConfig/ItemInfo.json",
     "area": {
         "area_id": 1,
@@ -50,7 +50,8 @@
                 "y": 0
             },
             "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city0/spriteFrame",
-            "collection_series_id": null
+            "collection_series_id": null,
+            "icon": "img_petTrevelIcon_city0"
         },
         {
             "city_id": 4010102,
@@ -72,7 +73,8 @@
                 "y": 100
             },
             "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city1/spriteFrame",
-            "collection_series_id": null
+            "collection_series_id": null,
+            "icon": "img_petTrevelIcon_city1"
         },
         {
             "city_id": 4010201,
@@ -94,7 +96,8 @@
                 "y": 200
             },
             "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city2/spriteFrame",
-            "collection_series_id": null
+            "collection_series_id": null,
+            "icon": "img_petTrevelIcon_city2"
         },
         {
             "city_id": 4010202,
@@ -116,7 +119,8 @@
                 "y": -100
             },
             "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city3/spriteFrame",
-            "collection_series_id": null
+            "collection_series_id": null,
+            "icon": "img_petTrevelIcon_city3"
         },
         {
             "city_id": 4010301,
@@ -138,7 +142,8 @@
                 "y": -200
             },
             "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city4/spriteFrame",
-            "collection_series_id": null
+            "collection_series_id": null,
+            "icon": "img_petTrevelIcon_city4"
         },
         {
             "city_id": 4010302,
@@ -160,7 +165,8 @@
                 "y": 100
             },
             "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city5/spriteFrame",
-            "collection_series_id": null
+            "collection_series_id": null,
+            "icon": "img_petTrevelIcon_city5"
         },
         {
             "city_id": 4010401,
@@ -182,7 +188,8 @@
                 "y": 200
             },
             "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city6/spriteFrame",
-            "collection_series_id": null
+            "collection_series_id": null,
+            "icon": "img_petTrevelIcon_city6"
         },
         {
             "city_id": 4010402,
@@ -204,7 +211,8 @@
                 "y": 300
             },
             "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city7/spriteFrame",
-            "collection_series_id": null
+            "collection_series_id": null,
+            "icon": "img_petTrevelIcon_city7"
         },
         {
             "city_id": 4010501,
@@ -226,7 +234,8 @@
                 "y": 300
             },
             "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city8/spriteFrame",
-            "collection_series_id": null
+            "collection_series_id": null,
+            "icon": "img_petTrevelIcon_city8"
         },
         {
             "city_id": 4010502,
@@ -248,7 +257,8 @@
                 "y": 400
             },
             "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city9/spriteFrame",
-            "collection_series_id": null
+            "collection_series_id": null,
+            "icon": "img_petTrevelIcon_city9"
         },
         {
             "city_id": 4010601,
@@ -262,7 +272,8 @@
                 "y": 100
             },
             "city_icon": "gui/texture/petdog/petTravel/petTravelIcon/img_petTrevelIcon_city11/spriteFrame",
-            "collection_series_id": 3002
+            "collection_series_id": 3002,
+            "icon": "img_petTrevelIcon_city11"
         }
     ],
     "cards": [
@@ -272,7 +283,8 @@
             "desc": "茶馆",
             "effectDesc": "茶馆明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_0"
         },
         {
             "id": 1700002,
@@ -280,7 +292,8 @@
             "desc": "变脸",
             "effectDesc": "变脸明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_1"
         },
         {
             "id": 1700003,
@@ -288,7 +301,8 @@
             "desc": "火锅",
             "effectDesc": "火锅明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_2"
         },
         {
             "id": 1700004,
@@ -296,7 +310,8 @@
             "desc": "麻将",
             "effectDesc": "麻将明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_3"
         },
         {
             "id": 1700005,
@@ -304,7 +319,8 @@
             "desc": "采耳",
             "effectDesc": "采耳明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_4"
         },
         {
             "id": 1700006,
@@ -312,7 +328,8 @@
             "desc": "面摊",
             "effectDesc": "面摊明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_5"
         },
         {
             "id": 1700007,
@@ -320,7 +337,8 @@
             "desc": "织娘",
             "effectDesc": "织娘明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_6"
         },
         {
             "id": 1700008,
@@ -328,7 +346,8 @@
             "desc": "皮影",
             "effectDesc": "皮影明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_7"
         },
         {
             "id": 1700009,
@@ -336,7 +355,8 @@
             "desc": "火把",
             "effectDesc": "火把明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_8"
         },
         {
             "id": 1700010,
@@ -344,7 +364,8 @@
             "desc": "糌粑",
             "effectDesc": "糌粑明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_9"
         },
         {
             "id": 1700011,
@@ -352,7 +373,8 @@
             "desc": "糖画",
             "effectDesc": "糖画明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_10"
         },
         {
             "id": 1700012,
@@ -360,7 +382,8 @@
             "desc": "泡菜",
             "effectDesc": "泡菜明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_11"
         },
         {
             "id": 1700013,
@@ -368,7 +391,8 @@
             "desc": "面人",
             "effectDesc": "面人明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_12"
         },
         {
             "id": 1700014,
@@ -376,7 +400,8 @@
             "desc": "酒坊",
             "effectDesc": "酒坊明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_13"
         },
         {
             "id": 1700015,
@@ -384,7 +409,8 @@
             "desc": "羊皮鼓",
             "effectDesc": "羊皮鼓明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_14"
         },
         {
             "id": 1700016,
@@ -392,7 +418,8 @@
             "desc": "评书",
             "effectDesc": "评书明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_15"
         },
         {
             "id": 1700017,
@@ -400,7 +427,8 @@
             "desc": "锅庄舞",
             "effectDesc": "锅庄舞明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_16"
         },
         {
             "id": 1700018,
@@ -408,7 +436,8 @@
             "desc": "三大炮",
             "effectDesc": "三大炮明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_17"
         },
         {
             "id": 1700019,
@@ -416,7 +445,8 @@
             "desc": "腊肉",
             "effectDesc": "腊肉明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_18"
         },
         {
             "id": 1700020,
@@ -424,7 +454,8 @@
             "desc": "礼物",
             "effectDesc": "礼物明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_19"
         },
         {
             "id": 140101011,
@@ -432,7 +463,8 @@
             "desc": "武侯祠",
             "effectDesc": "武侯祠明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_20"
         },
         {
             "id": 140101012,
@@ -440,7 +472,8 @@
             "desc": "蜀绣",
             "effectDesc": "蜀绣明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_21"
         },
         {
             "id": 140101021,
@@ -448,7 +481,8 @@
             "desc": "都江堰",
             "effectDesc": "都江堰明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_22"
         },
         {
             "id": 140101022,
@@ -456,7 +490,8 @@
             "desc": "青城茶",
             "effectDesc": "青城茶明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_23"
         },
         {
             "id": 140102011,
@@ -464,7 +499,8 @@
             "desc": "自贡灯会",
             "effectDesc": "自贡灯会明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_24"
         },
         {
             "id": 140102012,
@@ -472,7 +508,8 @@
             "desc": "冷吃兔",
             "effectDesc": "冷吃兔明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_25"
         },
         {
             "id": 140102021,
@@ -480,7 +517,8 @@
             "desc": "李庄古镇",
             "effectDesc": "李庄古镇明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_26"
         },
         {
             "id": 140102022,
@@ -488,7 +526,8 @@
             "desc": "宜宾燃面",
             "effectDesc": "宜宾燃面明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_27"
         },
         {
             "id": 140103011,
@@ -496,7 +535,8 @@
             "desc": "阆中古城",
             "effectDesc": "阆中古城明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_28"
         },
         {
             "id": 140103012,
@@ -504,7 +544,8 @@
             "desc": "南充丝绸",
             "effectDesc": "南充丝绸明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_29"
         },
         {
             "id": 140103021,
@@ -512,7 +553,8 @@
             "desc": "剑门关",
             "effectDesc": "剑门关明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_30"
         },
         {
             "id": 140103022,
@@ -520,7 +562,8 @@
             "desc": "剑门豆腐",
             "effectDesc": "剑门豆腐明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_31"
         },
         {
             "id": 140104011,
@@ -528,7 +571,8 @@
             "desc": "北川羌城",
             "effectDesc": "北川羌城明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_32"
         },
         {
             "id": 140104012,
@@ -536,7 +580,8 @@
             "desc": "绵阳米粉",
             "effectDesc": "绵阳米粉明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_33"
         },
         {
             "id": 140104021,
@@ -544,7 +589,8 @@
             "desc": "木格措",
             "effectDesc": "木格措明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_34"
         },
         {
             "id": 140104022,
@@ -552,7 +598,8 @@
             "desc": "青稞酒",
             "effectDesc": "青稞酒明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_35"
         },
         {
             "id": 140105011,
@@ -560,7 +607,8 @@
             "desc": "格萨拉",
             "effectDesc": "格萨拉明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_36"
         },
         {
             "id": 140105012,
@@ -568,7 +616,8 @@
             "desc": "攀枝花芒果",
             "effectDesc": "攀枝花芒果明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_37"
         },
         {
             "id": 140105021,
@@ -576,7 +625,8 @@
             "desc": "亚丁",
             "effectDesc": "亚丁明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_38"
         },
         {
             "id": 140105022,
@@ -584,7 +634,8 @@
             "desc": "松茸",
             "effectDesc": "松茸明信片",
             "rarity": 1,
-            "rarity_color": "D2C5AC"
+            "rarity_color": "D2C5AC",
+            "image": "img_petTravelCard_39"
         }
     ],
     "collection_rewards": [
@@ -637,7 +688,18 @@
             "level": 1,
             "food_traveltime_min": 240,
             "effects": "城市加权:4010101:70:加算;城市加权:4010102:30:加算",
-            "food_tag": "短途"
+            "food_tag": "短途",
+            "name": "宠物香肠",
+            "icon": "img_petTrevelIcon_food6",
+            "rarity": 1,
+            "rarity_color": "D2C5AC",
+            "desc": "有概率去到成都或者都江堰",
+            "shop": {
+                "price": 10000,
+                "currency_id": "1001",
+                "currency": "金币",
+                "cond": "最低旅行等级:1"
+            }
         },
         {
             "food_id": 8010014,
@@ -646,7 +708,18 @@
             "level": 1,
             "food_traveltime_min": 240,
             "effects": "城市加权:4010101:30:加算;城市加权:4010102:70:加算",
-            "food_tag": "短途"
+            "food_tag": "短途",
+            "name": "麻婆豆腐",
+            "icon": "img_petTrevelIcon_food1",
+            "rarity": 4,
+            "rarity_color": "D1A21E",
+            "desc": "有概率去到成都或者都江堰；并有概率获得更丰厚的奖励。",
+            "shop": {
+                "price": 20,
+                "currency_id": "1004",
+                "currency": "钻石",
+                "cond": "最低旅行等级:1"
+            }
         },
         {
             "food_id": 8010021,
@@ -655,7 +728,18 @@
             "level": 2,
             "food_traveltime_min": 240,
             "effects": "城市加权:4010201:70:加算;城市加权:4010202:30:加算",
-            "food_tag": "短途"
+            "food_tag": "短途",
+            "name": "红薯干",
+            "icon": "img_petTrevelIcon_food7",
+            "rarity": 1,
+            "rarity_color": "D2C5AC",
+            "desc": "有概率去到自贡或者宜宾",
+            "shop": {
+                "price": 10000,
+                "currency_id": "1001",
+                "currency": "金币",
+                "cond": "最低旅行等级:6"
+            }
         },
         {
             "food_id": 8010024,
@@ -664,7 +748,18 @@
             "level": 2,
             "food_traveltime_min": 240,
             "effects": "城市加权:4010201:30:加算;城市加权:4010202:70:加算",
-            "food_tag": "短途"
+            "food_tag": "短途",
+            "name": "钵钵鸡",
+            "icon": "img_petTrevelIcon_food2",
+            "rarity": 4,
+            "rarity_color": "D1A21E",
+            "desc": "有概率旅行去自贡和宜宾；并有概率获得更丰厚的奖励。",
+            "shop": {
+                "price": 20,
+                "currency_id": "1004",
+                "currency": "钻石",
+                "cond": "最低旅行等级:6"
+            }
         },
         {
             "food_id": 8010031,
@@ -673,7 +768,18 @@
             "level": 3,
             "food_traveltime_min": 240,
             "effects": "城市加权:4010301:70:加算;城市加权:4010302:30:加算",
-            "food_tag": "短途"
+            "food_tag": "短途",
+            "name": "大鸡腿",
+            "icon": "img_petTrevelIcon_food8",
+            "rarity": 1,
+            "rarity_color": "D2C5AC",
+            "desc": "有概率旅行去广元和南充。",
+            "shop": {
+                "price": 10000,
+                "currency_id": "1001",
+                "currency": "金币",
+                "cond": "最低旅行等级:11"
+            }
         },
         {
             "food_id": 8010034,
@@ -682,7 +788,18 @@
             "level": 3,
             "food_traveltime_min": 240,
             "effects": "城市加权:4010301:30:加算;城市加权:4010302:70:加算",
-            "food_tag": "短途"
+            "food_tag": "短途",
+            "name": "张飞牛肉",
+            "icon": "img_petTrevelIcon_food3",
+            "rarity": 4,
+            "rarity_color": "D1A21E",
+            "desc": "有概率旅行去广元和南充；并有概率获得更丰厚的奖励。",
+            "shop": {
+                "price": 20,
+                "currency_id": "1004",
+                "currency": "钻石",
+                "cond": "最低旅行等级:11"
+            }
         },
         {
             "food_id": 8010041,
@@ -691,7 +808,18 @@
             "level": 4,
             "food_traveltime_min": 240,
             "effects": "城市加权:4010401:70:加算;城市加权:4010402:30:加算",
-            "food_tag": "短途"
+            "food_tag": "短途",
+            "name": "奶酪",
+            "icon": "img_petTrevelIcon_food9",
+            "rarity": 1,
+            "rarity_color": "D2C5AC",
+            "desc": "有概率旅行去绵阳和康定。",
+            "shop": {
+                "price": 10000,
+                "currency_id": "1001",
+                "currency": "金币",
+                "cond": "最低旅行等级:16"
+            }
         },
         {
             "food_id": 8010044,
@@ -700,7 +828,18 @@
             "level": 4,
             "food_traveltime_min": 240,
             "effects": "城市加权:4010401:30:加算;城市加权:4010402:70:加算",
-            "food_tag": "短途"
+            "food_tag": "短途",
+            "name": "担担面",
+            "icon": "img_petTrevelIcon_food4",
+            "rarity": 4,
+            "rarity_color": "D1A21E",
+            "desc": "有概率旅行去绵阳和康定；并有概率获得更丰厚的奖励。",
+            "shop": {
+                "price": 20,
+                "currency_id": "1004",
+                "currency": "钻石",
+                "cond": "最低旅行等级:16"
+            }
         },
         {
             "food_id": 8010051,
@@ -709,7 +848,18 @@
             "level": 5,
             "food_traveltime_min": 240,
             "effects": "城市加权:4010501:70:加算;城市加权:4010502:30:加算",
-            "food_tag": "短途"
+            "food_tag": "短途",
+            "name": "肉干",
+            "icon": "img_petTrevelIcon_food10",
+            "rarity": 1,
+            "rarity_color": "D2C5AC",
+            "desc": "有概率旅行去攀枝花和稻城。",
+            "shop": {
+                "price": 10000,
+                "currency_id": "1001",
+                "currency": "金币",
+                "cond": "最低旅行等级:21"
+            }
         },
         {
             "food_id": 8010054,
@@ -718,7 +868,18 @@
             "level": 5,
             "food_traveltime_min": 240,
             "effects": "城市加权:4010501:30:加算;城市加权:4010502:70:加算",
-            "food_tag": "短途"
+            "food_tag": "短途",
+            "name": "回锅肉",
+            "icon": "img_petTrevelIcon_food5",
+            "rarity": 4,
+            "rarity_color": "D1A21E",
+            "desc": "有概率旅行去攀枝花和稻城；并有概率获得更丰厚的奖励。",
+            "shop": {
+                "price": 20,
+                "currency_id": "1004",
+                "currency": "钻石",
+                "cond": "最低旅行等级:21"
+            }
         }
     ],
     "toys": [
@@ -726,63 +887,117 @@
             "toy_id": 70110001,
             "toy_type": "普通玩具",
             "event_weights": "700004:100;700008:100;700012:100;700016:100;700020:100",
-            "desc": "事件概率提升"
+            "desc": "事件概率提升",
+            "name": "茶杯",
+            "icon": "img_petTrevelIcon_play1",
+            "rarity": 4
         },
         {
             "toy_id": 70110003,
             "toy_type": "普通玩具",
             "event_weights": "700002:30;700003:30;700006:30;700007:30;700010:30;700011:30;700014:30;700015:30;700018:30;700019:30;700022:30;700023:30;700024:30;700025:30;700026:30;700027:30;700028:30;700029:30;700030:30;700031:30",
-            "desc": "事件概率小幅提升"
+            "desc": "事件概率小幅提升",
+            "name": "小铜锅",
+            "icon": "img_petTrevelIcon_play3",
+            "rarity": 1
         },
         {
             "toy_id": 70110004,
             "toy_type": "普通玩具",
             "event_weights": "700002:100;700003:100;700006:100;700007:100;700010:100;700011:100;700014:100;700015:100;700018:100;700019:100;700022:100;700023:100;700024:100;700025:100;700026:100;700027:100;700028:100;700029:100;700030:100;700031:100",
-            "desc": "事件概率提升"
+            "desc": "事件概率提升",
+            "name": "麻将",
+            "icon": "img_petTrevelIcon_play4",
+            "rarity": 2
         },
         {
             "toy_id": 70110008,
             "toy_type": "普通玩具",
             "event_weights": "700001:100;700005:100;700009:100;700013:100;700017:100",
-            "desc": "事件概率提升"
+            "desc": "事件概率提升",
+            "name": "火把",
+            "icon": "img_petTrevelIcon_play8",
+            "rarity": 3
         },
         {
             "toy_id": 70110000,
             "toy_type": "特殊玩具",
             "event_weights": null,
-            "desc": "获得藏品的概率提升"
+            "desc": "获得藏品的概率提升",
+            "name": "绣花",
+            "icon": "img_petTrevelIcon_play5",
+            "rarity": 4
         }
     ],
     "dogs": [
         {
             "dog_id": 90001,
             "speed": 100,
-            "skill_ids": 901
+            "skill_ids": 901,
+            "name": "田园犬",
+            "skill_desc": "特长：看护率+10%",
+            "icon": "icon_petTravel_dog_0",
+            "shop": null
         },
         {
             "dog_id": 90002,
             "speed": 100,
-            "skill_ids": 900
+            "skill_ids": 900,
+            "name": "牧羊犬",
+            "skill_desc": "特长：看护率+30%",
+            "icon": "icon_petTravel_dog_1",
+            "shop": {
+                "price": 500000,
+                "currency_id": "1001",
+                "currency": "金币",
+                "cond": "最低等级:12"
+            }
         },
         {
             "dog_id": 90003,
             "speed": 200,
-            "skill_ids": 901
+            "skill_ids": 901,
+            "name": "斑点狗",
+            "skill_desc": "特长：看护率+50%",
+            "icon": "icon_petTravel_dog_2",
+            "shop": {
+                "price": 1000000,
+                "currency_id": "1001",
+                "currency": "金币",
+                "cond": "最低等级:20"
+            }
         },
         {
             "dog_id": 90011,
             "speed": 200,
-            "skill_ids": 900
+            "skill_ids": 900,
+            "name": "柯基",
+            "skill_desc": "特长：看护率+50%",
+            "icon": "icon_petTravel_dog_3",
+            "shop": {
+                "price": 4800,
+                "currency_id": "1005",
+                "currency": "金豆豆",
+                "cond": "最低等级:8"
+            }
         },
         {
             "dog_id": 90021,
             "speed": 500,
-            "skill_ids": "901;9002101"
+            "skill_ids": "901;9002101",
+            "name": "护主犬",
+            "skill_desc": "特长：看护率+50%，协助随机触发礼包",
+            "icon": "icon_petTravel_dog_4",
+            "shop": null
         },
         {
             "dog_id": 90031,
             "speed": 500,
-            "skill_ids": "900;9003101"
+            "skill_ids": "900;9003101",
+            "name": "比熊犬",
+            "skill_desc": "特长：看护率+50%",
+            "icon": "icon_petTravel_dog_5",
+            "shop": null
         }
     ],
     "events": [

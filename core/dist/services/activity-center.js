@@ -604,6 +604,7 @@ module.exports = {
     acceptTravelInvite: travelService.acceptTravelInvite,
     refuseTravelInvite: travelService.refuseTravelInvite,
     claimTravelInitialItem: travelService.claimTravelInitialItem,
+    withdrawTravelDog: travelService.withdrawTravelDog,
     getTravelMap: travelService.getTravelMap,
     getTravelDiaries: travelService.getTravelDiaries,
     getTravelPass: travelService.getTravelPass,

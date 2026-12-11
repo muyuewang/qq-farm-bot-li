@@ -12,13 +12,16 @@ function mountTravelActivityRoutes({ app, ctx, withAccount, mountGet }) {
     mountGet('/api/activity-center/travel/pass', 'getTravelPass');
     // 领取成长基金档位（operate_type 76，一次领掉全部可领档）。
     app.post('/api/activity-center/travel/pass/claim', withAccount((accountId) => (ctx.provider.claimTravelPass(accountId))));
-    // 出发：foodId / toyId / dogId 缺省用配置默认值，count 缺省 1。
+    // 出发：foodId / toyId / dogId 缺省用配置默认值，foodCount 可多份（每份叠加时长）。
+    // 同游出发时再带 companionUid + inviteCode（抓包 field 4/5/6）。
     app.post('/api/activity-center/travel/place', withAccount((accountId, req) => (ctx.provider.placeTravelItem(accountId, {
         foodId: req.body?.foodId,
         foodCount: req.body?.foodCount,
         toyId: req.body?.toyId,
         toyCount: req.body?.toyCount,
         dogId: req.body?.dogId,
+        companionUid: req.body?.companionUid,
+        inviteCode: req.body?.inviteCode,
     }))));
     // 邀请好友同游：uid 必填（好友 uid 数字串）。
     app.post('/api/activity-center/travel/invite/send', withAccount((accountId, req) => (ctx.provider.sendTravelInvite(accountId, req.body?.uid))));
@@ -26,5 +29,7 @@ function mountTravelActivityRoutes({ app, ctx, withAccount, mountGet }) {
     app.post('/api/activity-center/travel/invite/accept', withAccount((accountId, req) => (ctx.provider.acceptTravelInvite(accountId, req.body?.uid))));
     app.post('/api/activity-center/travel/invite/refuse', withAccount((accountId, req) => (ctx.provider.refuseTravelInvite(accountId, req.body?.uid))));
     app.post('/api/activity-center/travel/initial/claim', withAccount((accountId) => (ctx.provider.claimTravelInitialItem(accountId))));
+    // 收回守护中的宠物犬（DogService.WithdrawDog，请求体为空），收回后才能出游。
+    app.post('/api/activity-center/travel/dog/withdraw', withAccount((accountId) => (ctx.provider.withdrawTravelDog(accountId))));
 }
 //# sourceMappingURL=travel-routes.js.map

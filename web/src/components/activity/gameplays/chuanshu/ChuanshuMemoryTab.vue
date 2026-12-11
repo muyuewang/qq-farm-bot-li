@@ -1,11 +1,17 @@
 <script setup lang="ts">
 import type { TravelActivityDto, TravelCardDto } from '@/stores/travel'
 import { computed, ref } from 'vue'
+import { travelAsset } from './assets'
 
 const props = defineProps<{ activity: TravelActivityDto | null }>()
 
 const expanded = ref(false)
-const PREVIEW = 4
+const PREVIEW = 10
+/** 加载失败的卡面回落到首字水印，避免出现裂图 */
+const failedCards = ref(new Set<string>())
+function markFailed(id: string) {
+  failedCards.value = new Set(failedCards.value).add(id)
+}
 
 const cards = computed<TravelCardDto[]>(() => props.activity?.collection.cards ?? [])
 const owned = computed(() => props.activity?.collection.owned ?? 0)
@@ -60,7 +66,15 @@ function stars(count: number) {
         <div class="cards">
           <article v-for="card in visibleCards" :key="card.id" class="card" :class="{ 'card--owned': card.owned }">
             <div class="card__art" :style="artStyle(card)">
-              <span class="card__watermark" />
+              <img
+                v-if="card.image && !failedCards.has(card.id)"
+                class="card__art-img"
+                :src="travelAsset(card.image)"
+                alt=""
+                loading="lazy"
+                @error="markFailed(card.id)"
+              >
+              <span v-else class="card__watermark" />
               <span class="card__stars">{{ stars(card.rarity) }}</span>
             </div>
             <div class="card__meta">
@@ -220,6 +234,13 @@ function stars(count: number) {
     radial-gradient(circle at 26% 22%, color-mix(in srgb, var(--card-tone) 45%, transparent), transparent 62%),
     linear-gradient(150deg, color-mix(in srgb, var(--card-tone) 24%, var(--ui-surface-solid)), var(--ui-surface-soft));
 }
+.card__art-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
 .card__watermark {
   position: absolute;
   inset: 0;
@@ -249,8 +270,8 @@ function stars(count: number) {
 .card--owned .card__art {
   filter: none;
 }
-.card:not(.card--owned) .card__art {
-  filter: saturate(0.72);
+.card:not(.card--owned) .card__art-img {
+  filter: grayscale(1) saturate(0.3) opacity(0.68);
 }
 .card__meta {
   display: flex;

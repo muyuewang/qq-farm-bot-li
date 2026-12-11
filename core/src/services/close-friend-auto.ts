@@ -115,20 +115,23 @@ async function runCloseFriendAutomation(automation: any, deps: any): Promise<any
             const gid = String(interaction?.gid ?? '');
             if (!/^[1-9]\d*$/.test(gid)) continue;
             const eventType = Number(interaction?.eventType) || 1;
+            // 领奖请求必须带「本次要领取的关系等级」：服务端按 (已领等级, 目标等级) 校验，
+            // 固定发 1 级在 2 级以后一定会被拒（2026-12-11 抓包确认）。
+            const level = Number(interaction?.relationLevel) || 1;
             const key = claimKeyOf(interaction);
             if (claimedKeys.has(key)) {
                 summary.skippedClaims++;
                 continue;
             }
             try {
-                await claimReward(gid, eventType);
+                await claimReward(gid, Math.max(1, level));
                 claimedKeys.set(key, Date.now());
                 summary.claimed++;
-                cfLog(log, `已领取密友「${interaction?.name || `GID:${gid}`}」的奖励（事件 ${eventType}）`, 'success', { gid, action: 'claim-reward' });
+                cfLog(log, `已领取密友「${interaction?.name || `GID:${gid}`}」的 ${level} 级奖励`, 'success', { gid, action: 'claim-reward' });
                 await pause(STEP_SPACER_MS);
             } catch (error: any) {
                 summary.errors++;
-                cfLog(log, `密友奖励领取失败（GID ${gid}，事件 ${eventType}）：${error?.message || error}`, 'error', { gid, action: 'claim-reward' });
+                cfLog(log, `密友 ${level} 级奖励领取失败（GID ${gid}，事件 ${eventType}）：${error?.message || error}`, 'error', { gid, action: 'claim-reward' });
                 break; // 回包不确认就停，不用旧快照继续猜。
             }
         }

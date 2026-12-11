@@ -31,9 +31,13 @@ async function loadTypes() {
     await root.load([
         path.join(__dirname, '../src/proto/corepb.proto'),
         path.join(__dirname, '../src/proto/travelpb.proto'),
+        path.join(__dirname, '../src/proto/dogpb.proto'),
     ], { keepCase: true });
     const types = {};
     for (const name of TYPE_NAMES) types[`Travel${name}`] = root.lookupType(`gamepb.travelpb.${name}`);
+    // 收回守护宠物用的是 DogService 的类型，key 不加 Travel 前缀
+    for (const name of ['GetDogInfoRequest', 'GetDogInfoReply', 'WithdrawDogRequest', 'WithdrawDogReply'])
+        types[name] = root.lookupType(`gamepb.dogpb.${name}`);
     return types;
 }
 
@@ -104,9 +108,10 @@ test('出发后的 TravelInfo 带 status=1、行程时间与邀请码', async ()
     const reply = decode(types, 'GetTravelInfoReply', hex(fixture.replies['GetTravelInfo#2']));
     const data = reply.data;
     assert.equal(Number(data.status), 1);
-    assert.equal(String(data.trip.previous.dog_id), '90031');
-    // 行程中 state 推到 2
-    assert.equal(Number(data.trip.current.state), 2);
+    // field 1/2 是 repeated：拥有列表 + 每只狗的状态（0 空闲 / 2 旅行中）
+    assert.deepEqual((data.trip.owned_dogs || []).map(slot => String(slot.dog_id)), ['90031']);
+    const travelingDog = (data.trip.dog_states || []).find(slot => Number(slot.state) === 2);
+    assert.equal(String(travelingDog && travelingDog.dog_id), '90031');
     assert.equal(Number(data.trip.begin_time), 1796959048);
     assert.equal(Number(data.trip.end_time), 1796972728);
     assert.equal(data.invite_code, 'cc29ddc1-1aa5-4d6e-976c-7222cd9c790d');
@@ -285,4 +290,82 @@ test('好友状态位：3=好友旅行中，带出发/归家时刻，顺序按�
     assert.equal(activity.invites.received[0].durationSec, 11952);
     assert.equal(activity.invites.inviteWindowSec, 3600, 'TravelBase.invite_minutes = 60');
     assert.equal(activity.invites.inviteDeadline, activity.trip.beginTime + 3600);
+});
+
+test('旅行归来 status=2 待结算，trip 的两份狗列表都是 repeated', async () => {
+    const types = await loadTypes();
+    const reply = decode(types, 'GetTravelInfoReply', hex(fixture.settle.replies.GetTravelInfo));
+    const data = reply.data;
+    assert.equal(Number(data.status), 2, '2 = 已归家待领取');
+    assert.deepEqual((data.trip.owned_dogs || []).map(slot => String(slot.dog_id)), ['90002', '90031']);
+    const traveling = (data.trip.dog_states || []).find(slot => Number(slot.state) === 2);
+    assert.equal(String(traveling && traveling.dog_id), '90002', '旅行中的是牧羊犬，另一只空闲');
+});
+
+
+test('TravelData.basic = 宠物游历等级 + 当前等级内经验（结算 259 经验后 1→2、余 59）', async () => {
+    // 2026-12-11 15:21 结算后的 GetTravelInfo：basic = {level:2, exp:59}
+    //   0a 06            data
+    //     0a 04          basic
+    //       08 02        level 2
+    //       10 3b        exp 59
+    const types = await loadTypes();
+    const reply = decode(types, 'GetTravelInfoReply', hex('0a060a040802103b'));
+    assert.equal(Number(reply.data.basic.level), 2);
+    assert.equal(Number(reply.data.basic.exp), 59);
+    // 等级表：1 级升 2 级需 200 经验，259 - 200 = 59，与回包完全吻合
+    assert.equal(259 - 200, Number(reply.data.basic.exp));
+});
+
+test('DTO：等级/经验、宠物特长与旅行加快百分比', async () => {
+    const types = await loadTypes();
+    const { service } = buildHarness(types, {
+        ...replies,
+        GetTravelInfo: '0a060a040802103b',
+        GetDogInfo: '',
+    });
+    const dto = await service.getTravelActivity();
+    assert.equal(dto.level, 2);
+    assert.equal(dto.exp, 59);
+    assert.ok(dto.nextLevelExp > 0);
+    const bixiong = dto.dogs.find(dog => dog.id === '90031');
+    assert.equal(bixiong.name, '比熊犬');
+    assert.equal(bixiong.speedBonus, 5, '速度 500 → 旅行加快 +5%');
+    assert.deepEqual(bixiong.skillList.map(skill => skill.name), ['长见识', '伴手礼']);
+    const jianmei = dto.dogs.find(dog => dog.id === '90001');
+    assert.deepEqual(jianmei.skillList.map(skill => skill.name), ['导航仪']);
+});
+
+test('收回守护宠物：WithdrawDog 请求体为空，回包 dog_id = 刚刚收回的那只', async () => {
+    const types = await loadTypes();
+    const { service, sent } = buildHarness(types, { ...replies, WithdrawDog: '08afbf05' });
+    const result = await service.withdrawTravelDog('acc');
+    const call = sent.find(item => item.method === 'WithdrawDog');
+    assert.equal(call.serviceName, 'gamepb.dogpb.DogService');
+    assert.equal(call.body.length, 0, '抓包三例 WithdrawDog 请求体都是空');
+    assert.equal(result.dogId, '90031');
+});
+
+
+test('好友状态：state 4 = 疲劳中，排在可邀请/已同行/旅行中之后', async () => {
+    // 2026-12-11「疲劳中.har」实测：1006806548 的状态从 1 变成 4，界面按钮变灰「疲劳中」。
+    // 客户端没有状态码枚举表，这里锁住我们的排序与透传行为。
+    const types = await loadTypes();
+    const encode = (invites) => Buffer.from(types.TravelListSentInvitesReply.encode(
+        types.TravelListSentInvitesReply.fromObject({ invites }),
+    ).finish()).toString('hex');
+    const body = encode([
+        { friend: { uid: 1006806548, nickname: '风筝有风' }, state: 4 },
+        { friend: { uid: 1256214995, nickname: '梦玩c' }, state: 1 },
+        { friend: { uid: 1114274209, nickname: 'Hello' }, state: 3, begin_time: 1796962309 },
+    ]);
+    const { service } = buildHarness(types, {
+        ...replies,
+        GetTravelInfo: fixture.replies.GetTravelInfo,
+        ListSentInvites: body,
+    });
+    const dto = await service.getTravelActivity();
+    const rows = dto.invites.sent;
+    assert.deepEqual(rows.map(row => row.state), [1, 3, 4], '可邀请 → 旅行中 → 疲劳中');
+    assert.equal(rows[2].nickname, '风筝有风');
 });

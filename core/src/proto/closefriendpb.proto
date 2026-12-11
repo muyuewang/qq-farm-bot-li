@@ -3,6 +3,7 @@ syntax = "proto3";
 package gamepb.closefriendpb;
 
 import "avatarframepb.proto";
+import "corepb.proto";
 
 // ============ 密友（CloseFriendService） ============
 // 报文来源：2026-12-05 三份抓包，用大号（沐月 1220537209）与小号（非仙 1224669173）
@@ -58,18 +59,23 @@ message CloseFriendStats {
 
 // ---------- 密友关系条目 ----------
 // frame475（沐月→非仙）与 frame310（非仙→沐月）两条数据对照得出：
-//   f2 = 关系类型（3 = 兄弟）、f7 = 亲密度（100）、f10 = 关系等级（1）、f12 = 对方等级
+//   f2 = 关系类型（3 = 兄弟）、f7 = 亲密度（100）、f12 = 对方等级
 //   f11 的四个子字段与截图四个数字完全一致
-// f6 / f8 在两条样本里都是 1 / 400，无法从界面反推，保留原义待确认。
+//
+// 2026-12-11 升级到「兄弟 2 级」后的抓包（亲密升级领奖.har）修正了两处旧推断：
+//   非仙那条 = {f6:2, f7:540, f8:330, f10:1}
+//   → f6 才是关系等级（截图「兄弟2级」）；旧样本 f6=f10=1 时二者无法区分，故曾把 f10 当等级。
+//   → f10 = 1 表示「已领取到 1 级的升级奖励」，领奖请求的 f2 正是它（旧样本 f2=0）。
+//   → f8 是「距下一级还需的亲密度」：1 级 100+400=500，2 级 540+330=870。
 message CloseFriend {
     int64 gid = 1;
     int64 relation_type = 2;    // 3 = 兄弟
     string name = 3;
     string avatar_url = 4;
-    int64 status = 6;           // 抓包恒为 1，界面无对应项
-    int64 intimacy = 7;         // 亲密度（界面 ♡100）
-    int64 intimacy_next = 8;    // 抓包恒为 400，疑似下一级所需
-    int64 relation_level = 10;  // 关系等级（界面「兄弟 1级」）
+    int64 relation_level = 6;   // 关系等级（界面「兄弟 2 级」）
+    int64 intimacy = 7;         // 亲密度（界面 ♡540）
+    int64 intimacy_next = 8;    // 距下一级还需的亲密度（540 + 330 = 870 升 3 级）
+    int64 claimed_level = 10;   // 已领取升级奖励的等级（领奖请求 f2）
     CloseFriendStats stats = 11;
     int64 level = 12;           // 对方玩家等级
     repeated gamepb.avatarframepb.AvatarFrame equip_avatar_frames = 13;
@@ -225,20 +231,23 @@ message CloseFriendResult {
     int32 code = 2;
 }
 
-// 领取互动记录里的密友奖励（亲密度等级提升奖励）。
-// 2026-12-05 抓包两例明文一致，实际是 3 个字段、共 10 字节：
-//   08 f5effbc704  f1 = 1224669173  密友 gid
-//   10 00          f2 = 0           按页/序号，抓包恒为 0
-//   18 01          f3 = 1           事件类型，与 CloseFriendInteraction.event_type 一致（1=等级提升）
-//   另一例：08 f9d6ffc504 10 00 18 01（gid 1220537209）
-// 回包为空 body，奖励通过服务端推送下发，所以前端领完必须强制刷新概览。
+// 领取密友「亲密度等级提升」奖励。
+// 2026-12-11 抓包（1.18.1.14，已是兄弟 2 级）请求 10 字节：
+//   08 f5effbc704   gid = 1224669173
+//   10 01           已领取等级 = 1（上一次领到 1 级）
+//   18 02           目标等级   = 2（本次要领 2 级）
+// 对照 12-05 的旧样本（1 级时）f2=0、f3=1：f2 就是「已领到几级」，f3 是本次领取的等级。
+// 只按旧样本发 f2=0 会被服务端判为「该等级奖励不可领取」，这是之前一直失败的原因。
+// 回包（新版）不再是空 body：{1:[{1:2168, 2:1}]} = 实发道具 2168 ×1。
 message ClaimCloseFriendRewardRequest {
     int64 gid = 1;
-    int64 page_index = 2;
-    int64 event_type = 3;
+    int64 claimed_level = 2;
+    int64 target_level = 3;
 }
 
-message ClaimCloseFriendRewardReply {}
+message ClaimCloseFriendRewardReply {
+    repeated corepb.Item rewards = 1;
+}
 
 message SetCloseFriendRemarkRequest {
     int64 gid = 1;
