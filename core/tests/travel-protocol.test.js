@@ -68,7 +68,9 @@ function buildHarness(types, replies, errors = {}) {
             const failure = Array.isArray(spec) ? spec[attempt - 1] : spec;
             if (failure) return { body: Buffer.alloc(0), meta: { error_code: failure.code, error_message: failure.message || '' } };
             const body_ = replies[method];
-            if (!body_) throw new Error(`fixture 缺少 ${method} 回包`);
+            // 空消息合法（例如「没有收到邀请」回包是 0 字节），
+            // 只有真没给这条 fixture 才算缺失。
+            if (body_ === undefined) throw new Error(`fixture 缺少 ${method} 回包`);
             return { body: hex(body_), meta: { error_code: 0 } };
         },
         getBag: async () => ({ items: [] }),
@@ -85,6 +87,8 @@ function buildHarness(types, replies, errors = {}) {
         }),
         businessError: (code, message) => Object.assign(new Error(message), { code }),
         serializeMutation: (operation) => operation(),
+        // 生产是 400ms / 800ms 退避，测试里不许真等
+        invitesRetryDelays: [0, 0, 0],
     });
     return { service, sent };
 }
@@ -513,6 +517,46 @@ test('收回守护宠物：WithdrawDog 请求体为空，回包 dog_id = 刚刚�
     assert.equal(result.dogId, '90031');
 });
 
+
+test('邀请列表撞网关繁忙（1000032）要退避重试，仍失败才标 degraded', async () => {
+    // 2026-12-12 用户实测：点完邀请紧接着刷新，面板「好友 0」，手工再刷一次又全回来。
+    // 本地日志确认服务端回 `code=1000032 网络繁忙，请稍候再试。`；
+    // 旧实现用 Promise.allSettled 把失败当空数组，于是好友列表被清空。
+    const types = await loadTypes();
+    const body = Buffer.from(types.TravelListSentInvitesReply.encode(
+        types.TravelListSentInvitesReply.fromObject({
+            invites: [{ friend: { uid: 1256214995, nickname: '梦玩c' }, state: 1 }],
+        }),
+    ).finish()).toString('hex');
+    const busy = { code: 1000032, message: '网络繁忙，请稍候再试。' };
+    // 「没有收到邀请」是 0 字节回包，用空串表示，别让它被当成缺 fixture
+    const withReceived = { ...replies, GetTravelInfo: fixture.replies.GetTravelInfo, ListSentInvites: body, ListReceivedInvites: '' };
+
+    // 前两次繁忙、第三次成功：必须拿回列表，且不标降级
+    const flaky = buildHarness(types, withReceived, {
+        ListSentInvites: [busy, busy],
+    });
+    const retried = await flaky.service.getTravelActivity();
+    assert.equal(retried.invites.sent.length, 1, '重试后要读到好友，不能把空数组当结果');
+    assert.equal(retried.invites.degraded, false);
+    assert.equal(flaky.sent.filter(item => item.method === 'ListSentInvites').length, 3, '按 3 次尝试退避');
+
+    // 一直繁忙：标 degraded，让前端保留上一次名单
+    const down = buildHarness(types, withReceived, {
+        ListSentInvites: [busy, busy, busy, busy],
+    });
+    const degraded = await down.service.getTravelActivity();
+    assert.equal(degraded.invites.sent.length, 0);
+    assert.equal(degraded.invites.degraded, true);
+
+    // 非限流类错误（参数错）不该重试：一次就抛
+    const fatal = buildHarness(types, withReceived, {
+        ListSentInvites: [{ code: 1000001, message: '参数错误' }],
+    });
+    const fatalDto = await fatal.service.getTravelActivity();
+    assert.equal(fatalDto.invites.degraded, true);
+    assert.equal(fatal.sent.filter(item => item.method === 'ListSentInvites').length, 1);
+});
 
 test('好友状态：state 4 = 疲劳中，排在可邀请/已同行/旅行中之后', async () => {
     // 2026-12-11「疲劳中.har」实测：1006806548 的状态从 1 变成 4，界面按钮变灰「疲劳中」。
