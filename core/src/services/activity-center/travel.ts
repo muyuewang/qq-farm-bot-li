@@ -367,16 +367,40 @@ function createTravelService(deps: any) {
      *   - status=0 表示这一程已结算完，不能再领；
      *   - 已领过的结算单标识（claimedSettleKeys）不再判待领，服务端丢标记也稳。
      */
+    /**
+     * 是否还有行程在路上。
+     * TravelData 没有单独的「旅行中」布尔：狗状态 state=2 是权威判据，
+     * trip 的出发/结束时刻做兜底（回包里时间缺失时只看狗状态）。
+     */
+    function journeyInProgress(data: any): boolean {
+        const trip = data?.trip || {};
+        const states = Array.isArray(trip.dog_states) ? trip.dog_states : [];
+        if (states.some((slot: any) => num(slot.state) === 2)) return true;
+        const begin = Number(str(trip.begin_time) || 0) || Number(str(trip.field_3) || 0);
+        const end = Number(str(trip.end_time) || 0) || Number(str(trip.field_4) || 0);
+        if (begin <= 0 || end <= 0) return false;
+        // 刚出发的几秒内 end_time 可能还没填，回包里 begin==end（实网 PlaceItem 回包就是这样），
+        // 这种情况必须算「在路上」，否则会被判成待结算、页面反而挡住下一次出发。
+        if (end <= begin) return true;
+        return end > getServerTimeSec();
+    }
+
     function settleIsPending(data: any): boolean {
         const settle = data?.settle;
-        if (!settle || typeof settle !== 'object') return false;
-        const cities = Array.isArray(settle.cities) ? settle.cities : [];
-        if (!cities.length) return false;
-        if (num(data?.status) <= 0) return false;
-        const flag = settle.field_1;
+        const cities = Array.isArray(settle?.cities) ? settle.cities : [];
+        const flag = settle?.field_1;
         const flagLen = flag == null ? 0 : Number(flag.length || 0);
+        // 0x65 = 服务端下发的「已领」硬标记
         if (flagLen > 0) return false;
-        return !claimedSettleKeys.has(settleKey(data));
+        // 行程序号 <= 0 = 这一程已结算完（领取成功后服务端把 status 归 0）
+        if (num(data?.status) <= 0) return false;
+        // 还在路上时 status 同样 >0，这时不能领结算
+        if (journeyInProgress(data)) return false;
+        if (cities.length) return !claimedSettleKeys.has(settleKey(data));
+        // 2026-12-12 实测：归家待结算时 settle.cities 可能整段不下发（status=4、没有狗在路上）。
+        // 只按 cities 判断会漏判 → 页面不显示「领取」、PlaceItem 被 1049003「当前不能调整行囊」拒绝。
+        // 行程序号 >0 且没有狗在路上，就是有一份待领结算。
+        return true;
     }
 
     function tripDto(data: any) {
@@ -848,16 +872,41 @@ function createTravelService(deps: any) {
             fail('同游好友 uid 无效', 'TRAVEL_INPUT_INVALID');
         if (companionUid && !inviteCode)
             fail('同游出发缺少邀请码', 'TRAVEL_INPUT_INVALID');
+        // 出发请求体：1049003 兜底时要用同一份行囊原样重发，所以单独抽出来。
+        const sendPlace = () => rpc('PlaceItem', 'TravelPlaceItemRequest', 'TravelPlaceItemReply', {
+            food: { id: picking.foodId, count: picking.foodCount },
+            // 没玩具就不发这个子消息：proto3 会省略 undefined，服务端按空行囊位处理。
+            toy: picking.toyId ? { id: picking.toyId, count: picking.toyCount } : undefined,
+            dog_id: picking.dogId,
+            companion_uid: companionUid || 0,
+            companion_flag: companionUid ? 1 : 0,
+            invite_code: companionUid ? inviteCode : '',
+        });
         return serializeMutation(async () => {
-            const reply = await rpc('PlaceItem', 'TravelPlaceItemRequest', 'TravelPlaceItemReply', {
-                food: { id: picking.foodId, count: picking.foodCount },
-                // 没玩具就不发这个子消息：proto3 会省略 undefined，服务端按空行囊位处理。
-                toy: picking.toyId ? { id: picking.toyId, count: picking.toyCount } : undefined,
-                dog_id: picking.dogId,
-                companion_uid: companionUid || 0,
-                companion_flag: companionUid ? 1 : 0,
-                invite_code: companionUid ? inviteCode : '',
-            });
+            let reply: any;
+            let autoSettled = false;
+            try {
+                reply = await sendPlace();
+            } catch (error: any) {
+                // 1049003「当前不能调整行囊」在实网就是「上一趟游历结算没领」（2026-12-12 复现：
+                // status=4 待结算时点出发必报这个码，手动 ClaimSettle 后立刻能出发）。
+                // 兜底：既然这个码明确指向未结算，就不再问判据，直接补领一次；
+                // 真领到了就把同一份行囊原样重发，用户不用自己去点「领取」。
+                // 注意不能调 claimTravelSettle()：它也走 serializeMutation，在本次临界区内再入会互相排死。
+                if (!/code=1049003/.test(String(error?.message || '')))
+                    throw error;
+                const claim = await claimSettleOnce();
+                if (!claim.claimed) throw error;
+                autoSettled = true;
+                try {
+                    reply = await sendPlace();
+                } catch (retryError: any) {
+                    // 补领成功但重发仍被 1049003 拒：给一句能照做的提示，别只留服务端原文。
+                    if (/code=1049003/.test(String(retryError?.message || '')))
+                        fail('上一趟行程的游历结算还没领取，领取后再出发', 'TRAVEL_SETTLE_PENDING');
+                    throw retryError;
+                }
+            }
             const data = plainReply(reply);
             // TravelData.status（field 3）是行程序号不是状态枚举：第 1 次旅行中=1、
             // 领完结算=0、第 2 次出发=2。拿它判成败会把一天内的第 2 次出发
@@ -870,7 +919,9 @@ function createTravelService(deps: any) {
                 || (Array.isArray(trip.dog_states)
                     && trip.dog_states.some((slot: any) => num(slot?.state) === 2));
             if (!departed) fail('出发未被服务端接受，请刷新后重试', 'TRAVEL_REJECTED');
-            return tripDto(data);
+            const dto = tripDto(data);
+            // autoSettled：本次出发途中自动补领了上一趟结算，前端/自动化据此换一句提示。
+            return autoSettled ? { ...dto, autoSettled: true } : dto;
         });
     }
 
@@ -1104,22 +1155,40 @@ function createTravelService(deps: any) {
      */
     async function claimTravelSettle() {
         return serializeMutation(async () => {
-            let reply: any;
-            try {
-                reply = await rpc('ClaimSettle', 'TravelClaimSettleRequest', 'TravelClaimSettleReply', {});
-            } catch (error: any) {
-                const text = String(error?.message || error || '');
-                if (!/1049013|没有可领取的结算/.test(text)) throw error;
-                let data: any = null;
-                try { data = plainReply(await readInfo()); }
-                catch { /* 读状态失败也不影响后续按 status / 缓存判定 */ }
-                if (data) markSettleClaimed(data);
-                return { ok: true, alreadyClaimed: true, trip: data ? tripDto(data) : null };
-            }
-            const data = plainReply(reply);
-            markSettleClaimed(data);
-            return { ok: true, trip: tripDto(data) };
+            const result = await claimSettleOnce();
+            // 对外沿用旧语义：1049013（没有可领）也算 ok，只是标记 alreadyClaimed，
+            // 让自动化不再每轮重复领；是否真的解锁了行囊看 claimed。
+            return result.claimed
+                ? { ok: true, trip: result.trip }
+                : { ok: true, alreadyClaimed: true, trip: result.trip };
         });
+    }
+
+    /**
+     * 领取一次游历结算（**不串行**）。
+     *
+     * 单独拆出来是给 placeItem 用的：placeItem 已经在自己那一格 mutation 临界区里，
+     * 若改调 claimTravelSettle() 会再进一次 serializeMutation，两次请求互相排队即死锁。
+     *
+     * claimed=true 表示服务端真的受理了（回包 status 归 0）；
+     * claimed=false 表示回 1049013「没有可领取的结算」——行囊依旧锁着，重发出发也没意义。
+     */
+    async function claimSettleOnce(): Promise<{ claimed: boolean, trip: any }> {
+        let reply: any;
+        try {
+            reply = await rpc('ClaimSettle', 'TravelClaimSettleRequest', 'TravelClaimSettleReply', {});
+        } catch (error: any) {
+            const text = String(error?.message || error || '');
+            if (!/1049013|没有可领取的结算/.test(text)) throw error;
+            let data: any = null;
+            try { data = plainReply(await readInfo()); }
+            catch { /* 读状态失败也不影响后续按 status / 缓存判定 */ }
+            if (data) markSettleClaimed(data);
+            return { claimed: false, trip: data ? tripDto(data) : null };
+        }
+        const data = plainReply(reply);
+        markSettleClaimed(data);
+        return { claimed: true, trip: tripDto(data) };
     }
 
     /**
