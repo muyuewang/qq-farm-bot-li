@@ -4,7 +4,18 @@ const assert = require('node:assert/strict');
 const { getChannel, listChannels, defaultChannel, CHANNELS, isChannelAvailable } = require('../dist/services/wx-login/channels/registry');
 const { CookieJar } = require('../dist/services/wx-login/channels/http');
 const { loginBufferHostAppId } = require('../dist/services/wx-login/channels/types');
-const { WxLoginService } = require('../dist/services/wx-login/service');
+const { guidRegistrar, newAppStoreGuid, YYB_CLIENT_UA, WEIXIN_REFERER } = require('../dist/services/wx-login/channels/appstore');
+const { encodeClientFrame, parseWsUrl } = require('../dist/services/wx-login/channels/ws');
+const { ChannelExchangeError } = require('../dist/services/wx-login/channels/types');
+const { WxLoginService, describeChannelError } = require('../dist/services/wx-login/service');
+
+/** 替换 guid 注册入口为桩，测试不连真实 WebSocket 网关。 */
+function stubGuidRegistrar(task) {
+    const original = guidRegistrar.current;
+    const registered = [];
+    guidRegistrar.current = async (guid) => { registered.push(guid); };
+    return Promise.resolve(task()).finally(() => { guidRegistrar.current = original; }).then((value) => ({ value, registered }));
+}
 
 /** 构造 loginBuffer：base64(protobuf)，field 3 是宿主 AppID。 */
 function pbBytes(field, value) {
@@ -37,22 +48,23 @@ function withFetch(impl, task) {
     return Promise.resolve(task()).finally(() => { globalThis.fetch = original; });
 }
 
-test('渠道注册表：手游助手 → 雷电 → 应用宝(已失效)，默认手游助手', () => {
-    assert.deepEqual(listChannels().map(item => item.id), ['gameassist', 'ldplayer', 'appstore']);
-    assert.equal(defaultChannel(), 'gameassist');
-    assert.equal(getChannel().id, 'gameassist');
+test('渠道注册表：应用宝(默认) → 手游助手 → 雷电', () => {
+    assert.deepEqual(listChannels().map(item => item.id), ['appstore', 'gameassist', 'ldplayer']);
+    assert.equal(defaultChannel(), 'appstore');
+    assert.equal(getChannel().id, 'appstore');
     assert.equal(getChannel('ldplayer').canRefresh, false);
     assert.equal(getChannel('gameassist').canRefresh, true);
+    assert.equal(getChannel('appstore').canRefresh, true);
     assert.deepEqual(
         Object.fromEntries(listChannels().map(item => [item.id, item.available])),
-        { gameassist: true, ldplayer: true, appstore: false },
+        { gameassist: true, ldplayer: true, appstore: true },
     );
     assert.equal(isChannelAvailable('gameassist'), true);
     assert.equal(isChannelAvailable('ldplayer'), true);
-    assert.equal(isChannelAvailable('appstore'), false);
+    assert.equal(isChannelAvailable('appstore'), true);
     assert.equal(isChannelAvailable('unknown'), false);
     // 显式传未知渠道回落默认，避免旧账号/脏参数把扫码打挂。
-    assert.equal(getChannel('unknown').id, 'gameassist');
+    assert.equal(getChannel('unknown').id, 'appstore');
     assert.equal(CHANNELS.gameassist.label, '腾讯手游助手');
     assert.equal(CHANNELS.ldplayer.label, '雷电模拟器');
     assert.equal(CHANNELS.appstore.label, '应用宝');
@@ -80,10 +92,17 @@ test('各渠道 OAuth 参数符合渠道要求', () => {
     assert.equal(ldplayer.searchParams.get('appid'), 'wx56135c126042c9e7');
     assert.match(ldplayer.searchParams.get('redirect_uri'), /ldmnq\.com/);
     assert.match(ldplayer.searchParams.get('scope'), /snsapi_runtime_pcsdk/);
+});
 
-    const appstore = new URL(getChannel('appstore').buildOAuth().url);
-    assert.equal(appstore.searchParams.get('appid'), 'wxd44977328b36e647');
-    assert.match(appstore.searchParams.get('redirect_uri'), /pcyyb_oauth/);
+test('应用宝：guid 先注册再进 OAuth 地址，state 就是 guid', async () => {
+    const { value: spec, registered } = await stubGuidRegistrar(async () => getChannel('appstore').buildOAuth());
+    assert.equal(registered.length, 1);
+    assert.match(registered[0], /^[0-9a-f]{32}$/);
+    const url = new URL(spec.url);
+    assert.equal(url.searchParams.get('appid'), 'wxd44977328b36e647');
+    assert.match(url.searchParams.get('redirect_uri'), /pcyyb_oauth/);
+    assert.equal(url.searchParams.get('state'), registered[0], 'OAuth state 必须等于注册的 guid');
+    assert.equal(spec.state, registered[0]);
 });
 
 test('Cookie 罐按域隔离，父域 cookie 可被子域读取', () => {
@@ -179,12 +198,61 @@ test('腾讯手游助手：回调缺少运行时授权时拒绝', async () => {
     );
 });
 
-test('service：失效渠道不能创建扫码会话，雷电不能走自动连回', async () => {
+test('service：应用宝可创建扫码会话（guid 注册桩），雷电不能走自动连回', async () => {
     const service = new WxLoginService();
-    await assert.rejects(() => service.createQrSession('appstore'), /已停用/);
+    const originalFetch = global.fetch;
+    // 二维码页 + 二维码图片。
+    global.fetch = async (url) => {
+        if (String(url).includes('open.weixin.qq.com')) {
+            return response('<img src="https://open.weixin.qq.com/connect/qrcode/uuid-value">', [], 200);
+        }
+        return response(Buffer.from([0x89, 0x50]), [], 200);
+    };
+    try {
+        const { value, registered } = await stubGuidRegistrar(() => service.createQrSession('appstore'));
+        const session = value.session;
+        assert.equal(session.channel, 'appstore');
+        assert.equal(session.state, registered[0], '会话 state 即注册的 guid');
+        assert.equal(registered[0].length, 32);
+    }
+    finally {
+        global.fetch = originalFetch;
+    }
     await assert.rejects(() => service.refreshOAuthToken({
         openid: 'o', refreshtoken: 'r', accesstoken: 'a', provider: 'ldplayer',
     }), /一次性票据/);
+});
+
+test('guid 注册与 state 校验失败转成可操作的中文提示', () => {
+    const channel = getChannel('appstore');
+    const noPong = new ChannelExchangeError('appstore', 'guid_register', 'WeChat client GUID registration did not receive pong');
+    assert.match(describeChannelError(channel, noPong), /guid 激活未收到网关应答/);
+    const badState = new ChannelExchangeError('appstore', 'oauth_callback', 'WeChat authorization state is invalid');
+    assert.match(describeChannelError(channel, badState), /状态校验失败，请重新打开二维码/);
+});
+
+test('WebSocket 帧编码与 URL 解析', () => {
+    // PING 控制帧：FIN|opcode=0x89，掩码位 + 负载长度，负载已按 RFC 6455 掩码。
+    const frame = encodeClientFrame(0x9, Buffer.from('{"guid":"ab"}'));
+    assert.equal(frame[0], 0x89);
+    assert.equal(frame[1] & 0x80, 0x80, '客户端帧必须带掩码');
+    assert.equal(frame[1] & 0x7f, 13);
+    assert.equal(frame.length, 2 + 4 + 13);
+    // 长负载走 16 位长度扩展。
+    const long = encodeClientFrame(0x9, Buffer.alloc(300));
+    assert.equal(long[1] & 0x7f, 126);
+    assert.equal(long.readUInt16BE(2), 300);
+    // URL 解析。subscribe 的 wss 主机是 yybadaccessuse（与 HTTP 的 yybadaccess 不同域）。
+    const parsed = parseWsUrl('wss://yybadaccessuse.3g.qq.com/pcyyb/subscribe');
+    assert.deepEqual(parsed, { host: 'yybadaccessuse.3g.qq.com', port: 443, path: '/pcyyb/subscribe', tls: true });
+    assert.throws(() => parseWsUrl('http://example.com'), /unsupported WebSocket scheme/);
+});
+
+test('应用宝 guid 与常量形态', () => {
+    assert.match(newAppStoreGuid(), /^[0-9a-f]{32}$/);
+    assert.notEqual(newAppStoreGuid(), newAppStoreGuid(), '每次扫码用新 guid');
+    assert.equal(YYB_CLIENT_UA, 'YYBAppClient/5.10.8200.6949');
+    assert.equal(WEIXIN_REFERER, 'https://open.weixin.qq.com/');
 });
 
 test('service：历史账号（无 provider）按应用宝端点续期，手游助手走 syzs', async () => {

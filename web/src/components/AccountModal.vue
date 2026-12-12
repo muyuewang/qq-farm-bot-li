@@ -66,20 +66,20 @@ async function loadWxChannels() {
     if (!data?.ok || !Array.isArray(list))
       return
     wxChannels.value = list as WxScanChannel[]
-    // 编辑态优先沿用账号原来的可用渠道，其次用服务端默认（腾讯手游助手）。
+    // 编辑态优先沿用账号原来的可用渠道，其次用服务端默认（PC 应用宝）。
     const preferred = String(props.editData?.wxLoginProvider || '')
     const usable = (id: string) => list.some((item: any) => item.id === id && item.available)
     if (preferred && usable(preferred))
       wxChannel.value = preferred
     else if (!usable(wxChannel.value))
-      wxChannel.value = String(data.data.default_channel || list.find((item: any) => item.available)?.id || 'gameassist')
+      wxChannel.value = String(data.data.default_channel || list.find((item: any) => item.available)?.id || 'appstore')
   }
   catch {
     if (!wxChannels.value.length) {
       wxChannels.value = [
+        { id: 'appstore', label: '应用宝', description: '微信扫码 · 需小游戏权限', can_refresh: true, available: true },
         { id: 'gameassist', label: '腾讯手游助手', description: '微信扫码 · 支持自动连回', can_refresh: true, available: true },
         { id: 'ldplayer', label: '雷电模拟器', description: '微信扫码 · 一次性票据，掉线需重扫', can_refresh: false, available: true },
-        { id: 'appstore', label: '应用宝', description: '授权入口已停用', can_refresh: true, available: false },
       ]
     }
   }

@@ -1,14 +1,32 @@
 # 微信连接适配与掉线诊断
 
+## 2026-12-12 应用宝扫码链路修复（重新启用）
+
+应用宝渠道此前因 `pcyyb_oauth` 统一返回 `403 / -107` 被标记失效。经真实抓包定位，403 并非入口关闭，而是该 handler 在授权分支同时校验 5 项，缺任意一项即拒绝：
+
+1. **guid 激活**：扫码前须连 `wss://yybadaccessuse.3g.qq.com/pcyyb/subscribe`（注意 wss 主机是 `yybadaccessuse`，比 HTTP 接口域 `yybadaccess.3g.qq.com` 多一个 `use`，连错主机网关直接 404），发 WebSocket PING 控制帧（opcode 0x09，负载 `{"guid":"<guid>","type":2}`）并等到服务端 PONG（opcode 0x0a）；guid 为 32 位小写十六进制。
+2. **state 与 Cookie 一致**：`qrconnect` 与 `pcyyb_oauth` 的 `state` 必须等于请求携带的 `Cookie: guid`。
+3. **客户端 UA**：`YYBAppClient/5.10.8200.6949`。
+4. **Referer**：OAuth 回调需带 `Referer: https://open.weixin.qq.com/`。
+5. **scope Cookie 引号**：回调 `Set-Cookie: scope="snsapi_login,…"` 外层带双引号，解析时先去掉。
+
+实现落点：
+
+- 新增 `channels/ws.ts`：极简原生 TLS WebSocket（握手 + 单帧 + 等应答即断开），仅服务 guid 注册。
+- `channels/appstore.ts`：`newAppStoreGuid()` + `registerAppStoreGuid()`（测试可经 `guidRegistrar.current` 注入桩）；`buildOAuth` 改为异步——先注册 guid 再生成 OAuth 地址，`state` 即 guid；`exchange` 把 guid 写入会话 Cookie 并带桌面 UA 与微信 Referer。
+- `channels/types.ts`：`ScanChannel.buildOAuth` 允许返回 Promise（渠道可能需要先做异步激活）。
+- `channels/http.ts`：`CookieJar.absorb` 对带双引号的 cookie 值先去引号再入库（通用修复）。
+- `registry.ts`：`UNAVAILABLE` 清空，应用宝恢复可用；默认渠道仍为腾讯手游助手。
+
 ## 2026-12-11 微信扫码渠道抽象层
 
-应用宝授权入口 `pcyyb_oauth` 对任何 code 统一返回 `403 / -107`，但同一宿主的取 `loginBuffer` 接口仍可用。因此把扫码流程从「写死应用宝」拆成渠道层，界面下拉可选：
+应用宝授权入口 `pcyyb_oauth` 在未补齐 guid 激活等校验时统一返回 `403 / -107`（见上节修复），但同一宿主的取 `loginBuffer` 接口一直可用。因此把扫码流程从「写死应用宝」拆成渠道层，界面下拉可选：
 
 | 顺序 | 渠道 id | 展示 | 状态 |
 | --- | --- | --- | --- |
 | 1 | `gameassist` | 腾讯手游助手 | **默认**，支持自动连回 |
 | 2 | `ldplayer` | 雷电模拟器 | 可用，一次性票据，掉线需重扫 |
-| 3 | `appstore` | 应用宝(已失效) | 置灰，接口拒绝创建任务 |
+| 3 | `appstore` | 应用宝 | 2026-12-12 修复后恢复可用 |
 
 - 后端唯一改动点是 `core/src/services/wx-login/channels/registry.ts`：`CHANNELS` 注册实现、`CHANNEL_ORDER` 决定下拉顺序、`UNAVAILABLE` 标记失效、`DEFAULT_CHANNEL` 设默认。也可用环境变量 `WX_SCAN_CHANNEL` 覆盖默认（显式传参优先）。
 - **新增渠道步骤**：在 `channels/` 下新增一个实现 `ScanChannel` 的文件（`buildOAuth` 生成二维码页、`exchange` 把 code 换成 `loginBuffer` 与长效凭据，可选 `refresh` 实现滚动续期）→ 在 `CHANNELS` 与 `CHANNEL_ORDER` 各加一行。`service.ts`、路由、前端下拉都不用改。
