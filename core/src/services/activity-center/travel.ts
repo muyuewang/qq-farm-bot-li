@@ -613,21 +613,20 @@ function createTravelService(deps: any) {
             (data?.trip?.owned_dogs || []).map((slot: any) => [str(slot.dog_id), Number(str(slot.state) || 0)] as [string, number]),
         );
         /**
-         * 同行好友：TravelData.field 11 是 repeated {uid,nickname,avatar,flag}
-         * （2026-12-11「信.har」实测 {1:1224669173, 2:"非仙", 3:头像, 4:1}），人数 = 列表长度。
-         * 服务端不发名单的旧场景，再从 ListSentInvites 的 state=6 行兜底。
+         * 同行好友：只认 GetTravelInfo 实时下发的 TravelData.field 11
+         * （repeated {uid,nickname,avatar,flag}，2026-12-11「信.har」实测 {1:1224669173, 2:"非仙", 3:头像, 4:1}）。
+         * 它是**当前行程**的同行名单且双向生效（你邀请被接受 / 别人邀请你被接受都会进这里）：
+         * 同一次行程中途从空 {4:1} 变成 {非仙,…}（h1 ts 1796972388 → xin1 ts 1796983110）。
+         * 不能拿 ListSentInvites 的 state=6 行兜底——那是好友列表里的持久结伴标记，
+         * 单人出行时会把历史结伴好友误展示成本次同行者（2026-12-12 用户实测踩坑）。
          */
-        const wireCompanions = (data?.companions || [])
+        const companions = (data?.companions || [])
             .map((row: any) => ({
                 uid: str(row.uid),
                 nickname: String(row.nickname || ''),
                 avatar: String(row.avatar || ''),
             }))
             .filter((row: any) => row.uid && row.uid !== '0');
-        const sentCompanions = (invites.sent || [])
-            .filter((row: any) => Number(row.state) === FRIEND_STATE.COMPANION)
-            .map((row: any) => ({ uid: row.uid, nickname: row.nickname, avatar: row.avatar }));
-        const companions = wireCompanions.length ? wireCompanions : sentCompanions;
         const companionCount = companions.length;
         // 宠物游历等级：basic.field 1 = 等级、field 2 = 当前等级内的经验（结算 259 经验后 1→2、余 59）。
         const level = Math.max(1, num(data?.basic?.level) || 1);
@@ -786,7 +785,7 @@ function createTravelService(deps: any) {
             })),
             invites: {
                 ...invites,
-                /** 正在同游的好友（TravelData.field 11，兜底用 ListSentInvites state=6） */
+                /** 正在同游的好友（只认 GetTravelInfo 实时下发的 TravelData.field 11） */
                 companions,
                 inviteCode: String(data?.invite_code || ''),
                 companionCount,
