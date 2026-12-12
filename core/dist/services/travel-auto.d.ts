@@ -29,7 +29,13 @@ export declare function canTravelIgnoringGuard(dog: any): boolean;
  * state 有可能先归 0 而倒计时还没走完（或反过来），两处任一命中都不出游。
  */
 export declare function canTravel(dog: any): boolean;
-/** 能看护的狗：除出游狗之外、已解锁且不在旅行/休息/疲劳中的空闲狗。 */
+/**
+ * 能挑起看护位的狗：已解锁、不是本次出游的那只、不在旅行/守护/疲劳。
+ *
+ * 休息中的狗**也算**：2026-12-12 实网验证，休息剩余 182 分钟的斑点狗发 DeployDog
+ * 服务端直接受理（200，current_dog_id 变成它）。「不能出游」不等于「不能看家」，
+ * 早先把它排除会让「一只出游 + 一只休息」的号白丢一个守护位。
+ */
 export declare function canGuard(dog: any, tripDogId: string): boolean;
 /** 已解锁的高等级食物优先；库存为 0 时只在允许该货币购买时作为候选。 */
 export declare function pickTravelFood(state: any, automation: any): any | null;
