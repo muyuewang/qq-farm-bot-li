@@ -243,6 +243,11 @@ message TravelFriend {
 
 message TravelInvite {
     TravelFriend friend = 1;
+    // 待响应邀请标记：我向该好友发出邀请、对方还没处理时下发 1。
+    // 2026-12-11「travel-capture」实测：SendInvite 成功（status=1）后 3 分钟，
+    // 该好友这一行从 {1,5} 变成 {1,2=1,5}，state 仍是 1；此后 state 才随对方行为变化。
+    // → 判断「已邀请待响应」看这个字段，不能看 state。
+    int64 pending = 2;
     // 仅 state=3（好友在旅行中）时下发：好友本次出发时刻 / 预计归家时刻。
     // 2026-12-11 15:04 实测：1796962642 → 1796975890，界面显示「旅行中 2时44分」= now - begin_time。
     int64 begin_time = 3;

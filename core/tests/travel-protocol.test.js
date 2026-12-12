@@ -612,28 +612,53 @@ test('同游邀请窗口：第 2 次出发（status=2）且出发未超 1 小时
     assert.equal((await stale.service.getTravelActivity(undefined)).invites.inviteOpen, false, '超时窗口关闭');
 });
 
-test('SendInvite 回 status=3 时回读邀请列表核实，不凭单字段判死', async () => {
+test('SendInvite 回 status=3/4 时回读邀请列表核实，不凭单字段判死', async () => {
     const types = await loadTypes();
     const SendReply = types.TravelSendInviteReply;
     const ListReply = types.TravelListSentInvitesReply;
-    const sendHex = Buffer.from(SendReply.encode(SendReply.fromObject({ status: 3, expire_minutes: 30 })).finish()).toString('hex');
-    const sentHex = (state) => Buffer.from(ListReply.encode(ListReply.fromObject({
-        invites: [{ friend: { uid: '1006806548', nickname: '风筝有风' }, state }],
+    const sendHex = (status) => Buffer.from(SendReply.encode(SendReply.fromObject({ status, expire_minutes: 30 })).finish()).toString('hex');
+    const sentHex = ({ state = 1, pending = 0 } = {}) => Buffer.from(ListReply.encode(ListReply.fromObject({
+        invites: [{ friend: { uid: '1006806548', nickname: '风筝有风' }, state, pending }],
         total: 1,
     })).finish()).toString('hex');
 
-    // status=3 但列表显示该好友邀请已在待响应（state=2）→ 邀请实际已建立，放行
-    const ok = buildHarness(types, { ...replies, SendInvite: sendHex, ListSentInvites: sentHex(2) });
-    const result = await ok.service.sendTravelInvite('acc1', '1006806548');
-    assert.equal(result.status, 3);
-    assert.ok(result.note, '附带「等待响应」说明');
+    // status=4 且列表带「待响应」标记（field 2=1）、state 仍是 1 → 邀请实际已发出，放行
+    // 依据：抓包里 SendInvite 成功后该行新增 field 2=1，state 不变；state 不能当待响应判据。
+    const pendingHarness = buildHarness(types, { ...replies, SendInvite: sendHex(4), ListSentInvites: sentHex({ state: 1, pending: 1 }) });
+    const result = await pendingHarness.service.sendTravelInvite('acc1', '1006806548');
+    assert.equal(result.status, 4);
+    assert.match(result.note, /等待好友响应/);
 
-    // status=3 且列表仍是可邀请（state=1）→ 真失败，报错带上好友状态便于定位
-    const bad = buildHarness(types, { ...replies, SendInvite: sendHex, ListSentInvites: sentHex(1) });
+    // status=3 且列表显示已结伴（state=6）→ 已是搭子，放行但提示无需重复邀请
+    const mateHarness = buildHarness(types, { ...replies, SendInvite: sendHex(3), ListSentInvites: sentHex({ state: 6 }) });
+    const mate = await mateHarness.service.sendTravelInvite('acc1', '1006806548');
+    assert.match(mate.note, /结伴好友/);
+
+    // status=4 且列表既无待响应也没结伴（state=1, pending=0）→ 真失败，报错带上好友状态便于定位
+    const bad = buildHarness(types, { ...replies, SendInvite: sendHex(4), ListSentInvites: sentHex({ state: 1 }) });
     await assert.rejects(
         () => bad.service.sendTravelInvite('acc1', '1006806548'),
-        err => /status=3/.test(err.message) && /状态 1/.test(err.message),
+        err => /status=4/.test(err.message) && /状态 1/.test(err.message),
     );
+});
+
+test('好友列表：pending=1 的行标成「已邀请」，state=6 单独透出结伴关系', async () => {
+    const types = await loadTypes();
+    const ListReply = types.TravelListSentInvitesReply;
+    const body = Buffer.from(ListReply.encode(ListReply.fromObject({
+        invites: [
+            { friend: { uid: '1006806548', nickname: '风筝有风' }, state: 1, pending: 1 },
+            { friend: { uid: '1294440573', nickname: '封心' }, state: 6 },
+        ],
+        total: 2,
+    })).finish()).toString('hex');
+    const { service } = buildHarness(types, { ...replies, ListSentInvites: body });
+    const dto = await service.getTravelActivity();
+    const rows = dto.invites.sent;
+    assert.equal(rows.find(row => row.uid === '1006806548').pending, true, '待响应标记原样透传');
+    assert.equal(rows.find(row => row.uid === '1294440573').state, 6);
+    assert.equal(rows.find(row => row.uid === '1294440573').pending, false);
+    assert.equal(dto.invites.companions.length, 0, 'state=6 不等于本次同行，名单仍为空');
 });
 
 test('ClaimSettle 请求体为空，回包是全量 TravelData（与 GetTravelInfo 同构）', async () => {
