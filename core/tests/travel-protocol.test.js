@@ -57,11 +57,15 @@ const decode = (types, name, body) => types[`Travel${name}`].toObject(
 /** 把 DTO 从依赖里解耦：只需要 sendMsgAsync 回放 fixture，其余给最小实现。 */
 function buildHarness(types, replies, errors = {}) {
     const sent = [];
+    const attempts = {};
     const service = createTravelService({
         types,
         sendMsgAsync: async (serviceName, method, body) => {
             sent.push({ serviceName, method, body: Buffer.from(body) });
-            const failure = errors[method];
+            const attempt = (attempts[method] = (attempts[method] || 0) + 1);
+            // errors[method] 可以是数组：按第 N 次调用取，用于「首次 1049003 → 补领 → 重发」这类序列
+            const spec = errors[method];
+            const failure = Array.isArray(spec) ? spec[attempt - 1] : spec;
             if (failure) return { body: Buffer.alloc(0), meta: { error_code: failure.code, error_message: failure.message || '' } };
             const body_ = replies[method];
             if (!body_) throw new Error(`fixture 缺少 ${method} 回包`);
@@ -203,6 +207,68 @@ test('PlaceItem 回包没有行程时间也没有旅行中的狗时仍判失败'
         () => service.placeTravelItem(undefined, { foodId: '8010011', dogId: '90031' }),
         /出发未被服务端接受/,
     );
+});
+
+// 2026-12-12 实网：归家待结算时点出发必回 1049003「当前不能调整行囊」，
+// 手动 ClaimSettle 后同一份行囊立刻能出发。所以这个码要当成「明确没结算」，
+// 就地补领一次再原样重发，别让用户自己去点「领取」。
+test('出发撞到 1049003：自动补领游历结算并原样重发一次', async () => {
+    const types = await loadTypes();
+    const harness = buildHarness(
+        types,
+        {
+            PlaceItem: fixture.replies.PlaceItem,
+            ClaimSettle: travelInfoHex(types, { settle: 'claimed', status: 0 }),
+        },
+        // 只有第 1 次 PlaceItem 被拒，补领后的第 2 次放行
+        { PlaceItem: [{ code: 1049003, message: '当前不能调整行囊' }] },
+    );
+    const trip = await harness.service.placeTravelItem(undefined, {
+        foodId: '8010011', toyId: '70110003', dogId: '90031',
+    });
+    assert.deepEqual(
+        harness.sent.map(entry => entry.method),
+        ['PlaceItem', 'ClaimSettle', 'PlaceItem'],
+        '顺序必须是 出发失败 → 补领 → 重发',
+    );
+    assert.equal(trip.autoSettled, true, '前端据此改提示：「已自动领取上一趟游历结算」');
+    assert.equal(trip.beginTime, 1796959048, '重发成功的回包照常解析行程');
+    const places = harness.sent.filter(entry => entry.method === 'PlaceItem');
+    assert.equal(places[1].body.toString('hex'), places[0].body.toString('hex'), '重发用的是同一份行囊');
+});
+
+test('1049003 但服务端回「没有可领的结算」：不重发，如实抛原始错误', async () => {
+    const types = await loadTypes();
+    const harness = buildHarness(
+        types,
+        { PlaceItem: fixture.replies.PlaceItem, GetTravelInfo: fixture.replies.GetTravelInfo },
+        {
+            PlaceItem: [{ code: 1049003, message: '当前不能调整行囊' }],
+            ClaimSettle: { code: 1049013, message: '没有可领取的结算' },
+        },
+    );
+    await assert.rejects(
+        () => harness.service.placeTravelItem(undefined, { foodId: '8010011', dogId: '90031' }),
+        /1049003|当前不能调整行囊/,
+    );
+    assert.equal(
+        harness.sent.filter(entry => entry.method === 'PlaceItem').length, 1,
+        '领不到结算时不再重发出发，避免无意义写请求',
+    );
+});
+
+test('其它网关错误不触发补领（只有 1049003 才视为未结算）', async () => {
+    const types = await loadTypes();
+    const harness = buildHarness(
+        types,
+        { PlaceItem: fixture.replies.PlaceItem, ClaimSettle: travelInfoHex(types, { settle: 'claimed', status: 0 }) },
+        { PlaceItem: [{ code: 1049001, message: '行囊中的食物不足' }] },
+    );
+    await assert.rejects(
+        () => harness.service.placeTravelItem(undefined, { foodId: '8010011', dogId: '90031' }),
+        /1049001|食物不足/,
+    );
+    assert.equal(harness.sent.some(entry => entry.method === 'ClaimSettle'), false, '不该乱领结算');
 });
 
 test('旅行中的 GetTravelInfo 给出完整时间窗', async () => {
@@ -556,7 +622,7 @@ test('行囊购买：BuyGoodsRequest {goods_id:30001,num:1} 与抓包字节一�
 // ===== 游历结算 / 不带玩具出发（2026-12-11 15:21 抓包 + 逐帧对照） =====
 
 /** 构造一份 TravelData：settleClaimed=true 时带 0x65 已领标记。 */
-function travelInfoHex(types, { settle = 'pending', status = 1, beginTime = 0, endTime = 0 } = {}) {
+function travelInfoHex(types, { settle = 'pending', status = 1, beginTime = 0, endTime = 0, dogState = 3 } = {}) {
     const replyType = types.TravelGetTravelInfoReply;
     const settleData = settle === 'none' ? undefined : {
         field_1: settle === 'claimed' ? Buffer.from([0x65]) : Buffer.alloc(0),
@@ -569,7 +635,7 @@ function travelInfoHex(types, { settle = 'pending', status = 1, beginTime = 0, e
             basic: { level: 2, exp: 59 },
             trip: {
                 owned_dogs: [{ dog_id: 90031, state: 1796987128 }],
-                dog_states: [{ dog_id: 90031, state: 3 }],
+                dog_states: [{ dog_id: 90031, state: dogState }],
                 ...(beginTime > 0 ? { begin_time: String(beginTime) } : {}),
                 ...(endTime > 0 ? { end_time: String(endTime) } : {}),
             },
@@ -589,8 +655,44 @@ test('游历结算待领判据：settle.cities 非空且 field_1 没有 0x65 已
     const claimed = buildHarness(types, { ...replies, GetTravelInfo: travelInfoHex(types, { settle: 'claimed', status: 0 }) });
     assert.equal((await claimed.service.getTravelActivity(undefined)).settlePending, false);
 
-    const traveling = buildHarness(types, { ...replies, GetTravelInfo: travelInfoHex(types, { settle: 'none', status: 2 }) });
+    const now = 1796960000;
+    const traveling = buildHarness(types, { ...replies, GetTravelInfo: travelInfoHex(types, { settle: 'none', status: 2, dogState: 2, beginTime: now - 120, endTime: now + 3600 }) });
     assert.equal((await traveling.service.getTravelActivity(undefined)).settlePending, false);
+});
+
+test('settle 整段缺失时按行程序号兜底（2026-12-12 实网：status=4 待结算，漏判导致 PlaceItem 1049003）', async () => {
+    const types = await loadTypes();
+    const now = 1796960000;
+
+    // 实网现场：status=4、settle 不下发、所有狗都不在路上、end_time=0
+    const home = buildHarness(types, { ...replies, GetTravelInfo: travelInfoHex(types, { settle: 'none', status: 4 }) });
+    assert.equal((await home.service.getTravelActivity(undefined)).settlePending, true, '归家且有行程序号 = 待领');
+
+    // 领取成功后服务端把 status 归 0（实网 4 → 0）
+    const settled = buildHarness(types, { ...replies, GetTravelInfo: travelInfoHex(types, { settle: 'none', status: 0 }) });
+    assert.equal((await settled.service.getTravelActivity(undefined)).settlePending, false);
+
+    // 仍在路上时 status 同样 >0，但狗 state=2 且 end_time 未到 → 不能误判
+    const traveling = buildHarness(types, {
+        ...replies,
+        GetTravelInfo: travelInfoHex(types, { settle: 'none', status: 4, dogState: 2, beginTime: now - 600, endTime: now + 9324 }),
+    });
+    assert.equal((await traveling.service.getTravelActivity(undefined)).settlePending, false, '旅行中不领结算');
+
+    // 只有 end_time 在未来（狗状态没给 2）也要挡住
+    const byTime = buildHarness(types, {
+        ...replies,
+        GetTravelInfo: travelInfoHex(types, { settle: 'none', status: 4, beginTime: now - 600, endTime: now + 600 }),
+    });
+    assert.equal((await byTime.service.getTravelActivity(undefined)).settlePending, false, 'end_time 未到视为在路上');
+
+    // 刚出发：实网 PlaceItem 回包里 begin==end（1797065803），几秒后才补上真正结束时刻，
+    // 这段时间不能判成待结算，否则页面会挡住下一次出发。
+    const justStarted = buildHarness(types, {
+        ...replies,
+        GetTravelInfo: travelInfoHex(types, { settle: 'none', status: 5, beginTime: now - 2, endTime: now - 2 }),
+    });
+    assert.equal((await justStarted.service.getTravelActivity(undefined)).settlePending, false, 'begin==end 视为刚出发');
 });
 
 test('同游邀请窗口：第 2 次出发（status=2）且出发未超 1 小时可邀请', async () => {

@@ -409,6 +409,9 @@ async function startTrip(automation: any, deps: any, initialState: any, ctx: any
     }));
     if (!trip) return;
     summary.trip++;
+    // autoSettled：出发时撞到 1049003「当前不能调整行囊」，服务层已自动补领上一趟结算并重发成功。
+    if (trip.autoSettled)
+        tlog('出发前发现上一趟游历结算未领，已自动领取并重新出发', 'success', { action: 'auto-settle', dogId: dog.id });
     tlog(`已出发：「${dog.name || dog.id}」带「${food.name || food.id}」×1${toy ? ` + 「${toy.name || toy.id}」×1` : '（无玩具库存，不带玩具）'}`, 'success', {
         action: 'place-item', dogId: dog.id, foodId: food.id, toyId: toy ? toy.id : '',
     });

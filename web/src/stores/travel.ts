@@ -483,9 +483,14 @@ export const useTravelStore = defineStore('travel', () => {
         headers: { 'x-account-id': id },
         skipErrorToast: true,
       } as any)
+      const result = payload<any>(response)
       const extra = input.foodCount && input.foodCount > 1 ? `（${input.foodCount} 份食物）` : ''
-      toast.success(input.companionUid ? `已与好友结伴出发${extra}` : `已出发，宠物开始旅行${extra}`)
-      return payload<any>(response)
+      // autoSettled：上一次被「当前不能调整行囊」挡住时，后端已自动补领上一趟游历结算并重发
+      if (result?.autoSettled)
+        toast.success(`已自动领取上一趟游历结算，宠物已出发${extra}`)
+      else
+        toast.success(input.companionUid ? `已与好友结伴出发${extra}` : `已出发，宠物开始旅行${extra}`)
+      return result
     }, () => load(id, true))
   }
 
