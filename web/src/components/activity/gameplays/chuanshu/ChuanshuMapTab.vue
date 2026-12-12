@@ -380,13 +380,17 @@ function select(city: TravelCityDto) {
   display: grid;
   place-items: center;
   height: 104px;
+  flex: none;
   border-radius: 10px;
   background: var(--ui-surface-soft);
   overflow: hidden;
 }
+/* 用 max 约束代替 100%×100%：图片完整居中显示，任何场景都不会溢出裁切 */
 .detail__art img {
-  width: 100%;
-  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
   object-fit: contain;
 }
 .detail--lock .detail__art img {
