@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { TravelActivityDto, TravelDogDto, TravelFoodDto, TravelInviteDto, TravelLetterLogDto } from '@/stores/travel'
 import { computed, onUnmounted, ref, watch } from 'vue'
-import { GRAY_FILTER, travelAsset } from './assets'
+import { travelAsset } from './assets'
 
 const props = defineProps<{
   activity: TravelActivityDto | null
@@ -275,6 +275,10 @@ function dogTone(dog: TravelDogDto): DogTone {
  *
  * 抓包「看护和收回.har」：收回后 current_dog_id 清空，此时即使另一只狗在旅行中，
  * 也可以对空闲的这只调用 DeployDog 启用看护 —— 守护与旅行只对同一只狗互斥。
+ *
+ * 2026-12-12 实网验证：**休息中的狗也能启用看护**（对非仙的斑点狗 state=0、
+ * 休息剩余 182 分钟时发 DeployDog，服务端 200，current_dog_id 变成它）。
+ * 所以「不能出游」不等于「不能看家」，这里只排除旅行中、已在守护、疲劳中。
  * 已有守护狗时不再显示其它狗的入口，避免误切守护位。
  */
 const guardDog = computed(() => {
@@ -285,7 +289,7 @@ const guardDog = computed(() => {
 function canGuard(dog: TravelDogDto): boolean {
   if (!dog || !dog.unlocked)
     return false
-  if (dog.guarding || dog.busy || isResting(dog) || dog.fatigued)
+  if (dog.guarding || dog.busy || dog.fatigued)
     return false
   return !guardDog.value
 }
@@ -547,8 +551,11 @@ function submitPlace() {
   // 玩具是可选行囊位：没库存时允许不带玩具出发（与自动化的选法一致）
   if (!foodId.value || !dogId.value || running.value || settlePending.value)
     return
-  // 守护与旅行互斥：有狗在看家时必须先收回，否则服务端会直接拒绝
-  if (guardDog.value) {
+  // 守护与旅行只对**同一只狗**互斥（抓包「看护和收回.har」：另一只狗在旅行时
+  // 仍可对空闲狗 DeployDog）。所以只有选中的正好是看家那只时才需要先收回；
+  // 选了别的空闲狗就直接出发，不必打断用户去问「是否收回看家的狗狗」。
+  // 保留这个分支是给数据陈旧兜底：刚启用了看护、界面还没刷到时下拉里可能仍选中它。
+  if (guardDog.value && guardDog.value.id === dogId.value) {
     recallAsk.value = true
     return
   }
@@ -846,7 +853,7 @@ function submitInvite() {
       <div class="field">
         <div class="field__head">
           <span class="field__title">宠物犬<em>必选</em></span>
-          <span class="field__hint">空闲狗可点「看护」启用；守护中要先收回才能出游</span>
+          <span class="field__hint">能出游的狗带「加快」加成；休息中的狗也能点「看护」，守护中的要先收回才能出游</span>
         </div>
 
         <div v-if="guardDog" class="guardbar">
@@ -867,7 +874,11 @@ function submitInvite() {
             class="pick pick--dog"
             :class="[
               `pick--${dogTone(dog)}`,
-              { 'pick--on': dogId === dog.id && !dogBlocked(dog).value },
+              {
+                'pick--on': dogId === dog.id && !dogBlocked(dog).value,
+                // 这张卡上有可执行动作（收回 / 启用看护）：按钮用主色，别跟着卡片一起灰
+                'pick--action': dog.guarding || canGuard(dog),
+              },
             ]"
             role="button"
             :tabindex="dogBlocked(dog).value ? -1 : 0"
@@ -880,7 +891,6 @@ function submitInvite() {
                 :src="travelAsset(dog.image)"
                 alt=""
                 loading="lazy"
-                :style="dog.unlocked ? null : { filter: GRAY_FILTER }"
               >
               <span v-else class="pick__art-text">{{ dog.name.slice(0, 1) }}</span>
             </span>
@@ -1907,7 +1917,8 @@ function submitInvite() {
   cursor: pointer;
   transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
 }
-.pick:hover:not(:disabled):not(.pick--off) {
+/* 只有「能选中」的卡才给抬升反馈；未获得/休息/旅行中/守护中都不该看起来可点 */
+.pick:hover:not(.pick--off):not(.pick--lock):not(.pick--rest):not(.pick--trip):not(.pick--guard) {
   border-color: var(--ui-border-strong);
   transform: translateY(-1px);
 }
@@ -1916,26 +1927,65 @@ function submitInvite() {
   background: color-mix(in srgb, var(--chuanshu-accent-soft) 68%, var(--ui-surface-solid));
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--chuanshu-accent) 18%, transparent);
 }
-.pick--off {
-  cursor: not-allowed;
-  background: var(--ui-surface-soft);
-}
-/* 没库存 / 未解锁：整卡灰掉，和游戏里一致的置灰态 */
-.pick--off .pick__art,
-.pick--off .pick__body {
-  filter: grayscale(1);
-  opacity: 0.55;
-}
 .pick__stock {
   color: var(--ui-muted);
 }
-/* 未获得：唯一使用灰图/灰字的态 */
-.pick--lock {
+
+/* ─── 不可选：全站一套灰阶 ─────────────────────────────────────────────
+   触发条件不同但视觉必须一致：未解锁（食物 Lv 不够）、无库存（玩具 0）、
+   未获得（狗没激活）、休息/疲劳（狗不能出游）。
+
+   以前是两套写法：物品卡用 `浅底 + 实线边框 + 内容灰度`，狗卡（.pick--lock）
+   用 `整卡 opacity .5 + 虚线边` —— 整卡降透明把边框一起吃掉，于是同一排里
+   狗卡「看着没边框、颜色也不对」。
+   现在统一成：浅底 + 实线弱边框 + 灰图 + 弱化文字，整卡不降透明，
+   保证边框永远看得见；能点动的按钮由 .pick__guard 单独给实心主色，
+   不会跟着卡片变灰（休息中的狗仍可「启用看护」）。 */
+.pick--off,
+.pick--lock,
+.pick--rest {
   cursor: not-allowed;
-  border-style: dashed;
+  background: var(--ui-surface-soft);
+  border: 1px solid var(--ui-border);
+  border-style: solid;
+  opacity: 1;
+  box-shadow: none;
+  transform: none;
 }
-.pick--lock .pick__body b {
+/* 图灰程度：彻底不可用 = 全灰；休息/疲劳仍能看护 = 轻灰，别做得像报废 */
+.pick--off .pick__art img,
+.pick--lock .pick__art img {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+.pick--lock .pick__art img {
+  opacity: 0.45;
+}
+.pick--off .pick__art,
+.pick--lock .pick__art {
+  background: color-mix(in srgb, var(--ui-border) 30%, var(--ui-surface-soft));
+}
+/* 文字只弱化、不发糊：用 color 而不是整块 filter，徽章还得读得出来 */
+.pick--off .pick__body,
+.pick--lock .pick__body {
+  opacity: 0.75;
+}
+.pick--off .pick__body b,
+.pick--lock .pick__body b,
+.pick--off .pick__body small,
+.pick--lock .pick__body small {
   color: var(--ui-subtle);
+}
+/* 未获得的徽章也别留彩色，跟灰阶卡面统一；灰底上给白底+描边才看得清 */
+.pick--lock .pick__badges em,
+.pick--lock .pick__skills em {
+  filter: grayscale(1);
+  opacity: 0.85;
+}
+.pick--lock .badge--lock {
+  color: var(--ui-muted);
+  background: var(--ui-surface-solid);
+  border: 1px solid var(--ui-border);
 }
 /* 旅行中：蓝色，图片保持彩色 */
 .pick--trip {
@@ -1956,13 +2006,16 @@ function submitInvite() {
   border-color: color-mix(in srgb, #b4762b 44%, var(--ui-border));
   background: color-mix(in srgb, #b4762b 10%, var(--ui-surface-solid));
 }
-/* 待结算 / 疲劳：中性但不用灰图 */
-.pick--rest {
-  cursor: not-allowed;
-  background: var(--ui-surface-soft);
+/* 休息 / 疲劳：不能出游，但仍能「启用看护」。卡壳已跟不可选统一（灰底 + 实线），
+   这里只把图轻灰、正文保持正常对比 —— 倒计时要读得清，按钮也不能像禁用。
+   （想换成看家那只时，灰底正好表示「这只暂时出不了门」，语义与物品卡一致） */
+.pick--rest .pick__art img {
+  filter: grayscale(0.72);
+  opacity: 0.78;
 }
-.pick--rest .pick__art {
-  opacity: 0.85;
+/* 卡上有可执行动作时，hover 用主色边框，提示「这里能操作」 */
+.pick--action:hover {
+  border-color: color-mix(in srgb, var(--chuanshu-accent) 42%, var(--ui-border));
 }
 .pick__art {
   position: relative;
@@ -2061,36 +2114,47 @@ function submitInvite() {
   color: var(--ui-subtle);
   background: var(--ui-surface-soft);
 }
-.pick__recall {
-  flex: none;
-  padding: 3px 9px;
-  border: 1px solid color-mix(in srgb, #b4762b 42%, transparent);
-  border-radius: 999px;
-  font-size: 10px;
-  color: #b4762b;
-  background: transparent;
-  cursor: pointer;
-}
-.pick__recall:hover:not(:disabled) {
-  background: color-mix(in srgb, #b4762b 12%, transparent);
-}
+/* 「收回 / 启用看护」是与卡片状态解耦的独立操作：
+   默认就是主色实心（能点的东西必须显眼），只有 disabled 才变灰。
+   卡片背景再暗，也不会把这里带灰 —— 这正是把「状态灰」和「按钮灰」分开的用意。 */
+.pick__recall,
 .pick__guard {
   flex: none;
-  padding: 3px 10px;
-  border: 1px solid color-mix(in srgb, var(--chuanshu-accent) 46%, transparent);
+  padding: 4px 11px;
   border-radius: 999px;
   font-size: 10px;
-  color: var(--chuanshu-accent);
-  background: transparent;
+  font-weight: 600;
+  line-height: 16px;
   cursor: pointer;
+  transition: background 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease, color 0.15s ease;
+}
+.pick__recall {
+  border: 1px solid color-mix(in srgb, #b4762b 52%, transparent);
+  color: #b4762b;
+  background: color-mix(in srgb, #b4762b 13%, var(--ui-surface-solid));
+}
+.pick__recall:hover:not(:disabled) {
+  background: color-mix(in srgb, #b4762b 22%, var(--ui-surface-solid));
+  box-shadow: 0 2px 8px color-mix(in srgb, #b4762b 24%, transparent);
+  transform: translateY(-1px);
+}
+.pick__guard {
+  border: 1px solid color-mix(in srgb, var(--chuanshu-accent) 52%, transparent);
+  color: var(--chuanshu-accent);
+  background: color-mix(in srgb, var(--chuanshu-accent) 13%, var(--ui-surface-solid));
 }
 .pick__guard:hover:not(:disabled) {
-  background: var(--chuanshu-accent-soft);
+  background: color-mix(in srgb, var(--chuanshu-accent) 22%, var(--ui-surface-solid));
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--chuanshu-accent) 26%, transparent);
+  transform: translateY(-1px);
 }
 .pick__guard:disabled,
 .pick__recall:disabled {
   color: var(--ui-subtle);
   border-color: var(--ui-border);
+  background: var(--ui-surface-soft);
+  box-shadow: none;
+  transform: none;
   cursor: not-allowed;
 }
 .portion {

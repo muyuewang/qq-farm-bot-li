@@ -62,11 +62,14 @@ function place(input: { foodId: string, foodCount?: number, toyId: string, dogId
   }).catch(() => {})
 }
 /**
- * 出发前还有狗在看家：先收回再出发。
- * 守护与旅行互斥，服务端会直接拒绝带着守护狗出发，所以顺序必须是 WithdrawDog → PlaceItem。
+ * 出发前要收回看家的狗再出发。
+ * 守护与旅行只对**同一只狗**互斥（抓包「看护和收回.har」：另一只狗在旅行时
+ * 仍可对空闲狗 DeployDog），所以只有当选中的出游狗就是看家那只时才需要
+ * WithdrawDog → PlaceItem；否则直接出发，别把用户正在看家的狗收掉。
  */
 async function recallAndPlace(input: { foodId: string, foodCount?: number, toyId: string, dogId: string, companionUid?: string, inviteCode?: string }) {
-  if (activity.value?.guardDogId) {
+  const guardId = String(activity.value?.guardDogId || '')
+  if (guardId && guardId === String(input.dogId)) {
     // mutate 失败返回 null（并已弹失败 toast），收回没成功就别继续出发
     const withdrawn = await travelStore.withdrawGuardDog(accountId())
     if (!withdrawn)
