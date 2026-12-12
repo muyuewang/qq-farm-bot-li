@@ -207,14 +207,22 @@ async function runTravelAutomation(automation: any, deps: any): Promise<any> {
         }
     }
 
+    // 本轮已经处理过结算（领成功 / 服务端说已领过），后面不再用同一份状态把出发卡死。
+    let settleClearedThisTick = false;
+
     // 2) 领游历结算（游历日记那次旅行的奖励）：服务端按结算单算出 settlePending。
     //    本次旅行还在路上时 settle 是空的，绝不会误发 ClaimSettle。
     if (automation.travel_auto_claim_settle === true) {
         if (state?.settlePending === true || state?.trip?.settlePending === true) {
             const result = await run('领取游历结算', 'claim-settle', () => claimTravelSettle());
             if (result) {
-                summary.settle++;
-                tlog('已领取游历结算（基础 / 随机 / 事件 / 剩余道具奖励）', 'success', { action: 'claim-settle' });
+                if (result.alreadyClaimed === true) {
+                    tlog('游历结算服务端已领取，刷新状态后继续出发', 'skip', { action: 'settle-already-claimed' });
+                } else {
+                    summary.settle++;
+                    tlog('已领取游历结算（基础 / 随机 / 事件 / 剩余道具奖励）', 'success', { action: 'claim-settle' });
+                }
+                settleClearedThisTick = true;
                 await pause(STEP_SPACER_MS);
                 try { await refresh(); }
                 catch (error: any) {
@@ -250,7 +258,7 @@ async function runTravelAutomation(automation: any, deps: any): Promise<any> {
         if (traveling) {
             const left = number(state?.trip?.remainingSec);
             skip('traveling', `已有宠物犬在旅行中${left > 0 ? `（剩余 ${Math.ceil(left / 60)} 分钟）` : ''}，跳过本次出发`);
-        } else if (state?.settlePending === true || state?.trip?.settlePending === true) {
+        } else if (!settleClearedThisTick && (state?.settlePending === true || state?.trip?.settlePending === true)) {
             skip('settle-pending', '游历结算待领取，先结算再出发');
         } else {
             try { await refresh(); }
@@ -260,7 +268,7 @@ async function runTravelAutomation(automation: any, deps: any): Promise<any> {
             }
             if (isTraveling(state)) {
                 skip('traveling', '出发前复查发现已有宠物犬在旅行中，跳过本次出发');
-            } else if (state?.settlePending === true || state?.trip?.settlePending === true) {
+            } else if (!settleClearedThisTick && (state?.settlePending === true || state?.trip?.settlePending === true)) {
                 skip('settle-pending', '出发前复查发现游历结算待领取，先结算再出发');
             } else if (state) {
                 await startTrip(automation, deps, state, { summary, tlog, skip, run, pause, refresh: async () => {

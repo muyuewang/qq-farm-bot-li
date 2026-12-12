@@ -90,6 +90,37 @@ function createTravelService(deps) {
     const fail = (message, code = 'TRAVEL_UNAVAILABLE') => {
         throw businessError(code, message);
     };
+    /**
+     * 已领过的结算单标识（进程内缓存）。
+     * 逐帧对照 5 份抓包：领完 ClaimSettle 的回包带 field_1=0x65、status 1→0；
+     * 但运行日志（2026-12-11 17:54~18:50）显示服务端过一段时间仍会下发同一份结算单、
+     * 却不带 0x65，此时再发 ClaimSettle 回 code=1049013「没有可领取的结算」。
+     * 只靠回包标记判定会一直误判成「待领」，自动出游被「先结算再出发」永久卡住，
+     * 所以额外记下结算单的稳定标识（城市 + 归家时刻），标记丢失也不再重复领。
+     */
+    const claimedSettleKeys = new Set();
+    function settleKey(data) {
+        const cities = Array.isArray(data?.settle?.cities) ? data.settle.cities : [];
+        if (!cities.length)
+            return '';
+        return cities.map((row) => `${str(row?.city_id)}:${str(row?.end_time)}:${num(row?.field_3)}`).join('|');
+    }
+    function markSettleClaimed(data) {
+        const key = settleKey(data);
+        if (key)
+            claimedSettleKeys.add(key);
+    }
+    /** 读到「已领」特征（0x65 标记或 status=0）就记住这份结算单。 */
+    function noteSettleState(data) {
+        const settle = data?.settle;
+        const cities = Array.isArray(settle?.cities) ? settle.cities : [];
+        if (!cities.length)
+            return;
+        const flag = settle?.field_1;
+        const claimedFlag = flag != null && Number(flag.length || 0) > 0;
+        if (claimedFlag || num(data?.status) <= 0)
+            markSettleClaimed(data);
+    }
     /** uid 在协议里是「bytes 里塞 varint」，不是 int64 字段，见 SendInviteRequest 注释。 */
     function encodeUidVarint(value) {
         let rest = BigInt(String(value));
@@ -325,8 +356,12 @@ function createTravelService(deps) {
      * 游历结算是否待领（截图的「游历结算 → 领取」弹窗）。
      *
      * 逐帧对照 6 份抓包：TravelData.field 6 的结算单里 cities(field 2) 非空、
-     * 且 field_1 没有 0x65 已领标记 = 待领；领完 ClaimSettle 回包带 field_1=0x65，
-     * 旅行途中该字段是空 message。status 只是行程序号（1/2），不能拿来判结算。
+     * 且 field_1 没有 0x65 已领标记 = 待领；领完 ClaimSettle 回包带 field_1=0x65、
+     * status 1→0，旅行途中该字段是空 message。
+     *
+     * 两道兜底（缺一会把已领结算反复判成待领，见运行日志 1049013）：
+     *   - status=0 表示这一程已结算完，不能再领；
+     *   - 已领过的结算单标识（claimedSettleKeys）不再判待领，服务端丢标记也稳。
      */
     function settleIsPending(data) {
         const settle = data?.settle;
@@ -335,9 +370,13 @@ function createTravelService(deps) {
         const cities = Array.isArray(settle.cities) ? settle.cities : [];
         if (!cities.length)
             return false;
+        if (num(data?.status) <= 0)
+            return false;
         const flag = settle.field_1;
         const flagLen = flag == null ? 0 : Number(flag.length || 0);
-        return flagLen === 0;
+        if (flagLen > 0)
+            return false;
+        return !claimedSettleKeys.has(settleKey(data));
     }
     function tripDto(data) {
         const trip = data?.trip || {};
@@ -518,6 +557,8 @@ function createTravelService(deps) {
         const data = plainReply(reply);
         if (!data)
             fail('服务端未返回旅行状态');
+        // 服务端给出「已领」特征时记下结算单，后续回包丢标记也不会再判待领。
+        noteSettleState(data);
         return data;
     }
     async function readInvites() {
@@ -741,7 +782,11 @@ function createTravelService(deps) {
                 alreadyCompanion: companionCount > 0,
                 inviteWindowSec: INVITE_WINDOW_SEC,
                 inviteDeadline,
-                inviteOpen: trip.status === 1 && inviteDeadline > now,
+                // TravelData.status 是行程序号（第 2 次出发=2），不能拿来判「旅行中」；
+                // 用出发/结束时刻判：正在旅行且出发未超 1 小时窗口才可邀请。
+                inviteOpen: trip.beginTime > 0
+                    && (trip.endTime <= 0 || now < trip.endTime)
+                    && inviteDeadline > now,
             },
             capabilities: {
                 place: true,
@@ -800,10 +845,31 @@ function createTravelService(deps) {
                 invite_code: companionUid ? inviteCode : '',
             });
             const data = plainReply(reply);
-            if (num(data?.status) !== 1)
+            // TravelData.status（field 3）是行程序号不是状态枚举：第 1 次旅行中=1、
+            // 领完结算=0、第 2 次出发=2。拿它判成败会把一天内的第 2 次出发
+            // 误报成「出发未被服务端接受」（2026-12-12 实测，服务端已受理）。
+            // 出发是否被受理看 trip 的出发/结束时刻（PlaceItem 回包写 trip field_3/4）
+            // 或狗已进入旅行态；真正被拒绝时 rpc 层会抛网关错误码，走不到这里。
+            const trip = data?.trip || {};
+            const departed = [trip.field_3, trip.field_4, trip.begin_time, trip.end_time]
+                .some((value) => Number(str(value) || 0) > 0)
+                || (Array.isArray(trip.dog_states)
+                    && trip.dog_states.some((slot) => num(slot?.state) === 2));
+            if (!departed)
                 fail('出发未被服务端接受，请刷新后重试', 'TRAVEL_REJECTED');
             return tripDto(data);
         });
+    }
+    /** 回读已发邀请列表里某 uid 的行（SendInvite 异常回包时核实邀请是否实际已建立）。 */
+    async function findSentInvite(target) {
+        try {
+            const reply = await rpc('ListSentInvites', 'TravelListSentInvitesReply', 'TravelListSentInvitesReply');
+            const row = (reply?.invites || []).find((item) => str(item?.friend?.uid) === target);
+            return row ? { state: num(row.state) || 0 } : null;
+        }
+        catch {
+            return null;
+        }
     }
     async function sendInvite(uid) {
         const target = str(uid);
@@ -814,8 +880,22 @@ function createTravelService(deps) {
                 uid: encodeUidVarint(target),
             });
             const status = num(reply?.status);
-            if (status !== 1)
-                fail(`邀请失败（status=${status}）`, 'TRAVEL_REJECTED');
+            // status=1 是唯一抓包确认的成功样本（{1:1, 2:30, 3:uuid}）。
+            // status=3 的语义没有实证（FRIEND_STATE 里 3=好友旅行中，也可能是重复邀请），
+            // 按 PlaceItem 的教训不能凭单一字段判死：回读邀请列表核实邀请是否实际已建立。
+            if (status !== 1) {
+                const row = await findSentInvite(target);
+                // state=2 不在已知枚举（1/3/4/6）里，按「邀请已发出待响应」理解；6=已同行。
+                if (row && (row.state === 2 || row.state === FRIEND_STATE.COMPANION)) {
+                    return {
+                        status,
+                        expireMinutes: num(reply?.expire_minutes) || 0,
+                        inviteCode: String(reply?.invite_code || ''),
+                        note: '邀请已在等待对方响应',
+                    };
+                }
+                fail(`邀请未被服务端接受（status=${status}${row ? `，好友当前状态 ${row.state}` : ''}）`, 'TRAVEL_REJECTED');
+            }
             return {
                 status,
                 expireMinutes: num(reply?.expire_minutes) || 0,
@@ -990,12 +1070,34 @@ function createTravelService(deps) {
      * 2026-12-11 15:21 抓包实测：TravelService.ClaimSettle 请求 0 字节，
      * 回包 798B = {1: TravelData}，与 GetTravelInfo 同构；领取后 status 1→0、
      * basic 由 {1:1} 变 {1:2, 2:59}（结算给探险经验）、休息中的狗状态归 0。
-     * 只在 status=1（有结算待领）时调用，避免对空闲账号发无效写请求。
+     * 只在结算待领时调用，避免对空闲账号发无效写请求。
+     *
+     * 服务端返回 1049013「没有可领取的结算」时不算失败：这份结算单已经领过，
+     * 记下标识并返回 alreadyClaimed，让页面与自动化刷新状态后继续出发，
+     * 否则每 10 分钟会重复领一次并永久卡在「先结算再出发」。
      */
     async function claimTravelSettle() {
         return serializeMutation(async () => {
-            const reply = await rpc('ClaimSettle', 'TravelClaimSettleRequest', 'TravelClaimSettleReply', {});
-            return { ok: true, trip: tripDto(plainReply(reply)) };
+            let reply;
+            try {
+                reply = await rpc('ClaimSettle', 'TravelClaimSettleRequest', 'TravelClaimSettleReply', {});
+            }
+            catch (error) {
+                const text = String(error?.message || error || '');
+                if (!/1049013|没有可领取的结算/.test(text))
+                    throw error;
+                let data = null;
+                try {
+                    data = plainReply(await readInfo());
+                }
+                catch { /* 读状态失败也不影响后续按 status / 缓存判定 */ }
+                if (data)
+                    markSettleClaimed(data);
+                return { ok: true, alreadyClaimed: true, trip: data ? tripDto(data) : null };
+            }
+            const data = plainReply(reply);
+            markSettleClaimed(data);
+            return { ok: true, trip: tripDto(data) };
         });
     }
     /**

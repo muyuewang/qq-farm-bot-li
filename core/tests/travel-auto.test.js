@@ -93,7 +93,7 @@ function harness(initial, hooks = {}) {
         getTravelActivity: async () => cur,
         getTravelPass: async () => (hooks.passState ? hooks.passState() : { claimable: [1, 2] }),
         claimTravelLetter: async () => record('claim-letter', { rewards: [{ id: '1005', count: 20 }] }),
-        claimTravelSettle: async () => record('claim-settle', { ok: true }),
+        claimTravelSettle: async () => record('claim-settle', hooks.settleResult || { ok: true }),
         claimTravelPass: async () => record('claim-pass', { claimed: [1, 2], rewards: [] }),
         buyTravelFood: async (goodsId, count) => record('buy-food', { goodsId, count }),
         placeTravelItem: async (input) => record('place-item', input),
@@ -260,6 +260,42 @@ test('status=1 但仍在旅行中时不发 ClaimSettle（status 只是行程序�
     await runTravelAutomation(DEFAULT_FLAGS, h.deps);
     assert.ok(!h.names().includes('claim-settle'));
     assert.ok(!h.names().includes('place-item'));
+});
+
+test('服务端说结算已领过（1049013）时，本轮仍继续出发，不再被待领状态卡死', async () => {
+    const state = baseState({
+        settlePending: true,
+        trip: { status: 1, settlePending: true },
+        foods: [food(5, { level: 5, owned: 1 })],
+    });
+    // 状态接口故意一直返回 settlePending=true，模拟服务端标记丢失
+    const h = harness(state, {
+        settleResult: { ok: true, alreadyClaimed: true },
+        passState: () => ({ claimable: [] }),
+        'place-item': cur => ({ ...cur, dogs: cur.dogs.map(row => row.id === '90031' ? { ...row, busy: true, state: 2 } : row) }),
+    });
+    const result = await runTravelAutomation(DEFAULT_FLAGS, h.deps);
+    assert.ok(h.names().includes('claim-settle'));
+    assert.ok(h.names().includes('place-item'), '结算已领过就该继续出发');
+    assert.equal(result.settle, 0, '不能把已领过的结算算成本轮领奖');
+    assert.equal(result.trip, 1);
+    assert.ok(h.logs.some(row => /服务端已领取/.test(row.message)));
+});
+
+test('领完结算但状态仍判待领时，本轮继续出发（不靠下一轮解锁）', async () => {
+    const state = baseState({
+        settlePending: true,
+        trip: { status: 1, settlePending: true },
+        foods: [food(5, { level: 5, owned: 1 })],
+    });
+    const h = harness(state, {
+        passState: () => ({ claimable: [] }),
+        'place-item': cur => ({ ...cur, dogs: cur.dogs.map(row => row.id === '90031' ? { ...row, busy: true, state: 2 } : row) }),
+    });
+    const result = await runTravelAutomation(DEFAULT_FLAGS, h.deps);
+    assert.ok(h.names().includes('place-item'));
+    assert.equal(result.settle, 1);
+    assert.equal(result.trip, 1);
 });
 
 test('结算待领但领取开关关闭：不出发，避免服务端拒绝', async () => {

@@ -443,7 +443,7 @@ export const useTravelStore = defineStore('travel', () => {
     }
   }
 
-  async function mutate<T>(key: string, request: () => Promise<T>, reload: () => Promise<unknown>) {
+  async function mutate<T>(key: string, request: () => Promise<T>, reload: () => Promise<unknown>, onError?: (error: any) => void) {
     if (pending.value[key])
       return null
     mark(key, true)
@@ -455,6 +455,7 @@ export const useTravelStore = defineStore('travel', () => {
     catch (mutationError) {
       // 失败原因直接走 toast，描述清楚即可，不在页面里留常驻红条
       toast.error(failMessage(mutationError))
+      onError?.(mutationError)
       return null
     }
     finally {
@@ -493,8 +494,11 @@ export const useTravelStore = defineStore('travel', () => {
         headers: { 'x-account-id': id },
         skipErrorToast: true,
       } as any)
-      const result = payload<{ inviteCode: string, expireMinutes: number }>(response)
-      toast.success(result.inviteCode ? `邀请已发出，邀请码 ${result.inviteCode.slice(0, 8)}…` : '邀请已发出')
+      const result = payload<{ inviteCode: string, expireMinutes: number, note?: string }>(response)
+      if (result.note)
+        toast.success(result.note)
+      else
+        toast.success(result.inviteCode ? `邀请已发出，邀请码 ${result.inviteCode.slice(0, 8)}…` : '邀请已发出')
       return result
     }, () => load(id, true))
   }
@@ -570,10 +574,18 @@ export const useTravelStore = defineStore('travel', () => {
         headers: { 'x-account-id': id },
         skipErrorToast: true,
       } as any)
-      const result = payload<{ ok: boolean, trip: any }>(response)
-      toast.success('已领取游历结算奖励')
+      const result = payload<{ ok: boolean, trip: any, alreadyClaimed?: boolean }>(response)
+      // 服务端说这份结算已经领过时，别再提示「已领取奖励」，直接把状态刷掉即可
+      if (result?.alreadyClaimed)
+        toast.info('游历结算此前已领取，已刷新状态')
+      else
+        toast.success('已领取游历结算奖励')
       return result
-    }, () => load(id, true))
+    }, () => load(id, true), (error) => {
+      // 服务端说「没有可领取的结算」时，重读状态把可能已过期的结算卡片收起来
+      if (/1049013|没有可领取的结算/.test(failMessage(error)))
+        void load(id, true)
+    })
   }
 
   /** 领到的奖励写进本地记录：奖励 id/count 来自服务端回包，名字用待领信件里的对应项 */
