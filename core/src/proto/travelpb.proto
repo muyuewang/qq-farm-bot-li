@@ -130,10 +130,14 @@ message TravelSettleCity {
 message TravelData {
     TravelField1 basic = 1;
     TravelTrip trip = 2;
-    // 行程序号（2026-12-11 逐帧对照）：第 1 次旅行中=1、归家待结算仍是 1、
-    // 领完结算=0、第 2 次出发与旅行中=2。不是状态枚举：
-    // 判断「旅行中」看 trip.dog_states 里的 state=2 + end_time，
-    // 判断「结算待领」看 settle 的 cities / field_1。
+    // 行程序号，逐次递增 1..N（2026-12-12 四账号实测同时存在 4 和 5，都在旅行中）：
+    // 第 1 次旅行中=1、归家待结算仍是 1、领完结算=0、第 2 次=2 …… 第 N 次=N。
+    // **不是状态枚举**，任何 `status===N` 的判据都会在第二次之后失效：
+    // 判断「旅行中」看 trip.dog_states 的 state=2 / end_time > now，
+    // 判断「结算待领」不能只看 settle.cities —— 2026-12-12 实测待结算时 cities 整段缺失，
+    // 只按 cities 判会漏判、PlaceItem 报 1049003「当前不能调整行囊」。
+    // 正确判据：settle.field_1 的 0x65 是「已领」硬标记；status>0 且没有狗在路上即为待领。
+    // 另有兜底：PlaceItem 撞 1049003 时直接补领一次 ClaimSettle 再重发。
     int64 status = 3;
     TravelPlacement placement = 4;
     TravelSettle settle = 6;
