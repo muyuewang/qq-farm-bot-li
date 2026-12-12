@@ -9,7 +9,9 @@
  *   - 单轮写入有上限、失败只记日志不重试同一笔；跳过原因按天去重，避免 10 分钟一轮刷满日志。
  *
  * 狗的「旅行加点」= TravelPetDog.speed（界面显示的「旅行加快 +X%」= speed/100），
- * 按降序依次选中；守护中的高加点狗先收回，再从高到低找出游狗，出发后让另一只狗看守。
+ * 按降序依次挑选：循环到的第一只能出游的狗就用它；轮到守护中的狗先收回再让它自己出游
+ * （不是只处理排名第一的那只——两只狗里「高加点在休息、低加点在守护」时旧逻辑会一直卡死）。
+ * 出发成功后若农场没有守护犬，再从剩下的狗里按降序挑一只可看护的补上。
  * 休息中的狗（state=3 或 restRemainingSec>0，界面有倒计时）一律不能出游。
  */
 export {};
@@ -77,17 +79,27 @@ export function rankTravelDogs(dogs: any[]): any[] {
 }
 
 /**
+ * 除「正被守护」之外，这只狗本身是否具备出游条件。
+ * 守护中只是被农场占用，收回后即可出游，所以召回判断要用这个函数；
+ * 用户的诉求就是「循环到守护中的狗，收回，再去出游」。
+ */
+export function canTravelIgnoringGuard(dog: any): boolean {
+    if (!dog || dog.unlocked !== true) return false;
+    if (dog.busy === true || number(dog.state) === 2) return false;
+    if (dog.resting === true || number(dog.state) === 3 || number(dog.restRemainingSec) > 0) return false;
+    if (dog.fatigued === true || number(dog.state) === 4) return false;
+    return number(dog.state) === 0;
+}
+
+/**
  * 能出游的狗：已解锁、状态空闲、不在休息倒计时、不疲劳、不在守护。
  * 休息判定同时看 state 与 restRemainingSec：服务端休息结束时间戳是权威值，
  * state 有可能先归 0 而倒计时还没走完（或反过来），两处任一命中都不出游。
  */
 export function canTravel(dog: any): boolean {
-    if (!dog || dog.unlocked !== true) return false;
-    if (dog.busy === true || number(dog.state) === 2) return false;
-    if (dog.resting === true || number(dog.state) === 3 || number(dog.restRemainingSec) > 0) return false;
-    if (dog.fatigued === true || number(dog.state) === 4) return false;
+    if (!canTravelIgnoringGuard(dog)) return false;
     if (dog.guarding === true) return false;
-    return number(dog.state) === 0;
+    return true;
 }
 
 /** 能看护的狗：除出游狗之外、已解锁且不在旅行/休息/疲劳中的空闲狗。 */
@@ -285,37 +297,66 @@ async function runTravelAutomation(automation: any, deps: any): Promise<any> {
 }
 
 /**
- * 出发这一步：按加点降序找狗 → 选高等级食物（缺货则按货币开关买）→ 选有库存的玩具 → PlaceItem → 换另一只狗看护。
+ * 出发这一步：按加点降序循环选狗（守护中的先收回）→ 选高等级食物（缺货则按货币开关买）
+ * → 选有库存的玩具 → PlaceItem → 农场空出看护位时补一只狗看护。
  * 任何一步读不到确认状态就停，不拿旧快照继续发写请求。
  */
 async function startTrip(automation: any, deps: any, initialState: any, ctx: any): Promise<void> {
-    const { summary, tlog, skip, run, pause, refresh, getState } = ctx;
+    const { summary, tlog, skip, run, pause, refresh } = ctx;
     let state = initialState;
-    let didWithdraw = false;
+    /** 出发前农场已有的守护犬 id（空 = 本来没有狗在看守） */
+    const guardBefore = String(initialState?.guardDogId || '');
+    /** 本轮真正收回过的守护犬 id（空 = 没动守护位） */
+    let withdrawnDogId = '';
 
-    // 最高加点的狗正在守护时先收回（用户要的是让高加点狗去旅行，而不是让它一直看家）。
-    let ranked = rankTravelDogs(state?.dogs);
-    const top = ranked[0];
-    if (automation.travel_auto_guard_swap === true && top?.guarding === true) {
-        const result = await run('收回守护中的高加点宠物犬', 'withdraw-guard', () => deps.withdrawTravelDog());
-        if (!result) return;
-        didWithdraw = true;
-        tlog(`已收回守护中的「${top.name || top.id}」，重新按旅行加点选狗`, 'success', { action: 'withdraw-guard', dogId: top.id });
-        await pause(STEP_SPACER_MS);
-        try { state = await refresh(); }
-        catch (error: any) {
-            summary.errors++;
-            tlog(`收回后刷新状态失败: ${error?.message || error}，本轮不出发`, 'error', { action: 'refresh' });
-            return;
+    /** 不可出游原因，用于 skip 日志（旧版只打休息中的狗，看不出「另一只在守护」）。 */
+    const describeDog = (row: any): string => {
+        const name = row?.name || row?.id;
+        if (row?.busy === true || number(row?.state) === 2) return `${name} 旅行中`;
+        if (row?.resting === true || number(row?.state) === 3 || number(row?.restRemainingSec) > 0)
+            return `${name} 休息剩余 ${Math.ceil(number(row?.restRemainingSec) / 60)} 分钟`;
+        if (row?.fatigued === true || number(row?.state) === 4) return `${name} 疲劳中`;
+        if (row?.guarding === true) return `${name} 守护中`;
+        return `${name} 状态 ${number(row?.state)}`;
+    };
+
+    /**
+     * 按旅行加点降序循环：
+     *   - 空闲狗 → 直接用；
+     *   - 守护中的狗 → 换岗开关开启时先收回，收回成功后让它自己出游；
+     *   - 休息 / 疲劳 / 旅行中 → 跳过看下一只。
+     * 只判断「排名第一只是否守护」是不够的：两只狗时「高加点休息 + 低加点守护」
+     * 会跳过守护狗、又找不到空闲狗，于是每轮都 no-dog，永远不出游（2026-12-12 实测踩坑）。
+     */
+    const pickTripDog = async (): Promise<any | null> => {
+        const allowSwap = automation.travel_auto_guard_swap === true;
+        for (const row of rankTravelDogs(state?.dogs)) {
+            if (!canTravelIgnoringGuard(row)) continue;
+            if (row.guarding !== true) return row;
+            if (!allowSwap) continue;
+            const result = await run(`收回守护中的「${row.name || row.id}」`, 'withdraw-guard', () => deps.withdrawTravelDog());
+            if (!result) return null;
+            withdrawnDogId = String(result.dogId || row.id);
+            await pause(STEP_SPACER_MS);
+            try { state = await refresh(); }
+            catch (error: any) {
+                summary.errors++;
+                tlog(`收回后刷新状态失败: ${error?.message || error}，本轮不出发`, 'error', { action: 'refresh' });
+                return null;
+            }
+            tlog(`已收回守护中的「${row.name || row.id}」，重新按旅行加点选狗`, 'success', { action: 'withdraw-guard', dogId: row.id });
+            const fresh = rankTravelDogs(state?.dogs).find((item: any) => String(item.id) === String(row.id));
+            if (fresh && canTravelIgnoringGuard(fresh)) return fresh;
+            // 收回后仍不能出游（服务端可能补了休息倒计时）：继续看后面的狗
         }
-        ranked = rankTravelDogs(state?.dogs);
-    }
+        return null;
+    };
 
-    const dog = ranked.find((row: any) => canTravel(row));
+    const dog = await pickTripDog();
     if (!dog) {
-        const resting = rankTravelDogs(state?.dogs).filter((row: any) => row?.resting === true || number(row?.restRemainingSec) > 0);
-        skip('no-dog', resting.length
-            ? `没有可出游的宠物犬（${resting.map((row: any) => `${row.name || row.id} 休息剩余 ${Math.ceil(number(row.restRemainingSec) / 60)} 分钟`).join('、')}）`
+        const blocked = rankTravelDogs(state?.dogs).map(describeDog);
+        skip('no-dog', blocked.length
+            ? `没有可出游的宠物犬（${blocked.join('、')}）`
             : '没有可出游的宠物犬（都在旅行、守护或未解锁）');
         return;
     }
@@ -350,8 +391,8 @@ async function startTrip(automation: any, deps: any, initialState: any, ctx: any
         }
         food = fresh;
         // 买完可能同时改了狗/玩具状态（服务端回包是全量状态），重新按加点确认出游狗。
-        ranked = rankTravelDogs(state?.dogs);
-        if (!ranked.some((row: any) => String(row.id) === String(dog.id) && canTravel(row))) {
+        const afterBuy = rankTravelDogs(state?.dogs);
+        if (!afterBuy.some((row: any) => String(row.id) === String(dog.id) && canTravel(row))) {
             skip('dog-state-changed', '购买后宠物犬状态变化，本轮不出发，下一轮重新选狗');
             return;
         }
@@ -372,8 +413,9 @@ async function startTrip(automation: any, deps: any, initialState: any, ctx: any
         action: 'place-item', dogId: dog.id, foodId: food.id, toyId: toy ? toy.id : '',
     });
 
-    // 收回过守护狗就要补一个看护位：从剩下的空闲狗里按加点降序挑「另一条狗」。
-    if (!didWithdraw || automation.travel_auto_guard_swap !== true) return;
+    // 出发成功后补看护位：农场此刻没有守护犬时，从剩下的狗里按加点降序挑一只可看护的。
+    // 本来就有守护犬且本轮没动它，就不要重复启用（避免把已在看守的狗换掉）。
+    if (automation.travel_auto_guard_swap !== true) return;
     await pause(STEP_SPACER_MS);
     try { state = await refresh(); }
     catch (error: any) {
@@ -381,8 +423,9 @@ async function startTrip(automation: any, deps: any, initialState: any, ctx: any
         tlog(`出发后刷新状态失败: ${error?.message || error}，本轮不换岗`, 'error', { action: 'refresh' });
         return;
     }
-    const guard = rankTravelDogs(getState()?.dogs || state?.dogs)
-        .find((row: any) => canGuard(row, dog.id));
+    if (String(state?.guardDogId || '')) return;
+    if (guardBefore && !withdrawnDogId) return;
+    const guard = rankTravelDogs(state?.dogs).find((row: any) => canGuard(row, dog.id));
     if (!guard) {
         skip('no-guard', '出发后没有另一条空闲宠物犬可看守');
         return;
@@ -467,6 +510,7 @@ module.exports = {
     isTravelAutomationEnabled,
     rankTravelDogs,
     canTravel,
+    canTravelIgnoringGuard,
     canGuard,
     pickTravelFood,
     pickTravelToy,

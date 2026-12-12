@@ -552,7 +552,7 @@ const ranchFeedStages = [
       <div v-if="settings.automation.travel_auto_enabled && settings.automation.travel_auto_start_trip" class="automation-subpanel">
         <div class="automation-grid">
           <div class="automation-setting-item">
-            <BaseSwitch v-model="settings.automation.travel_auto_guard_swap" label="高加点狗在看护时自动收回并换岗" />
+            <BaseSwitch v-model="settings.automation.travel_auto_guard_swap" label="守护中的狗先收回再出游，出发后自动补看护" />
           </div>
           <div class="automation-setting-item">
             <BaseSwitch v-model="settings.automation.travel_auto_buy_food" label="食物库存为 0 时自动购买" />
