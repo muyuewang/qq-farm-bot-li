@@ -1091,6 +1091,69 @@ function onKickout(payload) {
     sendToMaster({ type: 'account_kicked', reason, reasonCode, diagnostics });
     setTimeout(exitWorker, 300, 0);
 }
+/**
+ * 面板只读接口：只拉取游戏状态、不写任何服务端数据，可以与后台自动化任务并发执行。
+ * 它们不能排进 runExclusiveAutomationTask 的全局互斥队列——好友巡查 / 旅行自动化等
+ * 长任务会把队列占满，面板每个只读请求都要等「在途任务 + 排队任务 + 任务间 1.5s 强制间隔」，
+ * 个人页、宠物页打开就要等几十秒。真正需要互斥的操作（牧场场景切换等）在各自服务内部
+ * 已经自己拿了 runExclusiveAutomationTask，外层这层锁只对写操作有意义。
+ */
+const READ_ONLY_PANEL_METHODS = new Set([
+    'getSchedulers',
+    'getAnalytics',
+    'getLands',
+    'getIllustratedSnapshot',
+    'getCollectionsSnapshot',
+    'getSolarCalendar',
+    'getFriends',
+    'getFriendsCache',
+    'getInteractRecords',
+    'getFriendLands',
+    'getFriendInteractionItems',
+    'getSelfInteractionItems',
+    'getSeeds',
+    'getBag',
+    'getBagSeeds',
+    'getDiamondBalance',
+    'getDogSkillGiftStatus',
+    'getPetInfo',
+    'getPetProtectLogs',
+    'getDailyGiftOverview',
+    'getRanchState',
+    'getRanchActivityDirectorySnapshot',
+    'getActivityDirectorySnapshot',
+    'getActivityCenterSnapshot',
+    'getCurrentSeasonEvent',
+    'getCurrentStellarActivity',
+    'getCurrentStarSandShop',
+    'getCurrentSolarTerms',
+    'getCurrentQixiActivity',
+    'getCurrentCharityRedFlowerActivity',
+    'getCurrentWeatherActivity',
+    'getCurrentQingMeiActivity',
+    'getCurrentYishuHuanfuActivity',
+    'getPetDiary',
+    'getPetDiaryRecords',
+    'getPetDiaryFriend',
+    'getTravelActivity',
+    'getTravelMap',
+    'getTravelDiaries',
+    'getTravelPass',
+    'getTravelCardHolders',
+    'getWeatherFriends',
+    'getAutumnActivity',
+    'getMugeActivity',
+    'getMilkTeaActivity',
+    'getShareRewardActivity',
+    'getPropsShop',
+    'getMallCatalog',
+    'getRareShop',
+    'getMysteryShop',
+    'getCloseFriendOverview',
+    'queryYishuHuanfuCatalog',
+    'queryYishuHuanfuRecords',
+    'queryYishuHuanfuShop',
+]);
 // 处理来自 Admin 面板的直接调用请求 (如: 购买种子、开关设置等)
 async function handleApiCall(msg) {
     const { id, method, args } = msg;
@@ -1105,7 +1168,7 @@ async function handleApiCall(msg) {
             if (!isRunning || shutdownStarted || !loginReady) {
                 throw new Error('账号未连接');
             }
-            await runExclusiveAutomationTask(`api:${method}`, async () => {
+            const dispatchPanelMethod = async () => {
                 if (!loginReady || shutdownStarted)
                     throw new Error('账号未连接');
                 switch (method) {
@@ -1598,7 +1661,15 @@ async function handleApiCall(msg) {
                     default:
                         error = 'Unknown method';
                 }
-            });
+            };
+            if (READ_ONLY_PANEL_METHODS.has(method)) {
+                // 只读接口不进自动化互斥队列，立即执行；网络层前台班次自带保留槽位，
+                // 与后台自动化并发是安全的（详见 READ_ONLY_PANEL_METHODS 注释）。
+                await dispatchPanelMethod();
+            }
+            else {
+                await runExclusiveAutomationTask(`api:${method}`, dispatchPanelMethod);
+            }
         }
     }
     catch (e) {
