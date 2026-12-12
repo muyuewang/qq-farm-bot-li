@@ -3,7 +3,9 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.appstoreChannel = exports.APPSTORE_APP_ID = void 0;
+exports.appstoreChannel = exports.guidRegistrar = exports.WEIXIN_REFERER = exports.YYB_CLIENT_UA = exports.APPSTORE_APP_ID = void 0;
+exports.newAppStoreGuid = newAppStoreGuid;
+exports.registerAppStoreGuid = registerAppStoreGuid;
 exports.buildOAuthUrl = buildOAuthUrl;
 exports.requestLoginBuffer = requestLoginBuffer;
 exports.fetchNickname = fetchNickname;
@@ -11,15 +13,50 @@ const node_crypto_1 = __importDefault(require("node:crypto"));
 const http_1 = require("./http");
 const credentials_1 = require("./credentials");
 const types_1 = require("./types");
-/** 应用宝宿主与小游戏运行时身份；手游助手共用同一套 loginBuffer 签发接口。 */
+const ws_1 = require("./ws");
+/** 应用宝宿主与小游戏运行时身份。 */
 exports.APPSTORE_APP_ID = 'wxd44977328b36e647';
 const YYB_HOST = 'https://yybadaccess.3g.qq.com';
 const CALLBACK_URL = `${YYB_HOST}/pc_yyb/pcyyb_oauth`;
 const LOGIN_BUFFER_URL = `${YYB_HOST}/pc_yyb_auth/pcyyb_get_wx_login_buffer_auth`;
 const USER_INFO_URL = `${YYB_HOST}/pc_yyb/pcyyb_get_user_info`;
+/** 桌面应用宝客户端的 WebSocket 激活端点：扫码前必须先注册 guid，否则 OAuth 回调 403。
+ *  注意 wss 域名是 yybadaccessuse（多一个 use），与 HTTP 的 yybadaccess 不是同一个主机；
+ *  实测连 yybadaccess 会被网关 404。 */
+const SUBSCRIBE_URL = 'wss://yybadaccessuse.3g.qq.com/pcyyb/subscribe';
+/** 官方客户端身份与回调页来源，OAuth 网关同时校验这两项。 */
+exports.YYB_CLIENT_UA = 'YYBAppClient/5.10.8200.6949';
+exports.WEIXIN_REFERER = 'https://open.weixin.qq.com/';
 /** 官方网页脚本里的 Ual-Access 签名口令，非用户凭据。 */
 const LOGIN_BUFFER_ACCESS_KEY = 'wgrdg373hy26ww2';
 const DEFAULT_EXPIRES_IN_SECONDS = 7200;
+const GUID_REGISTER_TIMEOUT_MS = 12_000;
+/** 32 位小写十六进制 guid，与桌面客户端形态一致。 */
+function newAppStoreGuid() {
+    return node_crypto_1.default.randomBytes(16).toString('hex');
+}
+/**
+ * 通过 subscribe 网关注册 guid：TLS WebSocket 发 PING 控制帧
+ * （负载 {"guid":"<guid>","type":2}），收到 PONG 才算激活。
+ * 未注册的 guid 在 OAuth 回调会被网关直接拒绝（403 / -107）。
+ */
+async function registerAppStoreGuid(guid, timeoutMs = GUID_REGISTER_TIMEOUT_MS) {
+    const payload = JSON.stringify({ guid, type: 2 });
+    try {
+        await (0, ws_1.wsPing)(SUBSCRIBE_URL, payload, timeoutMs);
+    }
+    catch (error) {
+        // 归一成可归类文案；service 层会把「未收到 PONG」转成可操作的中文提示。
+        const reason = /timed out|timeout/i.test(String(error?.message || error))
+            ? 'WeChat client GUID registration did not receive pong'
+            : `WeChat client GUID registration failed: ${String(error?.message || error).slice(0, 120)}`;
+        throw new types_1.ChannelExchangeError('appstore', 'guid_register', reason);
+    }
+}
+/** 可注入的 guid 注册入口：运行时走真实 WebSocket，测试里替换成桩。 */
+exports.guidRegistrar = {
+    current: (guid, timeoutMs) => registerAppStoreGuid(guid, timeoutMs),
+};
 function buildOAuthUrl(appId, redirectUri, state, extra = {}) {
     const params = new URLSearchParams({
         appid: appId,
@@ -93,7 +130,7 @@ async function requestLoginBuffer(identity, timeoutMs) {
         throw new types_1.ChannelExchangeError('appstore', 'login_buffer', 'unreadable login buffer');
     return { loginBuffer, hostAppId };
 }
-async function fetchNickname(openid, accessToken, timeoutMs) {
+async function fetchNickname(openid, accessToken, guid, timeoutMs) {
     const timestamp = String(Date.now());
     const nonce = String(node_crypto_1.default.randomInt(0, 10000));
     const requestId = String(node_crypto_1.default.randomInt(1000, 10000));
@@ -106,7 +143,7 @@ async function fetchNickname(openid, accessToken, timeoutMs) {
                 'Ual-Access-Login-Type': '2',
                 'Ual-Access-Openid': openid,
                 'Ual-Access-Businessid': 'pc_yyb',
-                'Ual-Access-Guid': 'web',
+                'Ual-Access-Guid': guid || 'web',
                 'Ual-Access-Nonce': nonce,
                 'Ual-Access-Requestid': requestId,
                 'Ual-Access-Signature': signature,
@@ -132,31 +169,48 @@ function positiveSeconds(value, fallback = DEFAULT_EXPIRES_IN_SECONDS) {
     return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 /**
- * 应用宝渠道：微信 OAuth 回调下发 cookie，再用 openid/access_token 换 loginBuffer。
- * 2026-12-11 实测授权入口 `pcyyb_oauth` 对任何 code 统一返回 403 / -107，
- * 已在 registry 标为失效（下拉置灰、接口拒绝创建任务）。实现保留，恢复启用时
- * 只需从 UNAVAILABLE 移除即可重新启用，也作为同宿主渠道的凭据工具被手游助手复用。
+ * 应用宝渠道：先经 subscribe 网关注册 32 位 guid，guid 同时充当 OAuth state
+ * 并在回调时作为 Cookie 携带；换 buffer、刷新与手游助手共用同一套接口。
+ * OAuth 网关同时校验：guid 已注册、state/Cookie guid 一致、客户端 UA、微信 Referer。
  */
 exports.appstoreChannel = {
     id: 'appstore',
     label: '应用宝',
-    description: '授权入口已停用',
+    description: '微信扫码 · 需小游戏权限',
     hostAppId: exports.APPSTORE_APP_ID,
     canRefresh: true,
-    buildOAuth() {
-        return buildOAuthUrl(exports.APPSTORE_APP_ID, `${CALLBACK_URL}?login_type=WX`, 'web', {
+    async buildOAuth() {
+        const guid = newAppStoreGuid();
+        await exports.guidRegistrar.current(guid);
+        const params = new URLSearchParams({
+            appid: exports.APPSTORE_APP_ID,
+            redirect_uri: `${CALLBACK_URL}?login_type=WX`,
+            response_type: 'code',
+            scope: 'snsapi_login,snsapi_runtime_pcsdk',
+            state: guid,
             fast_login: '1',
             self_redirect: 'true',
         });
+        return { url: `https://open.weixin.qq.com/connect/qrconnect?${params.toString()}`, state: guid };
     },
     async exchange(code, ctx) {
         const timeout = ctx.timeoutMs ?? 35_000;
-        const params = new URLSearchParams({ login_type: 'WX', code, state: 'web' });
-        const callback = await (0, http_1.httpRequest)(`${CALLBACK_URL}?${params.toString()}`, ctx.jar, { timeout });
+        const guid = ctx.state;
+        const host = new URL(YYB_HOST).hostname;
+        // state 与 Cookie: guid 必须一致，回调前把 guid 写进会话 cookie。
+        ctx.jar.set(host, 'guid', guid);
+        const params = new URLSearchParams({ login_type: 'WX', code, state: guid });
+        const callback = await (0, http_1.httpRequest)(`${CALLBACK_URL}?${params.toString()}`, ctx.jar, {
+            timeout,
+            headers: {
+                'User-Agent': exports.YYB_CLIENT_UA,
+                'Referer': exports.WEIXIN_REFERER,
+                'Ual-Access-Guid': guid,
+            },
+        });
         if (callback.status < 200 || callback.status >= 400) {
             throw new types_1.ChannelExchangeError('appstore', 'oauth_callback', `HTTP ${callback.status}`);
         }
-        const host = new URL(YYB_HOST).hostname;
         const openid = ctx.jar.get(host, 'openid') || '';
         const accessToken = ctx.jar.get(host, 'accesstoken') || '';
         if (!openid)
@@ -167,7 +221,7 @@ exports.appstoreChannel = {
         const loginType = ctx.jar.get(host, 'logintype') || 'WX';
         const expiresIn = positiveSeconds(ctx.jar.get(host, 'expires_in'));
         const { loginBuffer, hostAppId } = await requestLoginBuffer({ openid, accessToken, refreshToken }, timeout);
-        const nickname = await fetchNickname(openid, accessToken, timeout);
+        const nickname = await fetchNickname(openid, accessToken, guid, timeout);
         return {
             provider: 'appstore',
             openid,
@@ -181,6 +235,7 @@ exports.appstoreChannel = {
             expiresIn,
             observedAt: Date.now(),
             hostAppId,
+            providerData: { guid },
         };
     },
     async refresh(credential, ctx) {

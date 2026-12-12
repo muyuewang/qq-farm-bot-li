@@ -34,7 +34,6 @@ export interface WxLoginSession {
     hostAppId?: string;
     providerData?: Record<string, any>;
 }
-/** 渠道错误转成面板可读文案；保留阶段但不回显服务端原文与凭据。 */
 declare function describeChannelError(channel: ScanChannel, error: unknown): string;
 /**
  * 续期时解析账号所属渠道。

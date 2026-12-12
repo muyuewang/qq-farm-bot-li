@@ -23,16 +23,15 @@ const CHANNELS = {
     appstore: appstore_1.appstoreChannel,
 };
 exports.CHANNELS = CHANNELS;
-/** 默认渠道：应用宝授权入口已停用，改用同宿主的手游助手。 */
-const DEFAULT_CHANNEL = 'gameassist';
-/** 下拉顺序：可用渠道在前，失效渠道保留展示便于解释历史问题。 */
-const CHANNEL_ORDER = ['gameassist', 'ldplayer', 'appstore'];
+/** 默认渠道：PC 应用宝（guid 注册修复后恢复），支持自动连回。 */
+const DEFAULT_CHANNEL = 'appstore';
+/** 下拉顺序：默认渠道在前。 */
+const CHANNEL_ORDER = ['appstore', 'gameassist', 'ldplayer'];
 /**
- * 已停用、实测取不到凭据的渠道。
- * - appstore：`pcyyb_oauth` 对任何 code 都返回 403 / -107。
- * 保留实现与展示，恢复启用时只需从这里移除。
+ * 临时停用的渠道。应用宝扫码链路（guid 注册 + UA/Referer/state 校验）已修复，
+ * 实测通过后保持此列表为空；后续若某渠道再次失效，把 id 加回即可置灰。
  */
-const UNAVAILABLE = ['appstore'];
+const UNAVAILABLE = [];
 function isChannelId(value) {
     return typeof value === 'string' && Object.prototype.hasOwnProperty.call(CHANNELS, value);
 }

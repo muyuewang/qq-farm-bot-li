@@ -20,18 +20,17 @@ const CHANNELS: Record<ChannelId, ScanChannel> = {
     appstore: appstoreChannel,
 };
 
-/** 默认渠道：应用宝授权入口已停用，改用同宿主的手游助手。 */
-const DEFAULT_CHANNEL: ChannelId = 'gameassist';
+/** 默认渠道：PC 应用宝（guid 注册修复后恢复），支持自动连回。 */
+const DEFAULT_CHANNEL: ChannelId = 'appstore';
 
-/** 下拉顺序：可用渠道在前，失效渠道保留展示便于解释历史问题。 */
-const CHANNEL_ORDER: ChannelId[] = ['gameassist', 'ldplayer', 'appstore'];
+/** 下拉顺序：默认渠道在前。 */
+const CHANNEL_ORDER: ChannelId[] = ['appstore', 'gameassist', 'ldplayer'];
 
 /**
- * 已停用、实测取不到凭据的渠道。
- * - appstore：`pcyyb_oauth` 对任何 code 都返回 403 / -107。
- * 保留实现与展示，恢复启用时只需从这里移除。
+ * 临时停用的渠道。应用宝扫码链路（guid 注册 + UA/Referer/state 校验）已修复，
+ * 实测通过后保持此列表为空；后续若某渠道再次失效，把 id 加回即可置灰。
  */
-const UNAVAILABLE: ChannelId[] = ['appstore'];
+const UNAVAILABLE: ChannelId[] = [];
 
 export interface ChannelSummary {
     id: ChannelId;

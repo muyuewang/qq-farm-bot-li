@@ -17,19 +17,25 @@ const QR_IMAGE_BASE = 'https://open.weixin.qq.com/connect/qrcode/';
 const QR_POLL_URL = 'https://long.open.weixin.qq.com/connect/l/qrconnect';
 const DEFAULT_ACCESS_TOKEN_TTL_SECONDS = 7200;
 const STAGE_LABELS = {
+    guid_register: 'guid 激活',
     oauth_callback: '微信授权回调',
     login_buffer: '换取登录票据',
     refresh_token: '刷新登录凭据',
     transport: '渠道通信',
     rpc: '渠道指令',
 };
-/** 渠道错误转成面板可读文案；保留阶段但不回显服务端原文与凭据。 */
+/** 已知的渠道失败形态，转成面板可直接操作的中文提示（不回显服务端原文与凭据）。 */
+const KNOWN_ERRORS = [
+    [/receive pong/i, 'guid 激活未收到网关应答，请检查网络后重试'],
+    [/state is invalid/i, '扫码会话状态校验失败，请重新打开二维码再扫'],
+];
 function describeChannelError(channel, error) {
     if (error instanceof types_1.ChannelExchangeError) {
         const stage = STAGE_LABELS[error.stage] || error.stage;
         const suffix = error.code === null ? '' : `（代码 ${error.code}）`;
-        if (error.provider === 'appstore' && error.stage === 'oauth_callback') {
-            return '应用宝扫码授权入口已停用，请改用腾讯手游助手或雷电模拟器';
+        for (const [pattern, text] of KNOWN_ERRORS) {
+            if (pattern.test(error.message))
+                return `${channel.label}${text}`;
         }
         if (error.stage === 'oauth_callback' && error.code === -107) {
             return `${channel.label}微信授权被拒绝，请确认扫码的微信已授权该渠道`;
@@ -37,6 +43,10 @@ function describeChannelError(channel, error) {
         return `${channel.label}${stage}失败${suffix}`;
     }
     const message = String(error?.message || error || '').trim();
+    for (const [pattern, text] of KNOWN_ERRORS) {
+        if (pattern.test(message))
+            return text;
+    }
     return message.slice(0, 200) || '微信扫码登录失败';
 }
 function tokenExpiry(expiresIn, acquiredAt = Date.now()) {
@@ -77,7 +87,8 @@ class WxLoginService {
             throw new Error(`${channel.label}扫码渠道已停用，请改用腾讯手游助手或雷电模拟器`);
         }
         const jar = new http_1.CookieJar();
-        const spec = channel.buildOAuth();
+        // 渠道可能需要先做异步激活（应用宝 guid 注册），再生成 OAuth 地址。
+        const spec = await channel.buildOAuth();
         const page = await (0, http_1.httpRequest)(spec.url, jar);
         if (page.status < 200 || page.status >= 300) {
             throw new Error(`Unable to create WeChat QR session (HTTP ${page.status})`);

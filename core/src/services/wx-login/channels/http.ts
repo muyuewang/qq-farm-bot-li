@@ -82,7 +82,8 @@ export class CookieJar {
             const separator = pair.indexOf('=');
             if (separator <= 0) continue;
             const name = pair.slice(0, separator).trim();
-            const value = pair.slice(separator + 1).trim();
+            // 官方回调会下发带双引号的值（如 scope="snsapi_login,…"），先去外层引号再入库。
+            const value = pair.slice(separator + 1).trim().replace(/^"([^"]*)"$/, '$1');
             let domain: string | null = null;
             for (const attribute of parts) {
                 const index = attribute.indexOf('=');

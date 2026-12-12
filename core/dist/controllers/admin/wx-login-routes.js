@@ -136,6 +136,8 @@ function mountWxLoginRoutes(app, ctx) {
                 wxLoginProvider: channel.id,
                 canRefresh: channel.canRefresh,
                 hostAppId: task.session.hostAppId || '',
+                // 应用宝渠道的注册 guid 随凭据落库（审计与风控留痕），旧渠道为空串。
+                wxLoginGuid: String(task.session.providerData?.guid || ''),
             };
             const body = (req.body && typeof req.body === 'object') ? req.body : {};
             const accountId = String(body.account_id || body.accountId || '').trim();
@@ -154,6 +156,7 @@ function mountWxLoginRoutes(app, ctx) {
                         accesstoken: credential.accesstoken,
                         loginBuffer: credential.loginBuffer,
                         wxLoginProvider: credential.wxLoginProvider,
+                        wxLoginGuid: credential.wxLoginGuid,
                         expires_in: credential.expires_in,
                         expires_at: credential.expires_at,
                         wxCredentialRefreshedAt: credential.wxCredentialRefreshedAt,

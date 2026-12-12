@@ -22,9 +22,10 @@ function reply(body, setCookies = [], status = 200) {
     };
 }
 
-test('扫码确认走渠道层：应用宝回调取 cookie → 换 loginBuffer → 取昵称', async () => {
+test('扫码确认走渠道层：应用宝 guid 会话回调取 cookie → 换 loginBuffer → 取昵称', async () => {
     const originalFetch = global.fetch;
     const calls = [];
+    const guid = 'a'.repeat(32);
     const responses = [
         reply('{}', [
             'openid=openid-value; Path=/',
@@ -45,7 +46,7 @@ test('扫码确认走渠道层：应用宝回调取 cookie → 换 loginBuffer �
     try {
         const session = {
             channel: 'appstore',
-            state: 'web',
+            state: guid,
             jar: new CookieJar(),
             uuid: 'uuid',
             oauthCode: 'oauth-code',
@@ -58,6 +59,15 @@ test('扫码确认走渠道层：应用宝回调取 cookie → 换 loginBuffer �
             '/pc_yyb_auth/pcyyb_get_wx_login_buffer_auth',
             '/pc_yyb/pcyyb_get_user_info',
         ]);
+        // OAuth 网关校验：桌面客户端 UA、微信 Referer、guid 头、state 与 Cookie guid 一致。
+        const callbackHeaders = calls[0].init.headers;
+        assert.equal(callbackHeaders.get('User-Agent'), 'YYBAppClient/5.10.8200.6949');
+        assert.equal(callbackHeaders.get('Referer'), 'https://open.weixin.qq.com/');
+        assert.equal(callbackHeaders.get('Ual-Access-Guid'), guid);
+        assert.match(callbackHeaders.get('Cookie'), new RegExp(`(^|;\\s*)guid=${guid}`));
+        assert.match(String(calls[0].url), new RegExp(`[?&]state=${guid}$`));
+        // guid 随凭据留痕，供账号审计与风控。
+        assert.equal(session.providerData?.guid, guid);
         assert.equal(session.nickname, 'wechat-nickname');
         assert.equal(session.refreshtoken, 'refresh-token-value');
         assert.equal(result.credential.wxLoginProvider, 'appstore');
@@ -77,20 +87,20 @@ test('扫码确认走渠道层：应用宝回调取 cookie → 换 loginBuffer �
     }
 });
 
-test('失效渠道授权失败转成可操作的中文提示', async () => {
+test('授权回调 403 转成可操作的中文提示', async () => {
     const originalFetch = global.fetch;
     global.fetch = async () => reply('', [], 403);
     try {
         const session = {
             channel: 'appstore',
-            state: 'web',
+            state: 'b'.repeat(32),
             jar: new CookieJar(),
             uuid: 'uuid',
             oauthCode: 'oauth-code',
         };
         await assert.rejects(
             () => new WxLoginService().confirm(session),
-            /应用宝扫码授权入口已停用/,
+            /应用宝微信授权回调失败/,
         );
     }
     finally {
