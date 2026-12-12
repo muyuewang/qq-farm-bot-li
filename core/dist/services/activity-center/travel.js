@@ -522,6 +522,11 @@ function createTravelService(deps) {
             avatar: String(friend.avatar || ''),
             level: num(friend.level) || 0,
             state,
+            /**
+             * 已向该好友发出邀请、对方还没处理（TravelInvite.field 2 = 1）。
+             * 抓包实测：SendInvite 成功后该行新增 field 2=1 而 state 仍是 1，所以「待响应」只能看这个字段。
+             */
+            pending: num(row?.pending) === 1,
             beginTime,
             endTime,
             // 界面「旅行中 2时44分」显示的是已经过去的时长，不是剩余时间：
@@ -864,7 +869,7 @@ function createTravelService(deps) {
         try {
             const reply = await rpc('ListSentInvites', 'TravelListSentInvitesReply', 'TravelListSentInvitesReply');
             const row = (reply?.invites || []).find((item) => str(item?.friend?.uid) === target);
-            return row ? { state: num(row.state) || 0 } : null;
+            return row ? { state: num(row.state) || 0, pending: num(row.pending) === 1 } : null;
         }
         catch {
             return null;
@@ -880,17 +885,24 @@ function createTravelService(deps) {
             });
             const status = num(reply?.status);
             // status=1 是唯一抓包确认的成功样本（{1:1, 2:30, 3:uuid}）。
-            // status=3 的语义没有实证（FRIEND_STATE 里 3=好友旅行中，也可能是重复邀请），
-            // 按 PlaceItem 的教训不能凭单一字段判死：回读邀请列表核实邀请是否实际已建立。
+            // status=3/4 的语义没有实证，按 PlaceItem 的教训不能凭单一字段判死：
+            // 回读邀请列表，用「待响应标记 pending」或「已同行 state=6」核实邀请是否实际已建立。
             if (status !== 1) {
                 const row = await findSentInvite(target);
-                // state=2 不在已知枚举（1/3/4/6）里，按「邀请已发出待响应」理解；6=已同行。
-                if (row && (row.state === 2 || row.state === FRIEND_STATE.COMPANION)) {
+                if (row && row.pending) {
                     return {
                         status,
                         expireMinutes: num(reply?.expire_minutes) || 0,
                         inviteCode: String(reply?.invite_code || ''),
-                        note: '邀请已在等待对方响应',
+                        note: '邀请已发出，等待好友响应',
+                    };
+                }
+                if (row && row.state === FRIEND_STATE.COMPANION) {
+                    return {
+                        status,
+                        expireMinutes: num(reply?.expire_minutes) || 0,
+                        inviteCode: String(reply?.invite_code || ''),
+                        note: '该好友已是你的结伴好友，本活动内无需重复邀请',
                     };
                 }
                 fail(`邀请未被服务端接受（status=${status}${row ? `，好友当前状态 ${row.state}` : ''}）`, 'TRAVEL_REJECTED');

@@ -447,16 +447,27 @@ const VISIBLE_LIMIT = 8
 
 /**
  * 好友状态位：实测 ListSentInvites 的 entry.field 5。
- * 1 可邀请 / 3 好友旅行中 / 4 疲劳中 / 6 已同行（客户端没有静态枚举表，文案硬编码）。
+ * 1 可邀请 / 3 好友旅行中 / 4 疲劳中 / 6 已结伴（客户端没有静态枚举表，文案硬编码）。
+ *
+ * 注意 6 不等于「本次行程正在同游」：抓包三份里 state=6 与 GetTravelInfo 的同行名单零交集，
+ * 实时数据也出现过 companions 为空、好友仍标 6 的情况——它是「已结为搭子」的持久关系，
+ * 本活动内不可重复邀请，但和本次是否真的同行无关。是否同行只认名单（field 11）。
  */
 const FRIEND_STATE = { INVITABLE: 1, TRAVELING: 3, FATIGUED: 4, COMPANION: 6 }
 
-function inviteState(state: number) {
-  if (state === FRIEND_STATE.COMPANION)
-    return '已同行'
-  if (state === FRIEND_STATE.TRAVELING)
+/** 该好友是否真的在本次行程的同行名单里（你邀请被接受 / 别人邀请你被接受都会进这里）。 */
+function isMate(uid: string | number) {
+  return mates.value.some(mate => String(mate.uid) === String(uid))
+}
+
+function inviteState(row: TravelInviteDto) {
+  if (row.pending)
+    return '已邀请'
+  if (row.state === FRIEND_STATE.COMPANION)
+    return isMate(row.uid) ? '同行中' : '已结伴'
+  if (row.state === FRIEND_STATE.TRAVELING)
     return '旅行中'
-  if (state === FRIEND_STATE.FATIGUED)
+  if (row.state === FRIEND_STATE.FATIGUED)
     return '疲劳中'
   return '不可邀请'
 }
@@ -1077,7 +1088,7 @@ function submitInvite() {
                   </small>
                 </div>
                 <button
-                  v-if="row.state === FRIEND_STATE.INVITABLE"
+                  v-if="row.state === FRIEND_STATE.INVITABLE && !row.pending"
                   type="button"
                   class="mini mini--primary mini--invite"
                   :disabled="inviteBlocked()"
@@ -1086,6 +1097,13 @@ function submitInvite() {
                 >
                   {{ busy.invite ? '邀请中…' : '邀请同游' }}
                 </button>
+                <span
+                  v-else-if="row.pending"
+                  class="person__state person__state--pending"
+                  title="邀请已发出，等待好友响应；对方接受后本次行程才会计入同行"
+                >
+                  已邀请
+                </span>
                 <span
                   v-else-if="row.state === FRIEND_STATE.TRAVELING"
                   class="person__state person__state--busy"
@@ -1099,8 +1117,12 @@ function submitInvite() {
                 >
                   疲劳中
                 </span>
-                <span v-else class="person__state person__state--done">
-                  {{ inviteState(row.state) }}
+                <span
+                  v-else
+                  class="person__state person__state--done"
+                  :title="isMate(row.uid) ? '正在与你同游本次行程' : '已接受过同游邀请，成为结伴好友，本活动内不可重复邀请'"
+                >
+                  {{ inviteState(row) }}
                 </span>
               </li>
             </ul>
@@ -2415,6 +2437,16 @@ function submitInvite() {
 }
 .person__state--done {
   color: var(--ui-primary);
+}
+/* 已邀请待响应：和「可邀请」明显区分，提示邀请已发出但还没结伴 */
+.person__state--pending {
+  flex: none;
+  padding: 3px 9px;
+  border: 1px dashed var(--ui-border);
+  border-radius: 999px;
+  font-size: 10.5px;
+  color: var(--ui-muted);
+  white-space: nowrap;
 }
 .person__state--busy {
   flex: none;

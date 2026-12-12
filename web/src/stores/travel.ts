@@ -215,8 +215,10 @@ export interface TravelInviteDto {
   nickname: string
   avatar: string
   level: number
-  /** 1=可邀请 3=好友旅行中 6=已同行 */
+  /** 1=可邀请 3=好友旅行中 4=疲劳中 6=已结伴 */
   state: number
+  /** 我已发出邀请、对方还没处理（与 state 无关：抓包实测待响应时 state 仍是 1） */
+  pending: boolean
   beginTime: number
   endTime: number
   /** 好友已旅行秒数（界面「旅行中 2时44分」= 该值，不是剩余时间） */
