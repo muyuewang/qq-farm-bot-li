@@ -75,15 +75,15 @@ const restingDog = computed(() => dogs.value.find(dog => isResting(dog) && !dog.
 const runningDogName = computed(() => runningDog.value?.name || trip.value?.dogName || '宠物')
 /** 顶部标题与副标题：直接说清「哪只狗在旅行/在家」，不再出现 90002 这种编号 */
 /**
- * 同行好友：服务端只给人数（TravelData 11.4），名单来自 ListSentInvites 的 state=6 行。
- * 接受邀请的一方常常没有 sent 行，这时只显示「同行中 N 人」。
+ * 同行好友：只认服务端实时下发的当前行程同行名单（TravelData.field 11），
+ * 双向生效——你邀请被接受、别人邀请你被接受都在这里。
+ * 不用好友列表（ListSentInvites）兜底：state=6 是持久结伴标记，单人出行时会误展示。
  */
 const mates = computed(() => props.activity?.invites?.companions ?? [])
-const companionCount = computed(() => props.activity?.invites?.companionCount ?? 0)
-/** 结伴出发：人数 > 0 就算，名单缺失也不影响判断 */
-const isCoop = computed(() => companionCount.value > 0 || mates.value.length > 0)
+const companionCount = computed(() => mates.value.length)
+/** 结伴出发：名单非空就算 */
+const isCoop = computed(() => mates.value.length > 0)
 const crewLabel = computed(() => isCoop.value ? '同行中' : '旅行中')
-const missingMates = computed(() => Math.max(0, companionCount.value - mates.value.length))
 
 /** 未出行时「宠物」栏显示当前选中的那只，出行中显示真正在路上的那只 */
 const selectedDogName = computed(() => dogs.value.find(dog => dog.id === dogId.value)?.name || '—')
@@ -620,7 +620,6 @@ function submitInvite() {
             <img v-if="mate.avatar" :src="mate.avatar" alt="">
             <template v-else>{{ (mate.nickname || '友').slice(0, 1) }}</template>
           </span>
-          <span v-if="missingMates > 0" class="crew__more">+{{ missingMates }}</span>
         </span>
         <span class="crew__who">{{ isCoop ? `我 + ${companionCount} 位好友` : '只有我' }}</span>
       </div>

@@ -415,12 +415,12 @@ test('启用看护：DeployDog 请求 {dog_id} 逐字节对齐抓包，另一只
     await assert.rejects(() => service.deployTravelDog('acc', '123456'), /宠物犬不存在/);
 });
 
-test('同行名单：ListSentInvites 的 state=6 行进入 companions（自己 + 好友一起展示）', async () => {
+test('同行名单：只认 GetTravelInfo 的 field 11，好友列表 state=6 不再兜底', async () => {
     const types = await loadTypes();
     const body = Buffer.from(types.TravelListSentInvitesReply.encode(
         types.TravelListSentInvitesReply.fromObject({
             invites: [
-                // 已同行：服务端只给人数，名单靠这一行还原
+                // 好友列表里的持久结伴标记：单人出行时曾把它误展示成本次同行者（2026-12-12 用户实测踩坑）
                 { friend: { uid: 1224669173, nickname: '非仙', avatar: 'https://example.test/a.png' }, state: 6 },
                 { friend: { uid: 1256214995, nickname: '梦玩c' }, state: 1 },
             ],
@@ -432,10 +432,9 @@ test('同行名单：ListSentInvites 的 state=6 行进入 companions（自己 +
         ListSentInvites: body,
     });
     const dto = await service.getTravelActivity();
-    assert.equal(dto.invites.companions.length, 1);
-    assert.equal(dto.invites.companions[0].uid, '1224669173');
-    assert.equal(dto.invites.companions[0].nickname, '非仙');
-    assert.equal(dto.invites.companions[0].avatar, 'https://example.test/a.png');
+    assert.equal(dto.invites.companions.length, 0, 'field 11 为空 = 本次单人出行，名单必须为空');
+    assert.equal(dto.invites.companionCount, 0);
+    assert.equal(dto.invites.alreadyCompanion, false);
 });
 
 test('收回守护宠物：WithdrawDog 请求体为空，回包 dog_id = 刚刚收回的那只', async () => {
