@@ -303,6 +303,8 @@ export interface TravelActivityDto {
     inviteWindowSec: number
     inviteDeadline: number
     inviteOpen: boolean
+    /** 这次有邀请列表没读到（网关限流）：界面沿用上一次的名单，别把空当权威 */
+    degraded?: boolean
   }
 }
 
@@ -408,7 +410,18 @@ export const useTravelStore = defineStore('travel', () => {
       } as any)
       if (version !== sequence)
         return false
-      activity.value = payload<TravelActivityDto>(response)
+      const next = payload<TravelActivityDto>(response)
+      // 后台把邀请列表读失败时（网关限流，实测刚发完邀请紧接着刷新会整段读不到）
+      // next.invites 是空数组，直接覆盖会让「好友」瞬间清零、要点手工刷新才回来。
+      // 这种情况下同一个账号沿用上一次的名单，其它字段仍用新的。
+      const previous = activity.value
+      if (next.invites?.degraded && previous && loadedAccountId.value === id) {
+        if (!next.invites.sent.length)
+          next.invites.sent = previous.invites.sent
+        if (!next.invites.received.length)
+          next.invites.received = previous.invites.received
+      }
+      activity.value = next
       loadedAccountId.value = id
       letterLog.value = readLetterLog(id)
       return true

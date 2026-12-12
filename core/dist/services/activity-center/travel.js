@@ -59,6 +59,8 @@ const FRIEND_STATE = {
 };
 /** 出发后 60 分钟内可邀请同游：配置 TravelBase.invite_minutes=60，界面从 59:48 开始倒数。 */
 const INVITE_WINDOW_SEC = 3600;
+/** 邀请列表读失败后的重试节奏：网关繁忙窗口实测能持续 1 秒以上，按 400ms / 800ms 退避。 */
+const INVITES_RETRY_DELAYS = [0, 400, 800];
 const cardById = new Map((travel_2026122501_json_1.default.cards || []).map((card) => [String(card.id), card]));
 const cityById = new Map((travel_2026122501_json_1.default.cities || []).map((city) => [String(city.city_id), city]));
 const foodById = new Map((travel_2026122501_json_1.default.foods || []).map((food) => [String(food.food_id), food]));
@@ -593,13 +595,53 @@ function createTravelService(deps) {
         return data;
     }
     async function readInvites() {
-        const [sent, received] = await Promise.allSettled([
-            rpc('ListSentInvites', 'TravelListSentInvitesReply', 'TravelListSentInvitesReply'),
-            rpc('ListReceivedInvites', 'TravelListReceivedInvitesReply', 'TravelListReceivedInvitesReply'),
-        ]);
+        /**
+         * 读邀请列表要串行，失败后按 400ms / 800ms 退避重试。
+         *
+         * 实测（2026-12-12 本地日志）：刚发完邀请紧接着刷新面板，服务端整段回
+         * `code=1000032 网络繁忙，请稍候再试。`，面板就显示「好友 0」，
+         * 隔两秒手工刷新又全回来 —— 网关对同一账号紧邻请求限流。
+         * 更糟的是旧实现用 Promise.allSettled 把失败静默当成空数组，界面就成了「好友消失」。
+         */
+        const request = async (method, type) => {
+            let lastError = null;
+            // 测试可注入 delays=[0,0,0] 免等待；生产走 400ms / 800ms 退避。
+            const delays = Array.isArray(deps?.invitesRetryDelays) ? deps.invitesRetryDelays : INVITES_RETRY_DELAYS;
+            for (let attempt = 0; attempt < delays.length; attempt++) {
+                const delay = delays[attempt];
+                if (delay > 0)
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                try {
+                    return await rpc(method, type, type);
+                }
+                catch (error) {
+                    lastError = error;
+                    // 503 / 网络繁忙这类限流才值得重试，参数类错误重试也不会变。
+                    if (!/1000032|网络繁忙|busy|timeout|超时/i.test(String(error?.message || '')))
+                        throw error;
+                }
+            }
+            throw lastError;
+        };
+        let degraded = false;
+        let sentReply = null;
+        let receivedReply = null;
+        // 串行发：网关对同一账号的并发读取很敏感，两个列表一起发会互相挤掉。
+        try {
+            sentReply = await request('ListSentInvites', 'TravelListSentInvitesReply');
+        }
+        catch {
+            degraded = true;
+        }
+        try {
+            receivedReply = await request('ListReceivedInvites', 'TravelListReceivedInvitesReply');
+        }
+        catch {
+            degraded = true;
+        }
         // 注意两份回包结构不同：sent 是 {friend, state, begin, end}，received 是扁平字段。
-        const sentList = sent.status === 'fulfilled' ? (sent.value?.invites || []).map(inviteDto) : [];
-        const receivedList = received.status === 'fulfilled' ? (received.value?.invites || []).map(receivedDto) : [];
+        const sentList = (sentReply?.invites || []).map(inviteDto);
+        const receivedList = (receivedReply?.invites || []).map(receivedDto);
         // 可邀请的排前面，已同行次之，好友旅行中的垫底（与客户端列表顺序一致）
         const rank = {
             [FRIEND_STATE.INVITABLE]: 0,
@@ -608,7 +650,8 @@ function createTravelService(deps) {
             [FRIEND_STATE.FATIGUED]: 3,
         };
         sentList.sort((a, b) => (rank[a.state] ?? 9) - (rank[b.state] ?? 9));
-        return { sent: sentList, received: receivedList };
+        // degraded=true 表示这次有列表没读到：前端据此保留上一次的名单，不把空当权威。
+        return { sent: sentList, received: receivedList, degraded };
     }
     async function getTravelActivity() {
         const [data, bagItems, guardDogId, cardQuota, diaries, bookOwned] = await Promise.all([

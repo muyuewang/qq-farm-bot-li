@@ -209,6 +209,7 @@ ActivityService.Operate
 | `TravelInfo.1 / 10 / 8.3` | 只知字段号 | 对照 `TravelLevel` / `TravelSkill` 表，换高级账号抓包 |
 | `GetFriendCardCounts` 的 `count` | 实测 40 张卡都返回同一批 23 人、每人 `count=1` | 抓一次游戏内真实「索要」面板对比，或试带 `book_id` 参数 |
 | `dog_states.state=4`（疲劳中） | 只在好友侧枚举见过，自家狗未实测 | 等某只狗疲劳时抓一帧 |
+| 邀请列表的网关限流 | 实测（2026-12-12）：刚发完邀请紧接着刷新，`ListSentInvites` 整段回 `code=1000032 网络繁忙，请稍候再试。`，隔 1~2 秒才恢复 | 已按 400ms/800ms 退避重试并给前端 `invites.degraded`，仍可能三次全失败（此时前端沿用上一次名单） |
 
 ### 6.1 结算待领判据（2026-12-12 修正）
 
