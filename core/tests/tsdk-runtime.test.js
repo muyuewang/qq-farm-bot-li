@@ -17,12 +17,12 @@ const {
 
 // 漂移基准，不是官方对拍结果：同一合成输入下确定性输出，换 TSDK 版本时尾部整段会变（v3.9.0.1793452320 与 v3.9.0.1793764291 两版之间前 40 字节仍不变）。
 // 官方凭据一致性见 docs/tsdk-runtime.md 与 docs/wechat-connection.md 的当日复核记录，本地只负责抓住「非预期的输入变化」。
-// 2026-12-11 重算：QQ 端 TSDK 换到 v3.9.0.1796917688（160875 B，取自 QQEX 农场小程序解包目录
-// 1112386029_3_a3e3c3703c3ad5c45081f090ec7d4f18，对应客户端 1.18.1.14_20261210）后，
+// 2026-12-13 重算：QQ 端 TSDK 换到 v3.9.0.1797075610（161048 B，取自 QQEX 农场小程序解包目录
+// 1112386029_3_8c4ba9aa197a2d0c626457d5a5c9dcce，对应客户端 1.18.1.20_20261210）后，
 // version 字符串会进入 wasm 输出，凭据向量随之变化。连续两次运行结果一致，
 // 与时间无关，可稳定固化。
 const EXPECTED_QQ_CREDENTIAL_BYTES = Buffer.from(
-    "344e0d774812caf143fabc83bfe2fef9f863b450d5ee978e5c7b50dfa10f02df7b677d833d874325961ea5e8bf4cd30bcb8968013c3a3018a7e565e61399af65d24af51ee661551d58aa6c4ef6f780ed3604f12185f1a98220a97539889b004e774c5ad3d3b8",
+    "344e0d774812caf143fabc83bfe2fef9f863b450d5ee978e5c7b50dfa10f02df7b677d833d474325cc7d9b8b73cd6b84955a42c966ce831a540839a92f71f98a3e506810296e9daf73dcec27b3a40486b628f9cd24822f51133ca208935d161b44b0b0a7d3b8",
     "hex",
 );
 
@@ -56,7 +56,7 @@ test('bundled TSDK matches the audited official QQ build', () => {
     const wasmPath = path.join(__dirname, '..', 'src', 'utils', 'tsdk.wasm');
     const hash = crypto.createHash('sha256').update(fs.readFileSync(wasmPath)).digest('hex');
 
-    assert.equal(TSDK_VERSION, 'v3.9.0.1796917688');
+    assert.equal(TSDK_VERSION, 'v3.9.0.1797075610');
     assert.equal(hash, TSDK_SHA256);
 });
 
@@ -97,7 +97,7 @@ test('QQ host inputs reproduce the complete audited credential byte vector', asy
 
 test('WeChat loads its audited WASM and reports unsupported host calls without user data', async () => {
     const build = TSDK_BUILDS.wx;
-    assert.equal(build.version, 'v3.9.0.1796916955');
+    assert.equal(build.version, 'v3.9.0.1797074874');
     assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname, '../src/utils', build.file))).digest('hex'), build.sha256);
     const originalGet = https.get;
     const originalRequest = https.request;

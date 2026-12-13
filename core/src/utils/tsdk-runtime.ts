@@ -12,17 +12,17 @@ const { log, logWarn } = require('./utils');
 const { isVerbose } = require('./log-throttle');
 
 // 两端各自下发独立构建：
-//   QQ   v3.9.0.1796917688 / 160875 B / 6094f7e6…（2026-12-11 10:23，QQEX 农场小程序
-//        解包目录 %APPDATA%\QQEX\miniapp\temps\miniapp_src\1112386029_3_a3e3c3703c3ad5c45081f090ec7d4f18\tsdk\tsdk.wasm，
-//        同目录 game.js 内的版本串即 v3.9.0.1796917688）
-//   微信  v3.9.0.1796916955 / 160979 B / ead752be…（2026-12-11 客户端 1.18.1.14_20261210，微信 93 包 game.js + APP/tsdk/tsdk.wasm）
+//   QQ   v3.9.0.1797075610 / 161048 B / 661c4203…（2026-12-13 16:52，QQEX 农场小程序
+//        解包目录 %APPDATA%\QQEX\miniapp\temps\miniapp_src\1112386029_3_8c4ba9aa197a2d0c626457d5a5c9dcce\tsdk\tsdk.wasm，
+//        同目录 game.js 内的版本串即 v3.9.0.1797075610）
+//   微信  v3.9.0.1797074874 / 160949 B / 0032b0db…（2026-12-13 客户端 1.18.1.20_20261210，微信 95 包 game.js + APP/tsdk/tsdk.wasm）
 // 二进制与版本号必须成对换：version 会被写进 wasm 内部再上报，
 // 只改其一会让 ACE 初始化直接失败。
-const TSDK_VERSION = 'v3.9.0.1796917688';
-const TSDK_SHA256 = '6094f7e60df3b227856eab5ed4f170a9d4795d0206734aa91d22afcd8034b688';
+const TSDK_VERSION = 'v3.9.0.1797075610';
+const TSDK_SHA256 = '661c420379be59ff9b73602e3451e262b53203505f8be04c3127d363dcc0e68c';
 const TSDK_BUILDS = Object.freeze({
     qq: { file: 'tsdk.wasm', version: TSDK_VERSION, sha256: TSDK_SHA256 },
-    wx: { file: 'tsdk-wx.wasm', version: 'v3.9.0.1796916955', sha256: 'ead752be8a7393704c8adc0f5c2ca442399966f33e69e87bc4e6b93fe6f320b1' },
+    wx: { file: 'tsdk-wx.wasm', version: 'v3.9.0.1797074874', sha256: '0032b0db35e643ba3bd1c14484f0161a0cc5c177a5b9e40ec9f49cae2d5e89c4' },
 });
 const MINI_PROGRAM_APP_IDS = Object.freeze({
     qq: '1112386029',
