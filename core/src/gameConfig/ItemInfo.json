@@ -40298,7 +40298,7 @@
     "max_own": 9999999,
     "duration": null,
     "can_use": null,
-    "desc": "独自旅行和必定进入隐藏地点，好友同行时好友也可享受效果。提高自身获得藏品的概率",
+    "desc": "使用后，独自旅行、好友同游都必定进入隐藏地点，提升自身获得藏品的概率",
     "effectDesc": "绣花",
     "trait_id ": null,
     "layer": null,
