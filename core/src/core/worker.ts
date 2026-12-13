@@ -1112,6 +1112,9 @@ function onKickout(payload: any): void {
  * 已经自己拿了 runExclusiveAutomationTask，外层这层锁只对写操作有意义。
  */
 const READ_ONLY_PANEL_METHODS: ReadonlySet<string> = new Set([
+    'getDecorState',
+    'getPetShop',
+    'getPetDecor',
     'getSchedulers',
     'getAnalytics',
     'getLands',
@@ -1701,6 +1704,29 @@ async function handleApiCall(msg: any): Promise<void> {
                 case 'getSchedulers':
                     result = getSchedulerRegistrySnapshot();
                     break;
+                case 'getDecorState':
+                    result = await require('../services/skin-shop').getDecorState();
+                    break;
+                case 'getPetShop':
+                    result = await require('../services/skin-shop').getPetShop();
+                    break;
+                case 'getPetDecor':
+                    result = await require('../services/skin-shop').getPetDecor();
+                    break;
+                case 'equipSkin': {
+                    const skinId = Number(args && args[0]) || 0;
+                    const slotType = Number(args && args[1]) || 0;
+                    result = await require('../services/skin-shop').equipSkin(skinId, slotType);
+                    break;
+                }
+                case 'buyShopGoods': {
+                    const shopId = Number(args && args[0]) || 0;
+                    const goodsId = Number(args && args[1]) || 0;
+                    const price = Number(args && args[2]) || 0;
+                    const buyNum = Number(args && args[3]) || 0;
+                    result = await require('../services/skin-shop').buyShopGoods(shopId, goodsId, price, buyNum);
+                    break;
+                }
                 default:
                     error = 'Unknown method';
                 }
