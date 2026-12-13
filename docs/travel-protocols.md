@@ -233,6 +233,43 @@ ActivityService.Operate
 前端提示改成「已自动领取上一趟游历结算」。若 `ClaimSettle` 回 `1049013 没有可领取的结算`，
 说明行囊不是被结算锁着，不重发、按原始错误抛出。
 
+### 6.2 行囊购买回包解码兜底（2026-12-13）
+
+`TravelService.BuyGoods` 请求体 `{goods_id, num}` 已由抓包确认（`08 b1 ea 01 10 01`），
+但线上出现过网关 `error_code=0`、按 `shoppb.BuyGoodsReply` 解码却抛
+`index out of range: 777 + 10 > 777` 的回包；刷新后食物与货币都已到账。
+所以「服务端已受理」只以网关错误码为准：回包解不开时按成功返回 `decodeFailed=true`，
+获得的食物/消耗货币留空，由调用方刷新 `GetTravelInfo` 后的行囊库存兜底展示，
+自动化也不会被本地解码异常打断。真正确切的回包结构仍需一次该帧的明文抓包。
+
+### 6.3 邀请后只刷邀请列表（2026-12-13）
+
+`ListSentInvites` 的 `1000032 网络繁忙` 不是邀请失败，而是我们自己的调用顺序触发的限流：
+邀请成功后前端走全量 `getTravelActivity`，一次性并发发出 `GetTravelInfo` / `Bag` /
+`GetDogInfo` / `GetDailyQuota` / `GetDiaries` / `GetCardBook` 六个只读请求，
+紧接着才读 `ListSentInvites`，网关对同账号密集请求回 `1000032`；
+`readInvites()` 的 400ms / 800ms 退避通常已重试成功，界面名单不会真丢。
+
+现在新增 `GET /api/activity-center/travel/invites`（服务端只跑 `readInvites()` 的两份串行列表），
+`SendInvite` 之后只刷邀请列表，不再重读整个面板；接受/拒绝会改变同游人数与邀请窗口，
+改走下面的行程分区刷新。
+同时把 `1000032` 列为网关预期错误码，逐次 warn 改为最终降级时汇总一条，避免日志误报。
+
+### 6.4 操作后按 tab 分区刷新（2026-12-13）
+
+全量 `getTravelActivity` 要读 `GetTravelInfo / Bag / GetDogInfo / GetDailyQuota /
+GetDiaries / GetCardBook` 六个只读接口，再串行读两份邀请列表。任何小操作都走它，
+既慢又容易撞 `1000032`。现在拆成：
+
+| 操作 | 刷新接口 | 实际只读 RPC |
+| --- | --- | --- |
+| 出发、购食物、结算/信件领取、看护/收回、接受/拒绝邀请 | `GET /travel/trip` | `GetTravelInfo` + `GetDogInfo` + 两份邀请列表 |
+| 明信片解锁 | `GET /travel/memory` | `GetTravelInfo` + `GetDailyQuota` + `GetDiaries` + `GetCardBook` |
+| 成长基金领取 | `GET /travel/pass` | 战令接口 |
+| 发送邀请 | `GET /travel/invites` | 两份邀请列表 |
+
+服务端仍返回完整 DTO 骨架，前端按字段白名单合并，没读的分组保留上一次的值；
+分区里的邀请列表降级时空名单也沿用旧数据。
 
 方法名探测思路：`network.sendMsgAsync(service, method, body)` 可发任意方法；对不存在的方法服务端会回非 0 `error_code` + `error_message`，用一批候选名（`ClaimTravelReward` / `SettleTravel` / `ClaimReward` / `FinishTravel` / `GetTravelResult` / `ClaimTravelResult` …）扫一次即可确定。注意这会用真实账号连线上服，需先停掉在跑的实例避免抢连接。
 
@@ -280,12 +317,12 @@ GET  /api/activity-center/travel/diaries
 GET  /api/activity-center/travel/pass         # 战令 40 档（growth_fund）
 POST /api/activity-center/travel/place        # {foodId, toyId, dogId, foodCount?, toyCount?}
 POST /api/activity-center/travel/invite/send  # {uid}
-POST /api/activity-center/travel/invite/accept|refuse   # {uid}
+POST /api/activity-center/travel/invite/accept   # {uid}（游戏无「拒绝」，收到邀请只有不点或接受）
 POST /api/activity-center/travel/pass/claim   # operate_type 76
 POST /api/activity-center/travel/initial/claim
 ```
 
-**同游的接受 / 拒绝仍未验证**：抓包里没有收到过邀请，方法名 `AcceptInvite` / `RefuseInvite` 与参数 `{uid: varint}` 是按 `SendInvite` 同构假设写的，集中在 `travel.ts` 的 `INVITE_ACTIONS` 常量。收到一次真实邀请后抓包比对，只改这一处即可。失败时后端会把服务端 `code` 与 `error_message` 原样抛给前端，便于定位。
+**同游接受方法仍未抓到**：`AcceptInvite` 与参数 `{uid: varint}` 是按 `SendInvite` 同构假设写的，集中在 `travel.ts` 的 `ACCEPT_INVITE_METHOD` 常量。但 2026-12-11 抓包已证实，接受方真正让同游成立的动作是 `PlaceItem` 带 `{4:companion_uid, 5:1, 6:invite_code}`（68B），并没有独立的 AcceptInvite 帧。游戏收到邀请只有「不点」或「接受」，**没有拒绝动作**，所以项目已删除 `RefuseInvite` 的前后端分支。失败时后端会把服务端 `code` 与 `error_message` 原样抛给前端，便于定位。
 
 明信片的「已收录」没有独立接口，服务用背包（`ItemService.Bag`）里 `type=37` 的道具判定；卡片星级取 `ItemInfo.rarity`。
 

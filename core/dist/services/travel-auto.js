@@ -28,11 +28,10 @@ const TRAVEL_AUTOMATION_KEYS = [
     'travel_auto_claim_letter',
     'travel_auto_claim_settle',
     'travel_auto_claim_pass',
-    'travel_auto_start_trip',
 ];
 function isTravelAutomationEnabled(automation = {}) {
-    return automation?.travel_auto_enabled === true
-        && TRAVEL_AUTOMATION_KEYS.some(key => automation[key] === true);
+    // 自动出游已并入总开关，单独开启「宠物旅行自动化」即可运行整条流程。
+    return automation?.travel_auto_enabled === true;
 }
 function sleep(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
@@ -251,36 +250,34 @@ async function runTravelAutomation(automation, deps) {
             skip('no-pass', '川蜀纪行当前没有可领取的战令档位');
         }
     }
-    // 4) 自动出游。
-    if (automation.travel_auto_start_trip === true) {
-        const traveling = isTraveling(state);
-        if (traveling) {
-            const left = number(state?.trip?.remainingSec);
-            skip('traveling', `已有宠物犬在旅行中${left > 0 ? `（剩余 ${Math.ceil(left / 60)} 分钟）` : ''}，跳过本次出发`);
+    // 4) 自动出游：由总开关统一控制；「已在旅行中就跳过」是这里固有的业务逻辑，不再单独设开关。
+    const traveling = isTraveling(state);
+    if (traveling) {
+        const left = number(state?.trip?.remainingSec);
+        skip('traveling', `已有宠物犬在旅行中${left > 0 ? `（剩余 ${Math.ceil(left / 60)} 分钟）` : ''}，跳过本次出发`);
+    }
+    else if (!settleClearedThisTick && (state?.settlePending === true || state?.trip?.settlePending === true)) {
+        skip('settle-pending', '游历结算待领取，先结算再出发');
+    }
+    else {
+        try {
+            await refresh();
+        }
+        catch (error) {
+            summary.errors++;
+            tlog(`出发前刷新状态失败: ${error?.message || error}`, 'error', { action: 'refresh' });
+        }
+        if (isTraveling(state)) {
+            skip('traveling', '出发前复查发现已有宠物犬在旅行中，跳过本次出发');
         }
         else if (!settleClearedThisTick && (state?.settlePending === true || state?.trip?.settlePending === true)) {
-            skip('settle-pending', '游历结算待领取，先结算再出发');
+            skip('settle-pending', '出发前复查发现游历结算待领取，先结算再出发');
         }
-        else {
-            try {
-                await refresh();
-            }
-            catch (error) {
-                summary.errors++;
-                tlog(`出发前刷新状态失败: ${error?.message || error}`, 'error', { action: 'refresh' });
-            }
-            if (isTraveling(state)) {
-                skip('traveling', '出发前复查发现已有宠物犬在旅行中，跳过本次出发');
-            }
-            else if (!settleClearedThisTick && (state?.settlePending === true || state?.trip?.settlePending === true)) {
-                skip('settle-pending', '出发前复查发现游历结算待领取，先结算再出发');
-            }
-            else if (state) {
-                await startTrip(automation, deps, state, { summary, tlog, skip, run, pause, refresh: async () => {
-                        state = await refresh();
-                        return state;
-                    }, getState: () => state });
-            }
+        else if (state) {
+            await startTrip(automation, deps, state, { summary, tlog, skip, run, pause, refresh: async () => {
+                    state = await refresh();
+                    return state;
+                }, getState: () => state });
         }
     }
     tlog(`宠物旅行自动化本轮结束：领信 ${summary.letters}、结算 ${summary.settle}、战令 ${summary.pass}、购买 ${summary.bought}、出发 ${summary.trip}、换岗 ${summary.guard}、异常 ${summary.errors}`, summary.errors ? 'error' : 'ok', summary);

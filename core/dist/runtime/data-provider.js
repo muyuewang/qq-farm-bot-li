@@ -175,6 +175,9 @@ function createDataProvider(options) {
         importYishuHuanfuShareKey: (accountRef, gid, text) => (callWorkerApi(resolveAccountRefId(accountRef), 'importYishuHuanfuShareKey', gid, text)),
         // 川蜀纪行 · 宠物旅行（活动 2026122501）。路由方法名与 activity-center 导出一一对应。
         getTravelActivity: (accountRef) => callWorkerApi(resolveAccountRefId(accountRef), 'getTravelActivity'),
+        getTravelTrip: (accountRef) => callWorkerApi(resolveAccountRefId(accountRef), 'getTravelTrip'),
+        getTravelMemory: (accountRef) => callWorkerApi(resolveAccountRefId(accountRef), 'getTravelMemory'),
+        getTravelInvites: (accountRef) => callWorkerApi(resolveAccountRefId(accountRef), 'getTravelInvites'),
         getTravelMap: (accountRef) => callWorkerApi(resolveAccountRefId(accountRef), 'getTravelMap'),
         getTravelDiaries: (accountRef) => callWorkerApi(resolveAccountRefId(accountRef), 'getTravelDiaries'),
         getTravelPass: (accountRef) => callWorkerApi(resolveAccountRefId(accountRef), 'getTravelPass'),
@@ -182,7 +185,6 @@ function createDataProvider(options) {
         placeTravelItem: (accountRef, input) => (callWorkerApi(resolveAccountRefId(accountRef), 'placeTravelItem', input)),
         sendTravelInvite: (accountRef, uid) => (callWorkerApi(resolveAccountRefId(accountRef), 'sendTravelInvite', uid)),
         acceptTravelInvite: (accountRef, uid) => (callWorkerApi(resolveAccountRefId(accountRef), 'acceptTravelInvite', uid)),
-        refuseTravelInvite: (accountRef, uid) => (callWorkerApi(resolveAccountRefId(accountRef), 'refuseTravelInvite', uid)),
         claimTravelInitialItem: (accountRef) => callWorkerApi(resolveAccountRefId(accountRef), 'claimTravelInitialItem'),
         claimTravelLetter: (accountRef) => callWorkerApi(resolveAccountRefId(accountRef), 'claimTravelLetter'),
         /** 领取游历结算 / 游历日记奖励（TravelService.ClaimSettle，空请求） */

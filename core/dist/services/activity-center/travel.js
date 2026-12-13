@@ -4,6 +4,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 const travel_2026122501_json_1 = __importDefault(require("../../activity-data/travel-2026122501.json"));
+const { logWarn } = require('../../utils/utils');
 /**
  * 川蜀纪行 · 宠物旅行（活动 2026122501 / 组 2026122500，type 23）。
  *
@@ -32,13 +33,13 @@ const DEFAULT_DOG_ID = '90031';
 const DEFAULT_FOOD_ID = '8010011';
 const DEFAULT_TOY_ID = '70110003';
 /**
- * 同游的接受 / 拒绝方法名未经抓包证实。服务端若不存在该方法会返回非 0
- * error_code，错误信息里会带上方法名，方便一次定位后回来改这里。
+ * 同游接受的方法名未经抓包证实（游戏客户端里接受同游的真实动作是 PlaceItem
+ * 带 companion_uid + invite_code，抓包从未出现独立 AcceptInvite 帧）。
+ * 服务端若不存在该方法会返回非 0 error_code，错误信息会带上方法名便于定位。
+ *
+ * 游戏收到邀请只有「不点」或「接受」，没有拒绝动作，所以这里只保留 accept。
  */
-const INVITE_ACTIONS = {
-    accept: 'AcceptInvite',
-    refuse: 'RefuseInvite',
-};
+const ACCEPT_INVITE_METHOD = 'AcceptInvite';
 /**
  * 好友状态位（ListSentInvites 的 entry.field 5）。
  *
@@ -136,12 +137,98 @@ function createTravelService(deps) {
         bytes.push(Number(rest));
         return Buffer.from(bytes);
     }
-    async function rpc(method, typeName, replyName, input = {}) {
+    /**
+     * tolerantDecode：网关 error_code=0 就说明服务端已受理并落账；此时回包解不开
+     * 只是本地 schema 与服务端实际回包不一致，不能再抛错当成「购买失败」。
+     * 解法是返回一个哨兵，由调用方决定怎么展示；解码细节只留一条告警便于后续对协议。
+     */
+    /**
+     * 老版 protobufjs（游戏客户端内置）遇到未知字段长度越界时直接跳过，
+     * 本项目用的 protobufjs 8 的 Reader.skip 会抛 index out of range。
+     * BuyGoods 线上回包实测固定 2 字节 `42 0a`：field 8/wire 2 声明 10 字节却没有
+     * payload，游戏端按空回包处理。这里手工按 proto 字段表解析，取到越界前的
+     * 全部合法字段，行为与游戏客户端一致。
+     */
+    function tolerantDecodeReply(type, raw) {
+        const fields = type?.fields || {};
+        const byId = type?.fieldsById || {};
+        const out = {};
+        for (const def of Object.values(fields))
+            if (def.repeated)
+                out[def.name] = [];
+        function varint(pos) {
+            let value = 0n, shift = 0n, p = pos;
+            while (p < raw.length && shift < 70n) {
+                const byte = raw[p++];
+                value |= BigInt(byte & 0x7f) << shift;
+                if ((byte & 0x80) === 0)
+                    return { value, next: p };
+                shift += 7n;
+            }
+            throw new Error('malformed varint');
+        }
+        let pos = 0;
+        while (pos < raw.length) {
+            const tag = varint(pos);
+            pos = tag.next;
+            const field = Number(tag.value >> 3n);
+            const wire = Number(tag.value & 7n);
+            const def = byId[String(field)];
+            if (wire === 0) {
+                const value = varint(pos);
+                pos = value.next;
+                if (def && !def.resolvedType && def.type !== 'string' && def.type !== 'bytes')
+                    out[def.name] = Number(value.value);
+                continue;
+            }
+            if (wire === 5) {
+                pos += 4;
+                if (pos > raw.length)
+                    break;
+                continue;
+            }
+            if (wire === 1) {
+                pos += 8;
+                if (pos > raw.length)
+                    break;
+                continue;
+            }
+            if (wire !== 2)
+                break;
+            const size = varint(pos);
+            pos = size.next;
+            const end = pos + Number(size.value);
+            if (end > raw.length)
+                break; // 老版 protobufjs 行为：越界即终止，已读字段保留
+            const payload = raw.subarray(pos, end);
+            pos = end;
+            if (!def)
+                continue;
+            if (def.resolvedType) {
+                const nested = def.resolvedType.decode(payload);
+                if (def.repeated)
+                    out[def.name].push(nested);
+                else
+                    out[def.name] = nested;
+            }
+            else if (def.type === 'string') {
+                out[def.name] = payload.toString('utf8');
+            }
+            else if (def.type === 'bytes') {
+                out[def.name] = payload;
+            }
+        }
+        return out;
+    }
+    async function rpc(method, typeName, replyName, input = {}, tolerantDecode = false, suppressBusyWarn = false) {
         const type = types[typeName];
         if (!type)
             fail(`协议类型缺失: ${typeName}`, 'TRAVEL_PROTO_MISSING');
         const request = type.encode(type.fromObject(input)).finish();
-        const { body, meta } = await sendMsgAsync(TRAVEL_SERVICE, method, Buffer.from(request));
+        // 1000032 是网关限流，readInvites 会自己退避重试；让网关别把每次尝试都打成 warn，
+        // 否则界面明明正常，日志却满屏「网络繁忙」。最终仍失败时由 readInvites 汇总一条。
+        const options = suppressBusyWarn ? { expectedErrorCodes: [1000032] } : undefined;
+        const { body, meta } = await sendMsgAsync(TRAVEL_SERVICE, method, Buffer.from(request), options);
         const errorCode = Number(meta?.error_code ?? 0);
         if (errorCode !== 0) {
             const detail = String(meta?.error_message || '');
@@ -150,7 +237,25 @@ function createTravelService(deps) {
         const replyType = types[replyName];
         if (!replyType)
             fail(`协议类型缺失: ${replyName}`, 'TRAVEL_PROTO_MISSING');
-        return replyType.decode(body);
+        try {
+            return replyType.decode(body);
+        }
+        catch (error) {
+            if (!tolerantDecode)
+                throw error;
+            const raw = Buffer.isBuffer(body) ? body : Buffer.from(body || []);
+            let decoded;
+            try {
+                decoded = tolerantDecodeReply(replyType, raw);
+            }
+            catch {
+                decoded = { __decodeFailed: true };
+            }
+            logWarn('活动', `${method} 回包含未知字段/越界，按宽松解析返回：len=${raw.length} head=${raw.subarray(0, 32).toString('hex')} fields=${Object.keys(decoded).length} ${error?.message || error}`, {
+                module: 'activity', event: '宠物旅行回包解码', result: 'tolerated', method,
+            });
+            return decoded;
+        }
     }
     function plainReply(reply) {
         return reply && reply.data ? reply.data : reply;
@@ -612,7 +717,7 @@ function createTravelService(deps) {
                 if (delay > 0)
                     await new Promise(resolve => setTimeout(resolve, delay));
                 try {
-                    return await rpc(method, type, type);
+                    return await rpc(method, type, type, {}, false, true);
                 }
                 catch (error) {
                     lastError = error;
@@ -651,18 +756,33 @@ function createTravelService(deps) {
         };
         sentList.sort((a, b) => (rank[a.state] ?? 9) - (rank[b.state] ?? 9));
         // degraded=true 表示这次有列表没读到：前端据此保留上一次的名单，不把空当权威。
+        if (degraded)
+            logWarn('活动', '同游邀请列表读取降级：网关限流，已保留上次名单', {
+                module: 'activity', event: '宠物旅行邀请列表', result: 'degraded',
+            });
         return { sent: sentList, received: receivedList, degraded };
     }
-    async function getTravelActivity() {
+    /** 面板分区刷新：trip 只读行程相关数据，memory 只读明信片/日记相关数据。 */
+    async function buildTravelActivity(section) {
+        const needTrip = section !== 'memory';
+        const needMemory = section !== 'trip';
         const [data, bagItems, guardDogId, cardQuota, diaries, bookOwned] = await Promise.all([
-            readInfo(), readBagItems(), readGuardDogId(), readCardQuota(), readDiaries(), readCardBookOwned(),
+            readInfo(),
+            readBagItems(),
+            needTrip ? readGuardDogId() : Promise.resolve(''),
+            needMemory ? readCardQuota() : Promise.resolve(null),
+            needMemory ? readDiaries() : Promise.resolve([]),
+            needMemory ? readCardBookOwned() : Promise.resolve(new Set()),
         ]);
         // 背包与卡册取并集：卡册是权威来源，背包对已落袋的道具再做一层兜底。
         const owned = ownedCardIds(bagItems);
         for (const id of bookOwned)
             owned.add(id);
         const counts = countById(bagItems);
-        const invites = await readInvites();
+        // 明信片分区不读邀请列表：邀请查询要串行发两个 RPC，紧跟其它请求实测会撞 1000032。
+        const invites = needTrip
+            ? await readInvites()
+            : { sent: [], received: [], degraded: false };
         const now = getServerTimeSec();
         const trip = tripDto(data);
         /** 日记里出现过的城市 = 地图上要点亮的城 */
@@ -1014,19 +1134,19 @@ function createTravelService(deps) {
         });
     }
     /**
-     * 接受 / 拒绝同游邀请。方法名与参数未经抓包证实（见 INVITE_ACTIONS 注释），
+     * 接受同游邀请。方法名未经抓包证实（见 ACCEPT_INVITE_METHOD 注释），
      * 这里按 SendInvite 的同构假设发送 {uid: varint}，失败时把服务端错误原样抛出。
+     * 游戏没有「拒绝」动作，收到邀请要么不点、要么接受，所以不提供 refuse。
      */
-    async function replyInvite(uid, accept) {
+    async function acceptInvite(uid) {
         const target = str(uid);
         if (!/^[1-9]\d{4,19}$/.test(target))
             fail('邀请 uid 无效', 'TRAVEL_INPUT_INVALID');
-        const method = accept ? INVITE_ACTIONS.accept : INVITE_ACTIONS.refuse;
         return serializeMutation(async () => {
             const typeName = 'TravelSendInviteRequest';
             const replyName = 'TravelSendInviteReply';
-            const reply = await rpc(method, typeName, replyName, { uid: encodeUidVarint(target) });
-            return { method, status: num(reply?.status) || 0, inviteCode: String(reply?.invite_code || '') };
+            const reply = await rpc(ACCEPT_INVITE_METHOD, typeName, replyName, { uid: encodeUidVarint(target) });
+            return { method: ACCEPT_INVITE_METHOD, status: num(reply?.status) || 0, inviteCode: String(reply?.invite_code || '') };
         });
     }
     /**
@@ -1234,6 +1354,11 @@ function createTravelService(deps) {
      * = {goods_id: 30001, num: 1}；回包 goods 里仍是同一商品，get_items /
      * cost_items 分别给出获得的食物与消耗的货币。goods_id 取 Goods.id，
      * 与 TravelFoodEntry.entry_id 一致；单次上限来自 Goods.one_buy_count。
+     *
+     * 2026-12-13：线上出现 error_code=0 但回包按 shoppb.BuyGoodsReply 解码抛
+     * `index out of range: 777 + 10 > 777`，刷新后食物确实到账。说明服务端回包
+     * 结构与本地 schema 不一致，不能再把解码异常当购买失败（否则自动化会中断）。
+     * 这里以网关错误码为准，回包解不开就只返回 decodeFailed，由前端刷新后的库存兜底。
      */
     async function buyTravelFood(goodsIdInput, countInput) {
         const goodsId = str(goodsIdInput);
@@ -1248,13 +1373,15 @@ function createTravelService(deps) {
             const reply = await rpc('BuyGoods', 'BuyGoodsRequest', 'BuyGoodsReply', {
                 goods_id: Number(goodsId),
                 num: count,
-            });
+            }, true);
+            const decodeFailed = reply?.__decodeFailed === true;
             return {
                 ok: true,
                 goodsId,
                 count,
-                gained: (reply?.get_items || []).map((item) => itemDto(item)),
-                cost: (reply?.cost_items || []).map((item) => itemDto(item)),
+                decodeFailed,
+                gained: decodeFailed ? [] : (reply?.get_items || []).map((item) => itemDto(item)),
+                cost: decodeFailed ? [] : (reply?.cost_items || []).map((item) => itemDto(item)),
             };
         });
     }
@@ -1353,11 +1480,14 @@ function createTravelService(deps) {
     // 对外签名统一成 (accountId, input)：accountId 由路由层带进来，连接上下文
     // 已经在 sendMsgAsync 内部持有，这里只做参数摆位。
     return {
-        getTravelActivity: () => getTravelActivity(),
+        getTravelActivity: () => buildTravelActivity('all'),
+        getTravelTrip: () => buildTravelActivity('trip'),
+        getTravelMemory: () => buildTravelActivity('memory'),
+        /** 邀请后只刷邀请列表：避免全量面板的 6 个并发请求把网关打限流 */
+        getTravelInvites: () => readInvites(),
         placeTravelItem: (_accountId, input) => placeItem(input),
         sendTravelInvite: (_accountId, uid) => sendInvite(uid),
-        acceptTravelInvite: (_accountId, uid) => replyInvite(uid, true),
-        refuseTravelInvite: (_accountId, uid) => replyInvite(uid, false),
+        acceptTravelInvite: (_accountId, uid) => acceptInvite(uid),
         claimTravelInitialItem: () => claimInitialItem(),
         claimTravelLetter: (_accountId) => claimTravelLetter(),
         /** 领取游历结算 / 游历日记奖励（TravelService.ClaimSettle，空请求） */

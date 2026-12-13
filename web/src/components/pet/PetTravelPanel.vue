@@ -121,10 +121,7 @@ function invite(uid: string) {
   travelStore.sendInvite(accountId(), uid)
 }
 function accept(uid: string) {
-  travelStore.replyInvite(accountId(), uid, true)
-}
-function reject(uid: string) {
-  travelStore.replyInvite(accountId(), uid, false)
+  travelStore.replyInvite(accountId(), uid)
 }
 function claimInitial() {
   travelStore.claimInitial(accountId())
@@ -175,7 +172,6 @@ function claimInitial() {
         @recall-place="recallAndPlace"
         @invite="invite"
         @accept="accept"
-        @reject="reject"
         @join="joinPartner"
         @unjoin="unjoinPartner"
         @initial="claimInitial"

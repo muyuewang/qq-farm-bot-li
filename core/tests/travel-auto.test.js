@@ -189,8 +189,9 @@ test('玩具只挑有库存且稀有度高的，全没库存返回 null', () => 
 test('总开关与功能开关', () => {
     assert.equal(isTravelAutomationEnabled(DEFAULT_FLAGS), true);
     assert.equal(isTravelAutomationEnabled({ ...DEFAULT_FLAGS, travel_auto_enabled: false }), false);
-    assert.equal(isTravelAutomationEnabled({ travel_auto_enabled: true }), false);
-    assert.equal(isTravelAutomationEnabled({ travel_auto_enabled: true, travel_auto_start_trip: true }), true);
+    assert.equal(isTravelAutomationEnabled({ travel_auto_enabled: true }), true);
+    // 旧的自动出游开关只是兼容字段，不再参与判断
+    assert.equal(isTravelAutomationEnabled({ travel_auto_enabled: true, travel_auto_start_trip: false }), true);
 });
 
 // ===== 一轮自动化 =====
@@ -367,7 +368,7 @@ test('购买后库存仍为 0 或出发失败时不继续发写请求', async ()
     assert.ok(two.errors > 0);
 });
 
-test('关闭总开关或自动出游开关：不发任何写请求', async () => {
+test('关闭总开关才不发写请求；旧自动出游开关不再生效', async () => {
     const h1 = harness(baseState());
     const off = await runTravelAutomation({ ...DEFAULT_FLAGS, travel_auto_enabled: false }, h1.deps);
     assert.equal(off.skipped, true);
@@ -375,7 +376,7 @@ test('关闭总开关或自动出游开关：不发任何写请求', async () =>
 
     const h2 = harness(baseState(), { passState: () => ({ claimable: [] }) });
     await runTravelAutomation({ ...DEFAULT_FLAGS, travel_auto_start_trip: false }, h2.deps);
-    assert.deepEqual(h2.names(), []);
+    assert.ok(h2.names().includes('place-item'), '总开关开启时仍应自动出游');
 });
 
 // ===== 选狗：守护中的狗循环到就收回，出发后补看护 =====

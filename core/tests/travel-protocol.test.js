@@ -36,9 +36,13 @@ async function loadTypes() {
         path.join(__dirname, '../src/proto/corepb.proto'),
         path.join(__dirname, '../src/proto/travelpb.proto'),
         path.join(__dirname, '../src/proto/dogpb.proto'),
+        path.join(__dirname, '../src/proto/shoppb.proto'),
+        path.join(__dirname, '../src/proto/cardbookpb.proto'),
     ], { keepCase: true });
     const types = {};
     for (const name of TYPE_NAMES) types[`Travel${name}`] = root.lookupType(`gamepb.travelpb.${name}`);
+    // 行囊购买复用 shoppb 的 BuyGoodsRequest/Reply，key 不加前缀
+    for (const name of ['BuyGoodsRequest', 'BuyGoodsReply']) types[name] = root.lookupType(`gamepb.shoppb.${name}`);
     // 收回守护宠物用的是 DogService 的类型，key 不加 Travel 前缀
     for (const name of [
         'GetDogInfoRequest', 'GetDogInfoReply',
@@ -46,6 +50,14 @@ async function loadTypes() {
         'DeployDogRequest', 'DeployDogReply',
     ])
         types[name] = root.lookupType(`gamepb.dogpb.${name}`);
+    // 卡册刷新属于明信片分区，测试里也要注册，否则只读方法会因缺类型直接跳过 RPC
+    for (const name of [
+        'GetCardBookRequest', 'GetCardBookReply',
+        'GetDailyQuotaRequest', 'GetDailyQuotaReply',
+        'GetFriendCardCountsRequest', 'GetFriendCardCountsReply',
+        'UnlockCardByFragmentRequest', 'UnlockCardByFragmentReply',
+    ])
+        types[`CardBook${name}`] = root.lookupType(`gamepb.cardbookpb.${name}`);
     return types;
 }
 
@@ -661,6 +673,86 @@ test('行囊购买：BuyGoodsRequest {goods_id:30001,num:1} 与抓包字节一�
     const replyDecoded = reply.decode(replyBytes);
     assert.equal(String(replyDecoded.get_items[0].id), '8010011');
     assert.equal(String(replyDecoded.cost_items[0].count), '10000');
+});
+
+test('getTravelInvites 只读两份邀请列表，不触发全量面板请求', async () => {
+    const types = await loadTypes();
+    const { service, sent } = buildHarness(types, {
+        ListSentInvites: fixture.replies.ListSentInvites,
+        ListReceivedInvites: '',
+    });
+    const result = await service.getTravelInvites();
+
+    assert.deepEqual(sent.map(row => row.method), ['ListSentInvites', 'ListReceivedInvites']);
+    assert.equal(result.degraded, false);
+    assert.ok(Array.isArray(result.sent));
+    assert.ok(Array.isArray(result.received));
+});
+
+test('分区刷新：行程与明信片各自只发当前 tab 需要的 RPC', async () => {
+    const types = await loadTypes();
+    const tripHarness = buildHarness(types, replies);
+    const trip = await tripHarness.service.getTravelTrip(undefined);
+    const tripMethods = tripHarness.sent.map(row => row.method);
+    assert.deepEqual(tripMethods, ['GetTravelInfo', 'GetDogInfo', 'ListSentInvites', 'ListReceivedInvites']);
+    assert.equal(trip.dogs.length > 0, true);
+    assert.equal(trip.invites.degraded, false);
+
+    const memoryHarness = buildHarness(types, replies);
+    const memory = await memoryHarness.service.getTravelMemory(undefined);
+    const memoryMethods = memoryHarness.sent.map(row => row.method);
+    assert.deepEqual(memoryMethods, ['GetTravelInfo', 'GetDailyQuota', 'GetDiaries', 'GetCardBook']);
+    assert.equal(memory.collection.total, 40);
+    assert.equal(memory.diaries.length >= 0, true);
+});
+
+test('行囊购买：线上 2B 回包 420a 按宽松解析当成空回包', async () => {
+    const types = await loadTypes();
+    // 线上 11 次购买回包实测全是 `42 0a`：field 8 / wire type 2 声明 10B 却没有负载。
+    // protobufjs 8 的 Reader.skip 会抛 `index out of range: 2 + 10 > 2`；
+    // 游戏客户端内置老版直接跳过未知字段，按空回包处理。这里要与之行为一致。
+    const liveReply = '420a';
+    const { service, sent } = buildHarness(types, { BuyGoods: liveReply });
+    const result = await service.buyTravelFood(undefined, '30001', 1);
+
+    assert.equal(sent[0].serviceName, 'gamepb.travelpb.TravelService');
+    assert.equal(sent[0].method, 'BuyGoods');
+    assert.equal(sent[0].body.toString('hex'), '08b1ea011001');
+    assert.equal(result.ok, true);
+    // 宽松解析把越界 unknown field 跳过，得到空 BuyGoodsReply，不再标 decodeFailed
+    assert.equal(result.decodeFailed, false);
+    assert.deepEqual(result.gained, []);
+    assert.deepEqual(result.cost, []);
+});
+
+test('行囊购买：宽松解析保留越界字段之前的合法字段', async () => {
+    const types = await loadTypes();
+    // 合法 get_items（field 2）+ 尾部越界 unknown field：合法字段不能被丢掉。
+    const good = types.BuyGoodsReply.encode(types.BuyGoodsReply.fromObject({
+        get_items: [{ id: 8010011, count: 1 }],
+    })).finish();
+    const mixed = Buffer.concat([Buffer.from(good), Buffer.from('420a', 'hex')]).toString('hex');
+    const { service } = buildHarness(types, { BuyGoods: mixed });
+    const result = await service.buyTravelFood(undefined, '30001', 1);
+
+    assert.equal(result.ok, true);
+    assert.equal(result.decodeFailed, false);
+    assert.equal(result.gained[0].id, '8010011');
+});
+
+test('行囊购买：回包正常时仍解析获得的食物与消耗货币', async () => {
+    const types = await loadTypes();
+    const replyBytes = types.BuyGoodsReply.encode(types.BuyGoodsReply.fromObject({
+        get_items: [{ id: 8010011, count: 1 }],
+        cost_items: [{ id: 1001, count: 10000 }],
+    })).finish();
+    const { service } = buildHarness(types, { BuyGoods: Buffer.from(replyBytes).toString('hex') });
+    const result = await service.buyTravelFood(undefined, '30001', 1);
+
+    assert.equal(result.ok, true);
+    assert.equal(result.decodeFailed, false);
+    assert.equal(result.gained[0].id, '8010011');
+    assert.equal(result.cost[0].id, '1001');
 });
 
 // ===== 游历结算 / 不带玩具出发（2026-12-11 15:21 抓包 + 逐帧对照） =====

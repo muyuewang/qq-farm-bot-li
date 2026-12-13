@@ -98,6 +98,7 @@ export interface AutomationConfig extends RanchAutomationConfig {
   travel_auto_claim_letter: boolean;
   travel_auto_claim_settle: boolean;
   travel_auto_claim_pass: boolean;
+  /** @deprecated 旧的自动出游开关，已合并进 travel_auto_enabled；保留字段只为兼容旧配置。 */
   travel_auto_start_trip: boolean;
   travel_auto_buy_food: boolean;
   /** 库存为 0 时允许用来买食物的货币：默认只开金币 */

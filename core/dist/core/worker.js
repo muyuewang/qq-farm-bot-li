@@ -1136,6 +1136,9 @@ const READ_ONLY_PANEL_METHODS = new Set([
     'getPetDiaryRecords',
     'getPetDiaryFriend',
     'getTravelActivity',
+    'getTravelTrip',
+    'getTravelMemory',
+    'getTravelInvites',
     'getTravelMap',
     'getTravelDiaries',
     'getTravelPass',
@@ -1496,6 +1499,15 @@ async function handleApiCall(msg) {
                     case 'getTravelActivity':
                         result = await require('../services/activity-center').getTravelActivity();
                         break;
+                    case 'getTravelTrip':
+                        result = await require('../services/activity-center').getTravelTrip();
+                        break;
+                    case 'getTravelMemory':
+                        result = await require('../services/activity-center').getTravelMemory();
+                        break;
+                    case 'getTravelInvites':
+                        result = await require('../services/activity-center').getTravelInvites();
+                        break;
                     case 'getTravelMap':
                         result = await require('../services/activity-center').getTravelMap();
                         break;
@@ -1516,9 +1528,6 @@ async function handleApiCall(msg) {
                         break;
                     case 'acceptTravelInvite':
                         result = await require('../services/activity-center').acceptTravelInvite(undefined, args[0]);
-                        break;
-                    case 'refuseTravelInvite':
-                        result = await require('../services/activity-center').refuseTravelInvite(undefined, args[0]);
                         break;
                     case 'claimTravelInitialItem':
                         result = await require('../services/activity-center').claimTravelInitialItem();

@@ -7,6 +7,12 @@ exports.mountTravelActivityRoutes = mountTravelActivityRoutes;
  */
 function mountTravelActivityRoutes({ app, ctx, withAccount, mountGet }) {
     mountGet('/api/activity-center/travel', 'getTravelActivity');
+    // 分区刷新：只发当前 tab 用到的只读请求，避免每个小操作都把整块面板重读一遍。
+    mountGet('/api/activity-center/travel/trip', 'getTravelTrip');
+    mountGet('/api/activity-center/travel/memory', 'getTravelMemory');
+    // 邀请动作后只刷邀请列表：全量面板会并发发 6 个只读请求，紧跟着读 ListSentInvites
+    // 实测会撞网关 1000032 限流。这里只发两个串行列表请求。
+    mountGet('/api/activity-center/travel/invites', 'getTravelInvites');
     mountGet('/api/activity-center/travel/map', 'getTravelMap');
     mountGet('/api/activity-center/travel/diaries', 'getTravelDiaries');
     mountGet('/api/activity-center/travel/pass', 'getTravelPass');
@@ -25,9 +31,9 @@ function mountTravelActivityRoutes({ app, ctx, withAccount, mountGet }) {
     }))));
     // 邀请好友同游：uid 必填（好友 uid 数字串）。
     app.post('/api/activity-center/travel/invite/send', withAccount((accountId, req) => (ctx.provider.sendTravelInvite(accountId, req.body?.uid))));
-    // 接受 / 拒绝同游邀请：方法名尚未经抓包证实，失败时错误信息会带服务端原文。
+    // 接受同游邀请：方法名尚未经抓包证实，失败时错误信息会带服务端原文。
+    // 游戏收到邀请只有「不点」或「接受」，没有拒绝动作。
     app.post('/api/activity-center/travel/invite/accept', withAccount((accountId, req) => (ctx.provider.acceptTravelInvite(accountId, req.body?.uid))));
-    app.post('/api/activity-center/travel/invite/refuse', withAccount((accountId, req) => (ctx.provider.refuseTravelInvite(accountId, req.body?.uid))));
     app.post('/api/activity-center/travel/initial/claim', withAccount((accountId) => (ctx.provider.claimTravelInitialItem(accountId))));
     // 领取宠物寄回的信（TravelService.ClaimLetter，请求 {letter_state:1}），回包是奖励道具。
     app.post('/api/activity-center/travel/letter/claim', withAccount((accountId) => (ctx.provider.claimTravelLetter(accountId))));
