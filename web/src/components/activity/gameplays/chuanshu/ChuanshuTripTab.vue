@@ -1217,32 +1217,174 @@ function submitInvite() {
   --chuanshu-accent-soft: #fbeee2;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
 }
 .hero {
-  /* 纸色遮罩：把底图压成水印，保证浅/深色主题下文字都读得清 */
-  --hero-veil-top: rgb(255 253 246 / 82%);
-  --hero-veil-mid: rgb(255 253 246 / 86%);
-  --hero-veil-bottom: rgb(255 253 246 / 93%);
-  --hero-track: #eee4d2;
-  padding: 16px;
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius-card);
-  background-color: var(--ui-surface-solid);
-  /* 顶部留出一点画的暖意，中下部文字密集处遮得更实 */
+  /* Travel atlas: the game artwork becomes a visible landscape, not a faint watermark. */
+  --hero-veil-top: rgb(25 52 41 / 72%);
+  --hero-veil-mid: rgb(25 52 41 / 50%);
+  --hero-veil-bottom: rgb(25 52 41 / 20%);
+  --hero-track: rgb(255 255 255 / 24%);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 190px;
+  padding: clamp(18px, 3vw, 28px);
+  border: 1px solid color-mix(in srgb, var(--ui-primary) 30%, transparent);
+  border-radius: calc(var(--ui-radius-card) + 4px);
+  color: #fff;
+  background-color: #315a43;
   background-image:
-    linear-gradient(180deg, var(--hero-veil-top) 0%, var(--hero-veil-mid) 58%, var(--hero-veil-bottom) 100%),
+    linear-gradient(105deg, var(--hero-veil-top) 0%, var(--hero-veil-mid) 48%, var(--hero-veil-bottom) 100%),
     var(--hero-art);
-  background-position: center, center 58%;
-  background-size: auto, cover;
-  background-repeat: no-repeat, no-repeat;
-  box-shadow: var(--ui-shadow-sm);
+  background-position: center, center 55%;
+  background-size: cover, cover;
+  background-repeat: no-repeat;
+  box-shadow: 0 14px 34px color-mix(in srgb, var(--ui-primary) 16%, transparent);
+}
+.hero__top,
+.hero__progress,
+.hero__facts,
+.hero .levelbar,
+.hero .crew {
+  position: relative;
+  z-index: 1;
+}
+.hero__top {
+  align-items: flex-start;
+}
+.hero__who b,
+.hero__who p,
+.hero__facts dt,
+.hero__facts dd,
+.hero__clock,
+.hero .levelbar__exp {
+  color: #fff;
+}
+.hero__who b {
+  font-size: clamp(18px, 2vw, 25px);
+  letter-spacing: -0.025em;
+}
+.hero__who p {
+  max-width: 48ch;
+  margin-top: 6px;
+  color: rgb(255 255 255 / 84%);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.hero__avatar {
+  width: 54px;
+  height: 54px;
+  border: 1px solid rgb(255 255 255 / 42%);
+  border-radius: 17px;
+  color: #fff;
+  background: rgb(255 255 255 / 18%);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 14%);
+  backdrop-filter: blur(8px);
+}
+.hero__clock {
+  padding: 8px 13px;
+  border: 1px solid rgb(255 255 255 / 32%);
+  border-radius: 12px;
+  font-size: clamp(18px, 2vw, 25px);
+  background: rgb(13 34 25 / 28%);
+  backdrop-filter: blur(8px);
+}
+.hero__ghost {
+  border-color: rgb(255 255 255 / 38%);
+  color: #fff;
+  background: rgb(13 34 25 / 28%);
+}
+.hero__ghost:hover:not(:disabled) {
+  border-color: rgb(255 255 255 / 72%);
+  color: #fff;
+  background: rgb(13 34 25 / 42%);
+}
+.hero__settle {
+  min-height: 42px;
+  padding: 8px 16px;
+  border: 1px solid rgb(255 255 255 / 40%);
+  color: #244331;
+  background: #f7d98a;
+}
+.hero__progress {
+  height: 5px;
+  margin-top: 18px;
+  border-radius: 999px;
+  background: var(--hero-track);
+}
+.hero__progress i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #f7d98a;
+  box-shadow: 0 0 14px rgb(247 217 138 / 50%);
+}
+.hero .levelbar {
+  max-width: 640px;
+  margin-top: 16px;
+}
+.hero .levelbar__lv {
+  color: #294735;
+  background: #f7d98a;
+}
+.hero .levelbar__meter {
+  background: rgb(255 255 255 / 30%);
+}
+.hero .levelbar__meter i {
+  background: #fff;
+}
+.hero .levelbar__skills em {
+  color: #fff;
+  background: rgb(255 255 255 / 18%);
+}
+.hero .crew__tag--solo,
+.hero .crew__tag--coop {
+  border: 1px solid rgb(255 255 255 / 30%);
+  color: #fff;
+  background: rgb(255 255 255 / 16%);
+}
+.hero .crew__who {
+  color: rgb(255 255 255 / 90%);
+}
+.hero__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.hero__facts > div {
+  min-width: 112px;
+  padding: 8px 11px;
+  border: 1px solid rgb(255 255 255 / 24%);
+  border-radius: 12px;
+  background: rgb(13 34 25 / 27%);
+  backdrop-filter: blur(6px);
+}
+.hero__facts dt {
+  margin-bottom: 3px;
+  color: rgb(255 255 255 / 70%);
+  font-size: 10px;
+}
+.hero__facts dd {
+  font-size: 12px;
+  font-weight: 650;
+}
+.hero__facts .hero__tag {
+  border-color: rgb(255 255 255 / 28%);
+  color: #fff;
+  background: rgb(255 255 255 / 16%);
+}
+.hero__facts .hero__code {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.05em;
 }
 .dark .hero {
-  --hero-veil-top: rgb(26 31 37 / 84%);
-  --hero-veil-mid: rgb(26 31 37 / 88%);
-  --hero-veil-bottom: rgb(26 31 37 / 94%);
-  --hero-track: #333c44;
+  --hero-veil-top: rgb(10 25 19 / 78%);
+  --hero-veil-mid: rgb(10 25 19 / 56%);
+  --hero-veil-bottom: rgb(10 25 19 / 24%);
+  --hero-track: rgb(255 255 255 / 24%);
+  border-color: color-mix(in srgb, var(--ui-primary) 42%, transparent);
 }
 .hero__top {
   display: flex;
@@ -1734,28 +1876,109 @@ function submitInvite() {
 }
 .picker,
 .company {
-  padding: 16px;
+  padding: clamp(14px, 2vw, 22px);
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-card);
   background: var(--ui-surface-solid);
   box-shadow: var(--ui-shadow-sm);
+}
+.picker {
+  border-top: 3px solid color-mix(in srgb, var(--ui-primary) 74%, var(--chuanshu-accent));
 }
 .picker__head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 12px;
+  margin-bottom: 18px;
+  padding-bottom: 13px;
+  border-bottom: 1px solid var(--ui-border);
 }
 .picker__head h3 {
   margin: 0;
-  font-size: 14px;
-  font-weight: 700;
+  font-size: 17px;
+  font-weight: 750;
   color: var(--ui-ink);
+  letter-spacing: -0.02em;
 }
 .picker__head span {
-  font-size: 11px;
-  color: var(--ui-subtle);
+  font-size: 12px;
+  color: var(--ui-muted);
+}
+.picker__grid {
+  gap: clamp(12px, 1.8vw, 22px);
+}
+.picker__grid .field {
+  padding: 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: 14px;
+  background: var(--ui-surface-soft);
+}
+.field__title {
+  font-size: 13.5px;
+}
+.picker__grid .picks {
+  max-height: clamp(250px, 42vh, 430px);
+  padding: 2px 4px 5px 0;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.picker__grid .pick {
+  min-height: 58px;
+  border: 1px solid transparent;
+  background: var(--ui-surface-solid);
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+.picker__grid .pick--on {
+  border-color: color-mix(in srgb, var(--chuanshu-accent) 50%, var(--ui-border));
+  background: color-mix(in srgb, var(--chuanshu-accent-soft) 52%, var(--ui-surface-solid));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--chuanshu-accent) 10%, transparent);
+}
+.picker__foot {
+  bottom: 8px;
+  padding: 11px 12px 11px 16px;
+}
+.picker__go {
+  min-height: 44px;
+  padding-inline: 26px;
+  font-size: 13.5px;
+}
+@media (max-width: 900px) {
+  .company__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .company__col:first-child {
+    min-height: 0;
+  }
+}
+@media (max-width: 720px) {
+  .hero {
+    min-height: 0;
+    padding: 17px;
+    background-position: center, 62% center;
+  }
+  .hero__facts > div {
+    flex: 1 1 calc(50% - 8px);
+    min-width: 0;
+  }
+  .hero .levelbar {
+    flex-wrap: wrap;
+  }
+  .picker__head {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .picker__grid .field {
+    padding: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .picker__grid .pick,
+  .hero__progress i,
+  .levelbar__meter i {
+    transition: none;
+  }
 }
 .coop {
   display: flex;
@@ -2389,8 +2612,19 @@ function submitInvite() {
 }
 .company__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 14px;
+  grid-template-columns: minmax(220px, 0.72fr) minmax(0, 1.8fr);
+  gap: 18px;
+  align-items: start;
+}
+.company__col {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ui-surface-soft) 62%, var(--ui-surface-solid));
+}
+.company__col:first-child {
+  min-height: 170px;
 }
 .company__head {
   display: flex;
@@ -2417,7 +2651,7 @@ function submitInvite() {
 .people {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -2430,8 +2664,9 @@ function submitInvite() {
 .person {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 7px 9px;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 10px;
   border: 1px solid var(--ui-border);
   border-radius: 10px;
   background: var(--ui-surface-soft);
@@ -2627,60 +2862,78 @@ function submitInvite() {
   border-color: color-mix(in srgb, var(--chuanshu-accent) 52%, var(--ui-border));
 }
 
-/* 收回确认弹窗：Teleport 到 body，用固定色 */
+/* 出游确认与行囊购买共用主题化弹窗外观 */
 .ask {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: 80;
   display: grid;
   place-items: center;
-  padding: 18px;
-  background: rgb(28 20 12 / 52%);
-  backdrop-filter: blur(2px);
+  padding: 16px;
+  background: color-mix(in srgb, var(--ui-ink) 38%, transparent);
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
 }
 .ask__card {
-  width: min(340px, 100%);
-  padding: 18px 20px 16px;
-  border: 1px solid #e6d0ab;
-  border-radius: 16px;
-  background: linear-gradient(180deg, #fffdf6, #fbf1dd);
-  box-shadow: 0 20px 52px rgb(40 26 10 / 32%);
-  text-align: center;
+  width: min(400px, 100%);
+  padding: 20px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-card);
+  color: var(--ui-ink);
+  background: var(--ui-surface-strong);
+  box-shadow: var(--ui-shadow-lg);
+  text-align: left;
 }
 .ask__card h3 {
   margin: 0 0 10px;
-  padding-bottom: 9px;
-  border-bottom: 1px dashed #e3cfae;
-  font-size: 14px;
-  font-weight: 700;
-  color: #7a5230;
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--ui-border);
+  font-size: 16px;
+  font-weight: var(--fw-700);
+  color: var(--ui-ink);
 }
 .ask__card p {
-  margin: 0 0 16px;
+  margin: 0 0 20px;
+  color: var(--ui-muted);
   font-size: 13px;
-  color: #5b4a33;
+  line-height: 1.6;
 }
 .ask__foot {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr 1.35fr;
   gap: 10px;
 }
 .ask__foot button {
-  flex: 1;
-  padding: 8px 0;
-  border-radius: 999px;
-  font-size: 12.5px;
-  font-weight: 600;
+  min-height: 40px;
+  border-radius: var(--ui-radius-control);
+  font-size: 13px;
+  font-weight: var(--fw-600);
   cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 .ask__cancel {
-  border: 1px solid #dcc6a2;
-  color: #7a5230;
-  background: #fffaf0;
+  border: 1px solid var(--ui-border);
+  color: var(--ui-muted);
+  background: var(--ui-surface-soft);
+}
+.ask__cancel:hover {
+  border-color: var(--ui-border-strong);
+  color: var(--ui-ink);
 }
 .ask__ok {
-  border: 1px solid #6fae4f;
-  color: #fff;
-  background: linear-gradient(180deg, #8ecb62, #66a844);
+  border: 1px solid var(--ui-primary);
+  color: var(--ui-on-primary, #fff);
+  background: var(--ui-primary);
+}
+.ask__ok:hover {
+  filter: brightness(0.96);
+}
+.ask__foot button:focus-visible,
+.buy__close:focus-visible,
+.buy__stepper button:focus-visible,
+.buy__ok:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
 }
 
 /* 食物卡片：左侧选中区 + 右侧常驻「购买」按钮 */
@@ -2725,47 +2978,54 @@ function submitInvite() {
   background: linear-gradient(180deg, #6bc2f2, #3582c4);
 }
 
-/* 行囊食物购买弹层：与游戏内「购买」面板同构 */
+/* 行囊食物购买弹层：与出游确认共享主题表面与圆角 */
 .buy {
   position: relative;
-  width: min(360px, 100%);
-  padding: 22px 20px 18px;
-  border: 1px solid #e6d0ab;
-  border-radius: 18px;
-  background: linear-gradient(180deg, #fffdf6, #f9eed9);
-  box-shadow: 0 20px 52px rgb(40 26 10 / 32%);
+  width: min(420px, 100%);
+  max-height: min(680px, calc(100dvh - 32px));
+  overflow-y: auto;
+  padding: 20px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-card);
+  color: var(--ui-ink);
+  background: var(--ui-surface-strong);
+  box-shadow: var(--ui-shadow-lg);
 }
 .buy__close {
   position: absolute;
-  top: 10px;
+  top: 12px;
   right: 12px;
-  width: 26px;
-  height: 26px;
-  border: none;
-  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: var(--ui-radius-control);
   font-size: 18px;
   line-height: 1;
-  color: #8b6544;
-  background: #f2dfbe;
+  color: var(--ui-muted);
+  background: transparent;
   cursor: pointer;
 }
+.buy__close:hover {
+  color: var(--ui-ink);
+  background: var(--ui-surface-soft);
+}
 .buy__title {
-  margin: 0 0 14px;
-  padding-bottom: 9px;
-  border-bottom: 1px dashed #e3cfae;
-  font-size: 15px;
-  font-weight: 700;
-  text-align: center;
-  color: #7a5230;
+  margin: 0 42px 16px 0;
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--ui-border);
+  font-size: 16px;
+  font-weight: var(--fw-700);
+  text-align: left;
+  color: var(--ui-ink);
 }
 .buy__item {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 10px;
-  border: 1px solid #eddbb9;
-  border-radius: 12px;
-  background: rgb(255 255 255 / 62%);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-soft);
 }
 .buy__art {
   display: grid;
@@ -2776,8 +3036,8 @@ function submitInvite() {
   border-radius: 12px;
   font-size: 18px;
   font-weight: 700;
-  color: #9a7752;
-  background: #f7e9cf;
+  color: var(--ui-primary);
+  background: var(--ui-primary-soft);
   overflow: hidden;
 }
 .buy__art img {
@@ -2790,13 +3050,13 @@ function submitInvite() {
 }
 .buy__meta b {
   font-size: 14px;
-  color: #5b4128;
+  color: var(--ui-ink);
 }
 .buy__meta p {
   margin: 4px 0 0;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.5;
-  color: #967a5b;
+  color: var(--ui-muted);
 }
 .buy__stepper {
   display: flex;
@@ -2806,18 +3066,22 @@ function submitInvite() {
 }
 .buy__stepper button {
   flex: none;
-  width: 30px;
-  height: 28px;
-  border: 1px solid #dcc6a2;
-  border-radius: 8px;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
   font-size: 15px;
-  color: #7a5230;
-  background: #fffaf0;
+  color: var(--ui-muted);
+  background: var(--ui-surface-strong);
   cursor: pointer;
 }
+.buy__stepper button:hover:not(:disabled) {
+  color: var(--ui-primary);
+  background: var(--ui-surface-soft);
+}
 .buy__stepper button:disabled {
-  color: #bca98d;
-  background: #f5ecdc;
+  color: var(--ui-subtle);
+  background: var(--ui-surface-soft);
   cursor: not-allowed;
 }
 .buy__stepper .buy__max {
@@ -2832,17 +3096,17 @@ function submitInvite() {
 }
 .buy__track input {
   width: 100%;
-  accent-color: #8ecb62;
+  accent-color: var(--ui-primary);
 }
 .buy__sum {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding-top: 9px;
-  border-top: 1px dashed #e3cfae;
+  padding-top: 12px;
+  border-top: 1px solid var(--ui-border);
   font-size: 12px;
-  color: #7a5230;
+  color: var(--ui-muted);
 }
 .buy__sum b {
   font-size: 14px;
@@ -2852,35 +3116,44 @@ function submitInvite() {
   align-items: center;
   gap: 4px;
   font-weight: 700;
-  color: #8a5a24;
+  color: var(--ui-warning);
 }
 .buy__balance {
   margin: 8px 0 12px;
-  font-size: 11px;
+  font-size: 12px;
   text-align: right;
-  color: #9b8467;
+  color: var(--ui-muted);
 }
 .buy__balance--low {
-  color: #c2543c;
+  color: var(--ui-danger);
 }
 .buy__ok {
   width: 100%;
-  padding: 10px 0;
-  border: 1px solid #6fae4f;
-  border-radius: 999px;
+  min-height: 42px;
+  padding: 10px 16px;
+  border: 1px solid var(--ui-primary);
+  border-radius: var(--ui-radius-control);
   font-size: 13px;
-  font-weight: 700;
-  color: #fff;
-  background: linear-gradient(180deg, #8ecb62, #66a844);
-  box-shadow: 0 4px 0 #568c36;
+  font-weight: var(--fw-600);
+  color: var(--ui-on-primary, #fff);
+  background: var(--ui-primary);
   cursor: pointer;
+  transition: filter 140ms ease, background-color 140ms ease;
+}
+.buy__ok:hover:not(:disabled) {
+  filter: brightness(0.96);
 }
 .buy__ok:disabled {
-  border-color: #d2c2a8;
-  color: #fff;
-  background: #b9ab95;
-  box-shadow: none;
+  border-color: var(--ui-border);
+  color: var(--ui-subtle);
+  background: var(--ui-surface-soft);
   cursor: not-allowed;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ask__foot button,
+  .buy__ok {
+    transition: none;
+  }
 }
 @media (max-width: 400px) {
   .buy {

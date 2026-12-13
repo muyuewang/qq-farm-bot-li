@@ -215,21 +215,10 @@ function askBlocked() {
 
 /** 收件箱：kind=1 好友赠卡（可收取）、kind=2 好友求卡（可同意/谢绝） */
 const inbox = computed(() => props.activity?.cardInbox ?? [])
-const gifts = computed(() => inbox.value.filter(row => row.kind === 1))
-const requests = computed(() => inbox.value.filter(row => row.kind === 2))
 /** 新收录未查看的明信片 id（NEW 角标） */
 const freshIds = computed(() => new Set(props.activity?.cardFresh ?? []))
 function inboxCardName(cardId: string) {
   return cards.value.find(card => card.id === cardId)?.name || '明信片'
-}
-/** 我有没有重复卡可以送：count > 1 才能赠送（送完自己还得留一张） */
-function canGift() {
-  const card = pickedCard.value
-  return !!card && card.count > 1 && (props.activity?.cardQuota?.giveLeft ?? 0) > 0
-}
-/** 索要：今日还有次数就能发；好友持卡数只作参考（多数账号服务端不下发张数） */
-function canAsk() {
-  return (props.activity?.cardQuota?.askLeft ?? 0) > 0
 }
 /** 明信片社交动作是否有在途请求（对应 store.mutate 的 kind） */
 const inboxBusy = computed(() => ['giftCard', 'requestCard', 'claimCardGift', 'agreeCard', 'declineCard', 'markCards']
@@ -359,7 +348,7 @@ function stars(count: number) {
       </button>
     </div>
 
-    <div v-if="tab === 'cards'" class="memory__body">
+    <div v-if="tab === 'cards'" class="memory__body memory__body--cards">
     <div class="memory__main">
       <section class="panel">
         <header class="panel__head">
@@ -869,6 +858,14 @@ function stars(count: number) {
   gap: 16px;
   align-items: start;
 }
+.memory__body--cards {
+  grid-template-columns: minmax(0, 1fr) minmax(230px, 260px);
+}
+.memory__body--cards > .memory__side > .panel {
+  padding: 13px;
+  background: color-mix(in srgb, var(--ui-surface-soft) 42%, var(--ui-surface-solid));
+  box-shadow: none;
+}
 .memory__body--single {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -933,8 +930,8 @@ function stars(count: number) {
 }
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+  gap: 14px;
   /* 图鉴固定高度内滚动：卡片再多也只在这个框里翻，不把整页拉长。 */
   max-height: clamp(300px, 50vh, 580px);
   overflow-y: auto;
@@ -1149,6 +1146,14 @@ function stars(count: number) {
 }
 @media (max-width: 1080px) {
   .memory {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .memory__body--cards {
+    grid-template-columns: minmax(0, 1fr) minmax(220px, 260px);
+  }
+}
+@media (max-width: 760px) {
+  .memory__body--cards {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -1924,10 +1929,11 @@ function stars(count: number) {
   }
 }
 
-/* 独立日记页：宽屏排成两列，窄屏回到单列 */
+/* 独立日记页：正文优先，宽屏两列、窄屏单列 */
 .memory__diary .diary-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
+  gap: 10px;
 }
 @media (max-width: 640px) {
   .memory__diary .diary-list {
@@ -1948,21 +1954,25 @@ function stars(count: number) {
 }
 .diary {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  align-items: flex-start;
+  gap: 12px;
   width: 100%;
-  padding: 9px 11px;
-  border: 1px solid color-mix(in srgb, #d8b98a 34%, transparent);
-  border-radius: 12px;
-  background: linear-gradient(180deg, #fffdf7, #fdf6e7);
+  min-height: 84px;
+  padding: 13px 15px;
+  border: 1px solid color-mix(in srgb, #d8b98a 34%, var(--ui-border));
+  border-radius: 14px;
+  background: linear-gradient(180deg, color-mix(in srgb, #fffdf7 78%, var(--ui-surface-solid)), color-mix(in srgb, #fdf6e7 70%, var(--ui-surface-solid)));
   text-align: left;
   cursor: pointer;
-  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+  transition: box-shadow 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
 }
 .diary:hover {
-  transform: translateY(-1px);
-  border-color: color-mix(in srgb, #b5854a 52%, transparent);
-  box-shadow: 0 6px 16px rgb(120 90 45 / 14%);
+  border-color: color-mix(in srgb, #b5854a 52%, var(--ui-border));
+  box-shadow: 0 6px 16px color-mix(in srgb, #785a2d 14%, transparent);
+}
+.diary:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
 }
 /* 紫色信封：游戏里日记条目的图标 */
 .diary__icon {
@@ -1997,9 +2007,12 @@ function stars(count: number) {
   font-size: 12.5px;
   font-weight: 600;
   color: #4a3b2a;
+  display: -webkit-box;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.5;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .diary__meta {
   display: flex;
