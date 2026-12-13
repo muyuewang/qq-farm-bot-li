@@ -260,9 +260,9 @@ function select(city: TravelCityDto) {
 }
 .board {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 268px;
-  gap: 12px;
-  padding: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 320px);
+  gap: 14px;
+  padding: 14px;
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-card);
   background:
@@ -276,13 +276,15 @@ function select(city: TravelCityDto) {
   align-items: center;
   justify-content: center;
   min-width: 0;
-  border-radius: 12px;
-  background: #dfe6cf;
+  min-height: 460px;
+  border: 1px solid color-mix(in srgb, var(--ui-primary) 14%, var(--ui-border));
+  border-radius: 14px;
+  background: radial-gradient(ellipse at center, #edf2df 0%, #dfe6cf 72%);
   overflow: hidden;
 }
 .board__inner {
   position: relative;
-  height: 460px;
+  height: min(62vh, 560px);
   aspect-ratio: 1432 / 1612;
   max-width: 100%;
 }
@@ -344,7 +346,7 @@ function select(city: TravelCityDto) {
 .pin--on img,
 .pin--on .pin__fallback {
   box-shadow:
-    0 0 0 3px color-mix(in srgb, #d2691e 72%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--ui-primary) 72%, transparent),
     0 6px 16px rgb(60 42 18 / 28%);
 }
 .pin__label {
@@ -366,6 +368,11 @@ function select(city: TravelCityDto) {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  max-height: min(62vh, 560px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding-right: 2px;
 }
 .detail {
   display: flex;
@@ -497,7 +504,8 @@ function select(city: TravelCityDto) {
   box-shadow: var(--ui-shadow-md);
 }
 .city--on {
-  border-color: color-mix(in srgb, #c96a35 52%, var(--ui-border));
+  border-color: color-mix(in srgb, var(--ui-primary) 54%, var(--ui-border));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-primary) 10%, transparent), var(--ui-shadow-sm);
 }
 .city--hidden {
   background: color-mix(in srgb, var(--ui-surface-soft) 62%, var(--ui-surface-solid));
@@ -580,8 +588,43 @@ function select(city: TravelCityDto) {
   .board {
     grid-template-columns: minmax(0, 1fr);
   }
+  .board__stage {
+    min-height: 380px;
+  }
   .board__inner {
-    height: 380px;
+    height: min(62vh, 460px);
+  }
+  .board__side {
+    max-height: none;
+    overflow: visible;
+    padding-right: 0;
+  }
+}
+@media (max-width: 560px) {
+  .board {
+    padding: 8px;
+  }
+  .board__stage {
+    min-height: 320px;
+  }
+  .board__inner {
+    height: 360px;
+  }
+  .pin {
+    width: 64px;
+  }
+  .pin img,
+  .pin__fallback {
+    width: 50px;
+    height: 50px;
+  }
+  .pin--lock img,
+  .pin--lock .pin__fallback {
+    width: 38px;
+    height: 38px;
+  }
+  .cities {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

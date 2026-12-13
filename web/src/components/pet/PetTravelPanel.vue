@@ -50,11 +50,12 @@ async function refresh() {
 
 refresh()
 
-watch(currentAccountId, () => {
+watch(currentAccountId, (nextId) => {
   companion.value = null
   activeTab.value = 'trip'
-  void refresh()
-})
+  // 切换账号时同步清空上一账号的页面快照，再为新账号发起全量初始化。
+  void travelStore.load(String(nextId || ''), true)
+}, { flush: 'sync' })
 
 function place(input: { foodId: string, foodCount?: number, toyId: string, dogId: string, companionUid?: string, inviteCode?: string }) {
   travelStore.place(accountId(), input).then(() => {
