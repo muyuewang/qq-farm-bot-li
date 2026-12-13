@@ -93,13 +93,138 @@ export interface MysteryShopDto {
   }
 }
 
+/** 场景装扮（本地补丁） */
+/** 货币（本地补丁）：price_id -> 名称/图标 */
+export interface CurrencyDto {
+  id: number
+  name: string
+  image: string
+}
+/** 品质（本地补丁）：rarity 1-5 + 十六进制颜色 */
+export interface RarityDto {
+  rarity: number
+  rarityColor: string
+}
+
+export interface DecorItemDto extends RarityDto {
+  skinId: number
+  slotType: number
+  name: string
+  image: string
+  isNew: boolean
+  equipped: boolean
+}
+/** 道具店里可购买的场景装扮（本地补丁） */
+export interface ShopDecorDto extends RarityDto {
+  goodsId: number
+  itemId: number
+  skinId: number
+  slotType: number
+  name: string
+  image: string
+  priceId: number
+  currency: CurrencyDto | null
+  price: number
+  originalPrice: number
+  bought: number
+  owned: boolean
+  unlocked: boolean
+  limitCount: number
+  conds: Array<{ type: string, params: string }>
+}
+/** 活动限时获取的装扮（本地补丁）：来自 ItemInfo 静态配置，带活动来源与拥有状态 */
+export interface ActivityDecorDto extends RarityDto {
+  itemId: number
+  skinId: number
+  name: string
+  image: string
+  source: string
+  acquire: string
+  activityOnly: boolean
+  owned: boolean
+  equipped: boolean
+  onSale: boolean
+  desc: string
+}
+export interface DecorStateDto {
+  owned: DecorItemDto[]
+  equipped: Array<{ slotType: number, skinId: number }>
+  slots: Record<string, DecorItemDto[]>
+  shopDecor: ShopDecorDto[]
+  activityDecor: ActivityDecorDto[]
+  activityGroups: Record<string, ActivityDecorDto[]>
+}
+
+/** 宠物商店商品（本地补丁） */
+export interface PetShopGoodsDto extends RarityDto {
+  id: number
+  itemId: number
+  name: string
+  image: string
+  type: number
+  priceId: number
+  currency: CurrencyDto | null
+  price: number
+  originalPrice: number
+  bought: number
+  owned: boolean
+  unlocked: boolean
+  limitCount: number
+  itemCount: number
+  conds: Array<{ type: number, param: number }>
+  showConds: Array<{ type: string, params: string }>
+}
+/** 活动限时获取的宠物/时装（本地补丁） */
+export interface ActivityPetDto extends RarityDto {
+  itemId: number
+  kind: 'dog' | 'skin'
+  name: string
+  image: string
+  source: string
+  acquire: string
+  activityOnly: boolean
+  desc: string
+}
+export interface PetShopDto {
+  shopId: number
+  goods: PetShopGoodsDto[]
+  dogs: PetShopGoodsDto[]
+  skins: PetShopGoodsDto[]
+  foods: PetShopGoodsDto[]
+  activityPets: ActivityPetDto[]
+}
+
+/** 宠物装扮（只含装扮/时装，服务端已剔除犬只与食物） */
+export interface PetDecorDto {
+  skins: PetShopGoodsDto[]
+  fashion: ActivityPetDto[]
+}
+
+/** 购买/装备写操作结果（本地补丁） */
+export interface BuyResultDto {
+  goodsId: number
+  count: number
+  getItems: Array<{ id: number, count: number, name: string, image: string }>
+  costItems: Array<{ id: number, count: number, name: string }>
+}
+export interface EquipResultDto {
+  equipped: Array<{ slotType: number, skinId: number }>
+}
+
 export const useCommerceStore = defineStore('commerce', () => {
   const mall = ref<MallCatalogDto | null>(null)
   const mystery = ref<MysteryShopDto | null>(null)
   const rare = ref<RareShopDto | null>(null)
+  const decor = ref<DecorStateDto | null>(null)
+  const petShop = ref<PetShopDto | null>(null)
+  const petDecor = ref<PetDecorDto | null>(null)
   const mallLoading = ref(false)
   const mysteryLoading = ref(false)
   const rareLoading = ref(false)
+  const decorLoading = ref(false)
+  const petShopLoading = ref(false)
+  const petDecorLoading = ref(false)
+  const equippingSkinId = ref<number | null>(null)
   const rareRefreshing = ref(false)
   const rarePurchasingIndex = ref<number | null>(null)
   const mysteryPurchasing = ref(false)
@@ -125,6 +250,13 @@ export const useCommerceStore = defineStore('commerce', () => {
     mall.value = null
     mystery.value = null
     rare.value = null
+    decor.value = null
+    petShop.value = null
+    petDecor.value = null
+    decorLoading.value = false
+    petShopLoading.value = false
+    petDecorLoading.value = false
+    equippingSkinId.value = null
     mallAccountId = ''
     mysteryAccountId = ''
     rareAccountId = ''
@@ -325,6 +457,147 @@ export const useCommerceStore = defineStore('commerce', () => {
     }
   }
 
+  async function fetchDecor(accountId: string) {
+    const id = String(accountId || '').trim()
+    if (!id) return
+    const version = ++requestVersion
+    decorLoading.value = true
+    clearMessages()
+    try {
+      const response = await api.get('/api/decor-state', {
+        headers: { 'x-account-id': id },
+        skipErrorToast: true,
+      } as any)
+      if (!isCurrent(version, id)) return
+      if (!response.data?.ok)
+        throw new Error(getApiErrorMessage(response.data, '场景装扮加载失败'))
+      decor.value = response.data.data
+    }
+    catch (cause: any) {
+      if (!isCurrent(version, id)) return
+      error.value = getApiErrorMessage(cause, '场景装扮加载失败')
+    }
+    finally {
+      if (isCurrent(version, id)) decorLoading.value = false
+    }
+  }
+
+  async function fetchPetShop(accountId: string) {
+    const id = String(accountId || '').trim()
+    if (!id) return
+    const version = ++requestVersion
+    petShopLoading.value = true
+    clearMessages()
+    try {
+      const response = await api.get('/api/pet-shop', {
+        headers: { 'x-account-id': id },
+        skipErrorToast: true,
+      } as any)
+      if (!isCurrent(version, id)) return
+      if (!response.data?.ok)
+        throw new Error(getApiErrorMessage(response.data, '宠物商店加载失败'))
+      petShop.value = response.data.data
+    }
+    catch (cause: any) {
+      if (!isCurrent(version, id)) return
+      error.value = getApiErrorMessage(cause, '宠物商店加载失败')
+    }
+    finally {
+      if (isCurrent(version, id))
+        petShopLoading.value = false
+    }
+  }
+
+  async function fetchPetDecor(accountId: string) {
+    const id = String(accountId || '').trim()
+    if (!id) return
+    const version = ++requestVersion
+    petDecorLoading.value = true
+    clearMessages()
+    try {
+      const response = await api.get('/api/pet-decor', {
+        headers: { 'x-account-id': id },
+        skipErrorToast: true,
+      } as any)
+      if (!isCurrent(version, id)) return
+      if (!response.data?.ok)
+        throw new Error(getApiErrorMessage(response.data, '宠物装扮加载失败'))
+      petDecor.value = response.data.data
+    }
+    catch (cause: any) {
+      if (!isCurrent(version, id)) return
+      error.value = getApiErrorMessage(cause, '宠物装扮加载失败')
+    }
+    finally {
+      if (isCurrent(version, id))
+        petDecorLoading.value = false
+    }
+  }
+
+  /** 装备/切换场景装扮（本地补丁） */
+  async function equipDecor(accountId: string, skinId: number, slotType: number): Promise<boolean> {
+    const id = String(accountId || '').trim()
+    if (!id || String(localStorage.getItem('current_account_id') || '') !== id)
+      return false
+    error.value = ''
+    equippingSkinId.value = skinId
+    try {
+      const response = await api.post('/api/decor-equip', { skinId, slotType }, {
+        headers: { 'x-account-id': id },
+        skipErrorToast: true,
+      } as any)
+      if (String(localStorage.getItem('current_account_id') || '') !== id)
+        return false
+      if (!response.data?.ok) throw new Error(getApiErrorMessage(response.data, '装备失败'))
+      notice.value = '装扮已装备'
+      await fetchDecor(id)
+      return true
+    } catch (cause: any) {
+      if (String(localStorage.getItem('current_account_id') || '') === id)
+        error.value = getApiErrorMessage(cause, '装备失败')
+      return false
+    } finally {
+      equippingSkinId.value = null
+    }
+  }
+
+  /** 购买宠物店/装扮商品（本地补丁） */
+  async function buyShopGoods(accountId: string, shopId: number, goods: PetShopGoodsDto | ShopDecorDto, count: number): Promise<boolean> {
+    const id = String(accountId || '').trim()
+    if (!id || String(localStorage.getItem('current_account_id') || '') !== id)
+      return false
+    error.value = ''
+    purchasingGoodsId.value = 'goodsId' in goods ? goods.goodsId : goods.id
+    try {
+      const response = await api.post('/api/shop-buy', {
+        shopId,
+        goodsId: 'goodsId' in goods ? goods.goodsId : goods.id,
+        price: goods.price,
+        count,
+      }, {
+        headers: { 'x-account-id': id },
+        skipErrorToast: true,
+      } as any)
+      if (String(localStorage.getItem('current_account_id') || '') !== id)
+        return false
+      if (!response.data?.ok) throw new Error(getApiErrorMessage(response.data, '购买失败'))
+      const result = response.data.data as BuyResultDto
+      const gained = result.getItems?.map(item => `${item.name} x${item.count}`).join('、') || '商品'
+      notice.value = `购买成功：${gained}`
+      if (shopId === 3) {
+        await fetchPetShop(id)
+        await fetchPetDecor(id)
+      } else await fetchDecor(id)
+      return true
+    } catch (cause: any) {
+      if (String(localStorage.getItem('current_account_id') || '') === id)
+        error.value = getApiErrorMessage(cause, '购买失败')
+      return false
+    } finally {
+      purchasingGoodsId.value = null
+    }
+  }
+
   async function fetchRare(accountId: string) {
     const id = String(accountId || '').trim()
     if (!id) {
@@ -440,9 +713,16 @@ export const useCommerceStore = defineStore('commerce', () => {
     mall,
     mystery,
     rare,
+    decor,
+    petShop,
+    petDecor,
     mallLoading,
     mysteryLoading,
     rareLoading,
+    decorLoading,
+    petShopLoading,
+    petDecorLoading,
+    equippingSkinId,
     rareRefreshing,
     rarePurchasingIndex,
     mysteryPurchasing,
@@ -458,5 +738,10 @@ export const useCommerceStore = defineStore('commerce', () => {
     fetchRare,
     refreshRare,
     purchaseRare,
+    fetchDecor,
+    fetchPetShop,
+    fetchPetDecor,
+    equipDecor,
+    buyShopGoods,
   }
 })

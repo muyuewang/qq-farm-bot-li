@@ -1,16 +1,26 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { useRoute } from 'vue-router'
 import PetPanel from '@/components/PetPanel.vue'
+import PetShopPanel from '@/components/commerce/PetShopPanel.vue'
 import PetTravelPanel from '@/components/pet/PetTravelPanel.vue'
 
-type PetSubTab = 'guard' | 'travel'
+type PetSubTab = 'guard' | 'travel' | 'shop'
 
-/** 「个人 → 宠物」下的两个子页：看护（原宠物内容）与旅行（宠物旅行长期玩法）。 */
-const currentTab = ref<PetSubTab>('guard')
-const visited = ref<PetSubTab[]>(['guard'])
+const route = useRoute()
+const SUB_TABS: PetSubTab[] = ['guard', 'travel', 'shop']
+function initialTab(): PetSubTab {
+  const q = String(route.query.sub || '')
+  return (SUB_TABS as string[]).includes(q) ? q as PetSubTab : 'guard'
+}
+
+/** 「个人 → 宠物」下的子页：看护、旅行，以及宠物装扮（原商店，仅保留装扮/时装）。 */
+const currentTab = ref<PetSubTab>(initialTab())
+const visited = ref<PetSubTab[]>([currentTab.value])
 const tabs: Array<{ key: PetSubTab, label: string, icon: string }> = [
   { key: 'guard', label: '看护', icon: 'i-carbon-security' },
   { key: 'travel', label: '旅行', icon: 'i-carbon-dog-walker' },
+  { key: 'shop', label: '宠物装扮', icon: 'i-carbon-paint-brush' },
 ]
 
 function selectTab(tab: PetSubTab) {
@@ -41,7 +51,8 @@ function selectTab(tab: PetSubTab) {
     <div class="pet-host__content">
       <div v-for="tab in visited" v-show="tab === currentTab" :key="tab">
         <PetPanel v-if="tab === 'guard'" />
-        <PetTravelPanel v-else />
+        <PetTravelPanel v-else-if="tab === 'travel'" />
+        <PetShopPanel v-else />
       </div>
     </div>
   </div>

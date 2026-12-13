@@ -95,6 +95,14 @@ function mountCommerceRoutes(app, ctx) {
     app.get('/api/activities/autumn/:key', withAccount((accountId, req) => (ctx.provider.getAutumnActivity(accountId, req.params.key))));
     app.post('/api/activities/autumn/:key/:action', withAccount((accountId, req) => (ctx.provider.operateAutumnActivity(accountId, req.params.key, req.params.action, req.body))));
     app.get('/api/props-shop', withAccount((accountId) => ctx.provider.getPropsShop(accountId)));
+    // 场景装扮 / 宠物商店（本地补丁，数据来自 worker 实包）
+    app.get('/api/decor-state', withAccount((accountId) => ctx.provider.getDecorState(accountId)));
+    app.get('/api/pet-shop', withAccount((accountId) => ctx.provider.getPetShop(accountId)));
+    // 宠物装扮（只含装扮/时装，不含犬只/食物；看护页与旅行页各用 pet-shop）
+    app.get('/api/pet-decor', withAccount((accountId) => ctx.provider.getPetDecor(accountId)));
+    // 装备/购买（本地补丁，写操作，worker 侧带写前复核）
+    app.post('/api/decor-equip', withAccount((accountId, req) => (ctx.provider.equipSkin(accountId, req.body?.skinId, req.body?.slotType))));
+    app.post('/api/shop-buy', withAccount((accountId, req) => (ctx.provider.buyShopGoods(accountId, req.body?.shopId, req.body?.goodsId, req.body?.price, req.body?.count))));
     app.post('/api/props-shop/purchase', withAccount((accountId, req) => (ctx.provider.purchaseProps(accountId, req.body?.goodsId, req.body?.count, req.body?.expectedOffer))));
     app.get('/api/game-mall', withAccount((accountId, req) => (ctx.provider.getMallCatalog(accountId, req.query.slotType, req.query.subSlotType))));
     app.post('/api/game-mall/purchase', withAccount((accountId, req) => (ctx.provider.purchaseMallProduct(accountId, req.body?.goodsId, req.body?.count, req.body?.slotType, req.body?.expectedPrice))));
