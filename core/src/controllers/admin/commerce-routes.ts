@@ -108,6 +108,18 @@ function mountCommerceRoutes(app: Application, ctx: AdminContext): void {
     )));
 
     app.get('/api/props-shop', withAccount((accountId: string) => ctx.provider.getPropsShop(accountId)));
+    // 场景装扮 / 宠物商店（本地补丁，数据来自 worker 实包）
+    app.get('/api/decor-state', withAccount((accountId: string) => ctx.provider.getDecorState(accountId)));
+    app.get('/api/pet-shop', withAccount((accountId: string) => ctx.provider.getPetShop(accountId)));
+    // 宠物装扮（只含装扮/时装，不含犬只/食物；看护页与旅行页各用 pet-shop）
+    app.get('/api/pet-decor', withAccount((accountId: string) => ctx.provider.getPetDecor(accountId)));
+    // 装备/购买（本地补丁，写操作，worker 侧带写前复核）
+    app.post('/api/decor-equip', withAccount((accountId: string, req: Request) => (
+        ctx.provider.equipSkin(accountId, req.body?.skinId, req.body?.slotType)
+    )));
+    app.post('/api/shop-buy', withAccount((accountId: string, req: Request) => (
+        ctx.provider.buyShopGoods(accountId, req.body?.shopId, req.body?.goodsId, req.body?.price, req.body?.count)
+    )));
     app.post('/api/props-shop/purchase', withAccount((accountId: string, req: Request) => (
         ctx.provider.purchaseProps(accountId, req.body?.goodsId, req.body?.count, req.body?.expectedOffer)
     )));

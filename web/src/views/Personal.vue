@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { NTab } from 'naive-ui/es/tabs'
 import { ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import BagPanel from '@/components/BagPanel.vue'
 import FarmPanel from '@/components/FarmPanel.vue'
 import PageTabs from '@/components/PageTabs.vue'
@@ -9,7 +10,9 @@ import TaskPanel from '@/components/TaskPanel.vue'
 
 type PersonalTab = 'farm' | 'pet' | 'bag' | 'task'
 
-const currentTab = ref<PersonalTab>('farm')
+const route = useRoute()
+const PERSONAL_TABS: PersonalTab[] = ['farm', 'pet', 'bag', 'task']
+const currentTab = ref<PersonalTab>(PERSONAL_TABS.includes(route.query.tab as PersonalTab) ? route.query.tab as PersonalTab : 'farm')
 
 const tabPanels: Record<PersonalTab, any> = {
   farm: FarmPanel,
@@ -18,7 +21,7 @@ const tabPanels: Record<PersonalTab, any> = {
   task: TaskPanel,
 }
 
-const visitedTabs = ref<PersonalTab[]>(['farm'])
+const visitedTabs = ref<PersonalTab[]>([currentTab.value])
 
 watch(currentTab, (tab) => {
   if (!visitedTabs.value.includes(tab))
