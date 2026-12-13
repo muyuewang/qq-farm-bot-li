@@ -75,7 +75,7 @@ test('UnlockCardByFragment / GetFriendCardCounts 请求都是 {1:card_id}，4 �
     }
 });
 
-test('GetFriendCardCounts 回包（抓包原始 40B）解析为 4 个好友各 1 张', async () => {
+test('GetFriendCardCounts 回包（抓包原始 40B）解出 4 个好友，且只带可交易位', async () => {
     const types = await loadTypes();
     const reply = types.holdersReply.decode(hex(
         '120808c3cbd6e3031801'
@@ -84,13 +84,19 @@ test('GetFriendCardCounts 回包（抓包原始 40B）解析为 4 个好友各 1
         + '120808f0e5b8ce041801',
     ));
     assert.equal(reply.counts.length, 4);
+    // 每行的 1801 是 field 3（可交易位），field 2（持有张数）根本没下发。
+    // 旧 proto 把 field 3 当 count，才得出「4 个好友各 1 张」的错误结论。
     assert.deepEqual(
-        reply.counts.map((row) => [String(row.uid), Number(row.count)]),
+        reply.counts.map((row) => [String(row.uid), Number(row.count), Number(row.valid)]),
         [
-            ['1014343107', 1],
-            ['1129379473', 1],
-            ['1220537209', 1],
-            ['1238250224', 1],
+            ['1014343107', 0, 1],
+            ['1129379473', 0, 1],
+            ['1220537209', 0, 1],
+            ['1238250224', 0, 1],
         ],
     );
+    // 服务端一旦真的下发张数（field 2），必须解成 count 而不是别位
+    const withCount = types.holdersReply.decode(hex('120a08c3cbd6e30310031801'));
+    assert.equal(Number(withCount.counts[0].count), 3);
+    assert.equal(Number(withCount.counts[0].valid), 1);
 });

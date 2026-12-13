@@ -17,7 +17,7 @@ WS 帧 payload.buffer (base64)
 ```
 
 - 加解密与登录态绑定（`TsdkRuntime.bindUser(openId)`），脱离连接上下文单独解不出明文。
-- 抓包里 `error_code` 全为 `0`；`ListReceivedInvites`、`GetMap`、`GetDiaries` 回包 `bodyLen=0` 是**空列表**，不是失败。
+- 抓包里 `error_code` 全为 `0`；`ListReceivedInvites`、`GetMap`、`GetDiaries` 回包 `bodyLen=0` 都是**空列表**（这三者的回包本身就是 `repeated` 容器），不是失败。
 
 ---
 
@@ -28,7 +28,7 @@ WS 帧 payload.buffer (base64)
 | `GetTravelInfo` | 空（0 字节） | `TravelInfo` 690–760B | 全量状态，最关键的读接口 |
 | `GetTravelRedDot` | 空 | `{1: bytes}`（空=无红点） | 红点 |
 | `ClaimInitialItem` | 空 | `TravelInfo` 690B | 领初始道具（已领过仍返回全量状态，幂等） |
-| `GetMap` | 空 | 空 | 本次抓包无数据，疑似需城市/区域参数 |
+| `GetMap` | 空 | `{1:repeated TravelVisited}`，空=还没点亮城市 | 游历地图：每个城市一行 `1=city_id、2=arrive_at、3=visits、4=恒1、5=packed card_ids` |
 | `ListSentInvites` | 空 | `{1:[Invite…], 3:总数}` | 已发出的邀请（5 条） |
 | `ListReceivedInvites` | 空 | 空 | 收到的邀请（本次为 0） |
 | `GetDiaries` | `{1: 0}` | 空 | 游记/明信片，`1` 疑似城市或分类筛选，0=全部 |
@@ -204,10 +204,10 @@ ActivityService.Operate
 | 缺口 | 现状 | 下一步 |
 | --- | --- | --- |
 | **归家领取**（旅行结束后的结算） | 已实测（2026-12-12）：`ClaimSettle` 成功后 `TravelData.status` 由 N 归 0 | — |
-| `GetMap` 参数 | 空请求回空包 | 传 `TravelArea.area_id=1` / `TravelCity.city_id=4010101` 试 |
+| `GetMap` 回包 | 已实测（2026-12-13）：`0a14 08 f5e0f401 10 b8c1eed806 18 01 20 01 2a03 a2e167` = 成都（4010101）到访 1 次、1 张明信片 | — |
 | `PlaceItem.4/5/6` | 本次恒 0/0/"" | 换目的地/换玩具再抓一次对比 |
 | `TravelInfo.1 / 10 / 8.3` | 只知字段号 | 对照 `TravelLevel` / `TravelSkill` 表，换高级账号抓包 |
-| `GetFriendCardCounts` 的 `count` | 实测 40 张卡都返回同一批 23 人、每人 `count=1` | 抓一次游戏内真实「索要」面板对比，或试带 `book_id` 参数 |
+| `GetFriendCardCounts` 的 `count` | 已修正（2026-12-13）：`3` 是「可交易布尔」，`count` 在 `2`；40 张卡那批回包每行只有 `3=1`、没下发 `2`，所以「每人 1 张」是误读 | — |
 | `dog_states.state=4`（疲劳中） | 只在好友侧枚举见过，自家狗未实测 | 等某只狗疲劳时抓一帧 |
 | 邀请列表的网关限流 | 实测（2026-12-12）：刚发完邀请紧接着刷新，`ListSentInvites` 整段回 `code=1000032 网络繁忙，请稍候再试。`，隔 1~2 秒才恢复 | 已按 400ms/800ms 退避重试并给前端 `invites.degraded`，仍可能三次全失败（此时前端沿用上一次名单） |
 
@@ -219,6 +219,7 @@ ActivityService.Operate
 
 正确判据（按优先级）：
 
+0. **`TravelData.pending`（字段 5）任一子字段非空 → 直接判待领**。这一段才是「归家待结算明细」的权威载体：`3=events`、`4=rewards[{1:kind,2:[{1:item}]}]`、`6=packed 到访城市`、`7=hidden`，实测 22B–799B。2026-12-13 复盘的那次「漏判」正是城市记录落在字段 5、而 `settle` 整段为空；
 1. `settle.field_1` 含 `0x65` → 已领，排除；
 2. `status <= 0` → 这一程已结算完，排除；
 3. 仍有狗在路上（`dog_states` 有 `state=2`，或 `end_time > now`）→ 旅行中，排除；
@@ -274,6 +275,30 @@ GetDiaries / GetCardBook` 六个只读接口，再串行读两份邀请列表。
 方法名探测思路：`network.sendMsgAsync(service, method, body)` 可发任意方法；对不存在的方法服务端会回非 0 `error_code` + `error_message`，用一批候选名（`ClaimTravelReward` / `SettleTravel` / `ClaimReward` / `FinishTravel` / `GetTravelResult` / `ClaimTravelResult` …）扫一次即可确定。注意这会用真实账号连线上服，需先停掉在跑的实例避免抢连接。
 
 ---
+
+### 6.5 自动领取初始道具（见面礼，2026-12-13）
+
+游戏里「见面礼」就是 `ClaimInitialItem` 领的**出行初始道具**，不是同气连枝礼包（那是 `DogService.ClaimSkillGifts`）。协议特征：
+
+- 请求空 body；回包是完整 `TravelData`（690B+），**已领过仍返回全量状态，服务端幂等**，不存在「待领」状态字段。
+- 页面端只有行程页在没有结算待领、也不在旅行计时中时，常驻一个次要按钮「领初始道具」，**不会主动弹窗或红点提示**，第一次玩容易错过。
+
+自动化接线：设置项 `travel_auto_claim_initial`（默认开）→ 自动化第 0 步在领信之前调一次 `service.claimTravelInitialItem()`。因为是幂等且无待领判据，用进程级 `initialClaimState.done` 记住「本进程已成功领过」，成功一次后后续轮次不再发空请求；失败不置位，下一轮重试。单测覆盖「成功只领一次 / 失败重试 / 开关关闭不请求」。手工入口仍是行程页按钮 → `POST /travel/initial/claim`。
+
+### 6.6 自动收取赠卡与同游白名单（2026-12-13）
+
+**自动收取赠卡**（`travel_auto_claim_card`，默认开）。数据源是 `CardBookService.GetCardInbox`（空请求，回包 `{1:repeated CardInboxMessage{1:message,2:kind,…}}`）：
+
+- 只自动收 `kind=1`（好友赠卡）。`kind=2` 是好友求卡，要玩家决定送不送，自动化一律不碰。
+- 一件一收：`ClaimCardGift{message}` → 回包 `{card, rewards}`；重复卡由服务端折成碎片（道具 `1010`），`rewards` 里能直接看到，日志会写「重复卡已折成碎片」。
+- 每轮最多收 5 件（`MAX_CARD_CLAIMS_PER_TICK`），收一件重读一次收件箱，收满留到下一轮。
+
+**同游邀请 / 接受**（`travel_auto_invite`、`travel_auto_accept_invite`，默认**关**）。共用两份白名单 `travel_auto_invite_uids` / `travel_auto_accept_uids`（好友 uid，服务端归一时只保留 `^[1-9]\d{4,19}$`）：
+
+- **空列表 = 谁都不处理**。绝不能实现成「空就发全部好友」——那是不可撤回的群发。
+- 邀请：只在 `invites.inviteOpen === true`（出发后 `TravelBase.invite_minutes=60` 窗口内）时执行，读 `ListSentInvites` 后只挑 `state=1（可邀请）` 且 `pending !== true（没在等响应）` 的白名单好友，一轮最多 3 个（`MAX_INVITES_PER_TICK`）。名单读取失败或 `degraded=true`（网关 `1000032`）时**一律不发**，否则看不到 pending 就会重复邀请。
+- 接受：读 `ListReceivedInvites`（扁平结构），只接受白名单命中的人；自己已有狗在旅行时不接受（`AcceptInvite` 会直接进入对方行程）。接受成功后本轮跳过「自己出发」。
+- 顺序上「接受」必须排在「出发」之前、「邀请」排在「出发」之后：否则本轮刚自己出发，就把收到的邀请晾着、也拿不到刚开启的邀请窗口。
 
 ## 7. 复现命令
 

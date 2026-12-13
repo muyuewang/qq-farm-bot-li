@@ -55,13 +55,30 @@ export interface TravelCardDto {
   canExchange: boolean
   city: string
   owned: boolean
+  /** 持有张数（卡册 count）：>1 才有多余的可赠送 */
+  count: number
+  /** 新收录未查看（NEW 角标），标为已读后消失 */
+  fresh: boolean
   image: string
 }
 
 /** 好友持有某张明信片的数量（CardBookService.GetFriendCardCounts） */
 export interface TravelCardHolderDto {
   uid: string
+  /** 该好友持有张数（GetFriendCardCounts field 2）；多数账号只下发可交易位，这里会是 0 */
   count: number
+  /** 是否可交易（field 3，1=可交易）。之前误把它当 count，才出现「每人恒 1 张」的假象 */
+  tradeable?: boolean
+}
+
+/** 明信片收件箱条目：kind=1 好友赠卡（收取）、kind=2 好友求卡（同意/谢绝） */
+export interface TravelCardInboxDto {
+  message: string
+  kind: number
+  uid: string
+  cardId: string
+  createdAt: number
+  nickname: string
 }
 
 export interface TravelTripDto {
@@ -288,6 +305,10 @@ export interface TravelActivityDto {
   }
   /** 游历日记（每次旅行结束一条，按时间倒序） */
   diaries: TravelDiaryDto[]
+  /** 明信片收件箱：kind=1 好友赠卡（可收取）、kind=2 好友求卡（可同意/谢绝） */
+  cardInbox: TravelCardInboxDto[]
+  /** 新收录未查看的明信片 id（NEW 角标），「标为已读」用这批 */
+  cardFresh: string[]
   /** 宠物寄信的信纸模板（与日记无关，只是文案表） */
   letterTemplates: Array<{ id: string, content: string, rewards: string }>
   invites: {
@@ -757,6 +778,97 @@ export const useTravelStore = defineStore('travel', () => {
   }
 
   /**
+   * 赠送 / 索要明信片（CardBookService.GiftCard / RequestCard）。
+   * 两者共用 {request, gid, id} 结构，各消耗一次今日赠送 / 索要额度。
+   * 成功后清掉这张卡的持卡缓存：好友持卡与剩余额度都变了。
+   */
+  function sendCardToFriend(accountId: string, mode: 'gift' | 'request', uid: string, cardId: string) {
+    const id = String(accountId || '')
+    const card = String(cardId || '')
+    const label = mode === 'gift' ? '赠送' : '索要'
+    return mutate(mode === 'gift' ? 'giftCard' : 'requestCard', async () => {
+      const response = await api.post(`/api/activity-center/travel/card/${mode}`, { uid, cardId: card }, {
+        headers: { 'x-account-id': id },
+        skipErrorToast: true,
+      } as any)
+      const result = payload<{ ok: boolean, name: string, giftsLeft?: number, askLeft?: number }>(response)
+      if (card)
+        delete cardHolders.value[card]
+      toast.success(mode === 'gift'
+        ? `已把「${result.name}」送给好友`
+        : `已向好友索要「${result.name}」`)
+      return result
+    }, () => loadSection(id, 'memory'))
+  }
+
+  function giftCard(accountId: string, uid: string, cardId: string) {
+    return sendCardToFriend(accountId, 'gift', uid, cardId)
+  }
+
+  function requestCard(accountId: string, uid: string, cardId: string) {
+    return sendCardToFriend(accountId, 'request', uid, cardId)
+  }
+
+  /** 收取好友赠来的明信片；重复卡会被服务端折成碎片（道具 1010） */
+  function claimCardGift(accountId: string, message: string) {
+    const id = String(accountId || '')
+    return mutate('claimCardGift', async () => {
+      const response = await api.post('/api/activity-center/travel/card/claim', { message }, {
+        headers: { 'x-account-id': id },
+        skipErrorToast: true,
+      } as any)
+      const result = payload<{ ok: boolean, name: string, fragments: boolean }>(response)
+      toast.success(result.fragments
+        ? '已收取重复明信片，折成了卡牌碎片'
+        : `已收取「${result.name || '明信片'}」`)
+      return result
+    }, () => loadSection(id, 'memory'))
+  }
+
+  /** 同意好友的求卡（把自己的重复卡送出去） */
+  function agreeCardRequest(accountId: string, message: string) {
+    const id = String(accountId || '')
+    return mutate('agreeCard', async () => {
+      const response = await api.post('/api/activity-center/travel/card/agree', { message }, {
+        headers: { 'x-account-id': id },
+        skipErrorToast: true,
+      } as any)
+      const result = payload<{ ok: boolean, cardId: string }>(response)
+      toast.success('已同意求卡，明信片已送出')
+      return result
+    }, () => loadSection(id, 'memory'))
+  }
+
+  /** 谢绝好友的求卡 */
+  function declineCardRequest(accountId: string, message: string) {
+    const id = String(accountId || '')
+    return mutate('declineCard', async () => {
+      const response = await api.post('/api/activity-center/travel/card/decline', { message }, {
+        headers: { 'x-account-id': id },
+        skipErrorToast: true,
+      } as any)
+      const result = payload<{ ok: boolean }>(response)
+      toast.success('已谢绝这次求卡')
+      return result
+    }, () => loadSection(id, 'memory'))
+  }
+
+  /** 把新收录的明信片标为已读（清 NEW 角标） */
+  function markCardsRead(accountId: string, ids: string[]) {
+    const id = String(accountId || '')
+    const list = (ids || []).map(String).filter(Boolean)
+    if (!list.length)
+      return Promise.resolve(null)
+    return mutate('markCards', async () => {
+      const response = await api.post('/api/activity-center/travel/card/mark-read', { ids: list }, {
+        headers: { 'x-account-id': id },
+        skipErrorToast: true,
+      } as any)
+      return payload<{ ok: boolean, ids: string[] }>(response)
+    }, () => loadSection(id, 'memory'))
+  }
+
+  /**
    * 行囊食物购买（TravelService.BuyGoods）。
    * 成功后只刷行程分区（行囊库存、钱包余额、旅行进度）。
    */
@@ -824,6 +936,12 @@ export const useTravelStore = defineStore('travel', () => {
     buyFood,
     unlockCard,
     loadCardHolders,
+    giftCard,
+    requestCard,
+    claimCardGift,
+    agreeCardRequest,
+    declineCardRequest,
+    markCardsRead,
     withdrawGuardDog,
     deployGuardDog,
   }
