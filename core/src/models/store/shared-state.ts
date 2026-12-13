@@ -126,6 +126,7 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         travel_auto_claim_letter: true,
         travel_auto_claim_settle: true,
         travel_auto_claim_pass: true,
+        // 旧字段保留给已有配置；自动出游现在只由 travel_auto_enabled 控制
         travel_auto_start_trip: true,
         travel_auto_buy_food: true,
         travel_auto_buy_allow_gold: true,

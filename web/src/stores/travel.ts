@@ -504,7 +504,83 @@ export const useTravelStore = defineStore('travel', () => {
       else
         toast.success(input.companionUid ? `已与好友结伴出发${extra}` : `已出发，宠物开始旅行${extra}`)
       return result
-    }, () => load(id, true))
+    }, () => loadSection(id, 'trip'))
+  }
+
+  /**
+   * 邀请动作后只刷邀请列表。全量 load 会并发发 GetTravelInfo / Bag / GetDogInfo /
+   * GetDailyQuota 等 6 个只读请求，紧接着的 ListSentInvites 实测会撞网关 1000032；
+   * 邀请只改变邀请列表，其余面板字段没必要重读。
+   */
+  async function loadInvites(accountId: string) {
+    const id = String(accountId || '').trim()
+    if (!id || !activity.value)
+      return false
+    try {
+      const response = await api.get('/api/activity-center/travel/invites', {
+        headers: { 'x-account-id': id },
+        skipErrorToast: true,
+      } as any)
+      const next = payload<{
+        sent: TravelInviteDto[]
+        received: TravelInviteDto[]
+        degraded: boolean
+      }>(response)
+      if (!next)
+        return false
+      const current = activity.value
+      current.invites = {
+        ...current.invites,
+        sent: next.degraded && !next.sent.length ? current.invites.sent : next.sent,
+        received: next.degraded && !next.received.length ? current.invites.received : next.received,
+      }
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /**
+   * 操作完成后只覆盖当前 tab 用到的字段。后端分区接口仍会返回完整 DTO 骨架，
+   * 但没读的分组是空值，前端按字段白名单合并，避免把别的 tab 冲成空。
+   */
+  const SECTION_FIELDS = {
+    trip: [
+      'trip', 'settlePending', 'level', 'exp', 'nextLevelExp', 'levelSkills',
+      'guardDogId', 'dogs', 'foods', 'toys', 'letters', 'wallet', 'invites',
+    ],
+    memory: [
+      'activityId', 'groupId', 'title', 'serverTime', 'beginTime', 'endTime', 'active',
+      'cities', 'diaries', 'collection', 'collections', 'cardChip', 'cardQuota', 'letterTemplates',
+    ],
+  } as const
+
+  async function loadSection(accountId: string, section: keyof typeof SECTION_FIELDS) {
+    const id = String(accountId || '').trim()
+    const current = activity.value
+    if (!id || !current || loadedAccountId.value !== id)
+      return false
+    try {
+      const response = await api.get(`/api/activity-center/travel/${section}`, {
+        headers: { 'x-account-id': id },
+        skipErrorToast: true,
+      } as any)
+      const next = payload<Partial<TravelActivityDto>>(response)
+      if (!next)
+        return false
+      const merged = { ...current }
+      for (const key of SECTION_FIELDS[section])
+        (merged as any)[key] = (next as any)[key]
+      // 分区里的邀请列表读失败时沿用旧名单，行为与全量刷新一致
+      if (merged.invites?.degraded && !merged.invites.sent.length)
+        merged.invites.sent = current.invites.sent
+      if (merged.invites?.degraded && !merged.invites.received.length)
+        merged.invites.received = current.invites.received
+      activity.value = merged
+      return true
+    } catch {
+      return false
+    }
   }
 
   function sendInvite(accountId: string, uid: string) {
@@ -520,19 +596,20 @@ export const useTravelStore = defineStore('travel', () => {
       else
         toast.success(result.inviteCode ? `邀请已发出，邀请码 ${result.inviteCode.slice(0, 8)}…` : '邀请已发出')
       return result
-    }, () => load(id, true))
+    }, () => loadInvites(id))
   }
 
-  function replyInvite(accountId: string, uid: string, accept: boolean) {
+  /** 接受同游邀请。游戏里收到邀请只有「不点」或「接受」，没有拒绝动作。 */
+  function replyInvite(accountId: string, uid: string) {
     const id = String(accountId || '')
-    return mutate(accept ? 'accept' : 'refuse', async () => {
-      const response = await api.post(`/api/activity-center/travel/invite/${accept ? 'accept' : 'refuse'}`, { uid }, {
+    return mutate('accept', async () => {
+      const response = await api.post('/api/activity-center/travel/invite/accept', { uid }, {
         headers: { 'x-account-id': id },
         skipErrorToast: true,
       } as any)
-      toast.success(accept ? '已接受同游邀请' : '已拒绝同游邀请')
+      toast.success('已接受同游邀请')
       return payload<any>(response)
-    }, () => load(id, true))
+    }, () => loadSection(id, 'trip'))
   }
 
   function claimPass(accountId: string) {
@@ -545,10 +622,7 @@ export const useTravelStore = defineStore('travel', () => {
       const result = payload<{ claimed: number[], rewards: TravelItemDto[] }>(response)
       toast.success(result.rewards.length ? `已领取 ${result.rewards.length} 份奖励` : '已领取')
       return result
-    }, async () => {
-      await load(id, true)
-      await loadPass(id)
-    })
+    }, () => loadPass(id))
   }
 
   /** 收回守护中的宠物犬（DogService.WithdrawDog，空请求），收回后才能去旅行。 */
@@ -562,7 +636,7 @@ export const useTravelStore = defineStore('travel', () => {
       const result = payload<{ ok: boolean, dogId: string }>(response)
       toast.success(result.dogId ? '宠物已收回，可以出门旅行了' : '已收回守护宠物')
       return result
-    }, () => load(id, true))
+    }, () => loadSection(id, 'trip'))
   }
 
   /**
@@ -579,7 +653,7 @@ export const useTravelStore = defineStore('travel', () => {
       const result = payload<{ ok: boolean, dogId: string, name?: string }>(response)
       toast.success(`${result.name || '宠物'} 已开始看护，可随时收回`)
       return result
-    }, () => load(id, true))
+    }, () => loadSection(id, 'trip'))
   }
 
   /**
@@ -601,10 +675,10 @@ export const useTravelStore = defineStore('travel', () => {
       else
         toast.success('已领取游历结算奖励')
       return result
-    }, () => load(id, true), (error) => {
+    }, () => loadSection(id, 'trip'), (error) => {
       // 服务端说「没有可领取的结算」时，重读状态把可能已过期的结算卡片收起来
       if (/1049013|没有可领取的结算/.test(failMessage(error)))
-        void load(id, true)
+        void loadSection(id, 'trip')
     })
   }
 
@@ -645,7 +719,7 @@ export const useTravelStore = defineStore('travel', () => {
       if (letter)
         rememberLetterClaim(id, letter, rewards)
       return result
-    }, () => load(id, true))
+    }, () => loadSection(id, 'trip'))
   }
 
   /** 用卡牌碎片解锁明信片（CardBookService.UnlockCardByFragment）。碎片不足时服务端原文会抛出来。 */
@@ -661,7 +735,7 @@ export const useTravelStore = defineStore('travel', () => {
         ? `已用 ${result.cost} 个碎片解锁「${result.name}」`
         : `已解锁「${result.name}」`)
       return result
-    }, () => load(id, true))
+    }, () => loadSection(id, 'memory'))
   }
 
   /** 好友持卡数量（只读查询，不消耗索要次数） */
@@ -684,7 +758,7 @@ export const useTravelStore = defineStore('travel', () => {
 
   /**
    * 行囊食物购买（TravelService.BuyGoods）。
-   * 成功后整页刷新：背包库存、钱包余额、旅行进度都由 GetTravelInfo 重新下发。
+   * 成功后只刷行程分区（行囊库存、钱包余额、旅行进度）。
    */
   function buyFood(accountId: string, input: { goodsId: string, count: number }) {
     const id = String(accountId || '')
@@ -707,7 +781,7 @@ export const useTravelStore = defineStore('travel', () => {
         .join('、')
       toast.success(gained ? `已购买并放入行囊：${gained}` : '已购买并放入行囊')
       return result
-    }, () => load(id, true))
+    }, () => loadSection(id, 'trip'))
   }
 
   function claimInitial(accountId: string) {
@@ -719,7 +793,7 @@ export const useTravelStore = defineStore('travel', () => {
       } as any)
       toast.success('已领取初始道具')
       return payload<any>(response)
-    }, () => load(id, true))
+    }, () => loadSection(id, 'trip'))
   }
 
   return {
@@ -738,6 +812,7 @@ export const useTravelStore = defineStore('travel', () => {
     settlePending,
     claimableCount,
     load,
+    loadInvites,
     loadPass,
     place,
     sendInvite,

@@ -100,6 +100,7 @@ export interface AutomationConfig {
   travel_auto_claim_letter?: boolean
   travel_auto_claim_settle?: boolean
   travel_auto_claim_pass?: boolean
+  /** @deprecated 已合并进 travel_auto_enabled，旧配置保留字段但界面不再展示 */
   travel_auto_start_trip?: boolean
   travel_auto_buy_food?: boolean
   travel_auto_buy_allow_gold?: boolean

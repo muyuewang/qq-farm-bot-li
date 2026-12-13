@@ -7,6 +7,12 @@ import type { ActivityRouteContext } from './types';
  */
 export function mountTravelActivityRoutes({ app, ctx, withAccount, mountGet }: ActivityRouteContext): void {
     mountGet('/api/activity-center/travel', 'getTravelActivity');
+    // 分区刷新：只发当前 tab 用到的只读请求，避免每个小操作都把整块面板重读一遍。
+    mountGet('/api/activity-center/travel/trip', 'getTravelTrip');
+    mountGet('/api/activity-center/travel/memory', 'getTravelMemory');
+    // 邀请动作后只刷邀请列表：全量面板会并发发 6 个只读请求，紧跟着读 ListSentInvites
+    // 实测会撞网关 1000032 限流。这里只发两个串行列表请求。
+    mountGet('/api/activity-center/travel/invites', 'getTravelInvites');
     mountGet('/api/activity-center/travel/map', 'getTravelMap');
     mountGet('/api/activity-center/travel/diaries', 'getTravelDiaries');
     mountGet('/api/activity-center/travel/pass', 'getTravelPass');
@@ -31,12 +37,10 @@ export function mountTravelActivityRoutes({ app, ctx, withAccount, mountGet }: A
     app.post('/api/activity-center/travel/invite/send', withAccount((accountId: string, req: Request) => (
         ctx.provider.sendTravelInvite(accountId, req.body?.uid)
     )));
-    // 接受 / 拒绝同游邀请：方法名尚未经抓包证实，失败时错误信息会带服务端原文。
+    // 接受同游邀请：方法名尚未经抓包证实，失败时错误信息会带服务端原文。
+    // 游戏收到邀请只有「不点」或「接受」，没有拒绝动作。
     app.post('/api/activity-center/travel/invite/accept', withAccount((accountId: string, req: Request) => (
         ctx.provider.acceptTravelInvite(accountId, req.body?.uid)
-    )));
-    app.post('/api/activity-center/travel/invite/refuse', withAccount((accountId: string, req: Request) => (
-        ctx.provider.refuseTravelInvite(accountId, req.body?.uid)
     )));
     app.post('/api/activity-center/travel/initial/claim', withAccount((accountId: string) => (
         ctx.provider.claimTravelInitialItem(accountId)

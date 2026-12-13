@@ -29,7 +29,6 @@ const emit = defineEmits<{
   'buy-food': [{ goodsId: string, count: number }]
   'invite': [uid: string]
   'accept': [uid: string]
-  'reject': [uid: string]
   'initial': []
   'join': [{ uid: string, inviteCode: string, nickname: string }]
   'unjoin': []
@@ -1008,9 +1007,6 @@ function submitInvite() {
                   @click="emit('join', { uid: String(row.uid), inviteCode: row.inviteCode, nickname: row.nickname || String(row.uid) }); emit('accept', String(row.uid))"
                 >
                   {{ running ? '行程中' : '去准备' }}
-                </button>
-                <button type="button" class="mini" :disabled="busy.refuse" @click="emit('reject', String(row.uid))">
-                  忽略
                 </button>
               </div>
             </li>

@@ -536,9 +536,6 @@ const ranchFeedStages = [
           <BaseSwitch v-model="settings.automation.travel_auto_enabled" label="开启宠物旅行自动化" />
         </div>
         <div class="automation-setting-item">
-          <BaseSwitch v-model="settings.automation.travel_auto_start_trip" label="自动出游（已有旅行中的会跳过）" />
-        </div>
-        <div class="automation-setting-item">
           <BaseSwitch v-model="settings.automation.travel_auto_claim_letter" label="自动领取信件奖励" />
         </div>
         <div class="automation-setting-item">
@@ -549,7 +546,7 @@ const ranchFeedStages = [
         </div>
       </div>
 
-      <div v-if="settings.automation.travel_auto_enabled && settings.automation.travel_auto_start_trip" class="automation-subpanel">
+      <div v-if="settings.automation.travel_auto_enabled" class="automation-subpanel">
         <div class="automation-grid">
           <div class="automation-setting-item">
             <BaseSwitch v-model="settings.automation.travel_auto_guard_swap" label="守护中的狗先收回再出游，出发后自动补看护" />
