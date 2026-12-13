@@ -51,5 +51,17 @@ function mountTravelActivityRoutes({ app, ctx, withAccount, mountGet }) {
     app.post('/api/activity-center/travel/card/unlock', withAccount((accountId, req) => (ctx.provider.unlockTravelCard(accountId, req.body?.cardId))));
     // 好友持有该明信片的数量（索要面板列「谁有这张卡」，只读不消耗次数）。
     app.get('/api/activity-center/travel/card/holders', withAccount((accountId, req) => (ctx.provider.getTravelCardHolders(accountId, req.query?.cardId))));
+    // ——— 明信片社交（CardBookService）———
+    // 收件箱：kind=1 好友赠卡、kind=2 好友求卡；只读。
+    app.get('/api/activity-center/travel/card/inbox', withAccount((accountId) => (ctx.provider.getTravelCardInbox(accountId))));
+    // 赠送 / 索要：{uid, cardId}，各消耗一次今日赠送 / 索要额度。
+    app.post('/api/activity-center/travel/card/gift', withAccount((accountId, req) => (ctx.provider.giftTravelCard(accountId, req.body?.uid, req.body?.cardId))));
+    app.post('/api/activity-center/travel/card/request', withAccount((accountId, req) => (ctx.provider.requestTravelCard(accountId, req.body?.uid, req.body?.cardId))));
+    // 收取赠卡 / 同意求卡 / 谢绝求卡：都带收件箱消息 id（message）。
+    app.post('/api/activity-center/travel/card/claim', withAccount((accountId, req) => (ctx.provider.claimTravelCardGift(accountId, req.body?.message))));
+    app.post('/api/activity-center/travel/card/agree', withAccount((accountId, req) => (ctx.provider.agreeTravelCardRequest(accountId, req.body?.message))));
+    app.post('/api/activity-center/travel/card/decline', withAccount((accountId, req) => (ctx.provider.declineTravelCardRequest(accountId, req.body?.message))));
+    // 把新收录的明信片标为已读：{ids: [cardId]}。
+    app.post('/api/activity-center/travel/card/mark-read', withAccount((accountId, req) => (ctx.provider.markTravelCardsRead(accountId, req.body?.ids))));
 }
 //# sourceMappingURL=travel-routes.js.map

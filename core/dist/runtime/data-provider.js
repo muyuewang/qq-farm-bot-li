@@ -196,6 +196,14 @@ function createDataProvider(options) {
         /** 明信片碎片解锁 / 好友持卡查询（CardBookService） */
         unlockTravelCard: (accountRef, cardId) => (callWorkerApi(resolveAccountRefId(accountRef), 'unlockTravelCard', cardId)),
         getTravelCardHolders: (accountRef, cardId) => (callWorkerApi(resolveAccountRefId(accountRef), 'getTravelCardHolders', cardId)),
+        /** 明信片社交（CardBookService）：收件箱与赠卡/求卡/收赠卡/同意/谢绝/标已读 */
+        getTravelCardInbox: (accountRef) => callWorkerApi(resolveAccountRefId(accountRef), 'getTravelCardInbox'),
+        giftTravelCard: (accountRef, uid, cardId) => (callWorkerApi(resolveAccountRefId(accountRef), 'giftTravelCard', uid, cardId)),
+        requestTravelCard: (accountRef, uid, cardId) => (callWorkerApi(resolveAccountRefId(accountRef), 'requestTravelCard', uid, cardId)),
+        claimTravelCardGift: (accountRef, message) => (callWorkerApi(resolveAccountRefId(accountRef), 'claimTravelCardGift', message)),
+        agreeTravelCardRequest: (accountRef, message) => (callWorkerApi(resolveAccountRefId(accountRef), 'agreeTravelCardRequest', message)),
+        declineTravelCardRequest: (accountRef, message) => (callWorkerApi(resolveAccountRefId(accountRef), 'declineTravelCardRequest', message)),
+        markTravelCardsRead: (accountRef, ids) => (callWorkerApi(resolveAccountRefId(accountRef), 'markTravelCardsRead', ids)),
         giftQixiSachet: (accountRef, friendGid, messageTextId = 15) => (callWorkerApi(resolveAccountRefId(accountRef), 'giftQixiSachet', friendGid, messageTextId)),
         exchangeWeatherCollectorBottle: (accountRef) => (callWorkerApi(resolveAccountRefId(accountRef), 'exchangeWeatherCollectorBottle')),
         getWeatherFriends: (accountRef) => (callWorkerApi(resolveAccountRefId(accountRef), 'getWeatherFriends')),

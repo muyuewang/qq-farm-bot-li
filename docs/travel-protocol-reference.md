@@ -65,7 +65,7 @@
 | `GetTravelInfo` | 空 | `GetTravelInfoReply{1:TravelData}` | 读 | 实测 690~760B |
 | `GetTravelRedDot` | 空 | `{1:bytes}` 空=无红点 | 读 | 实测 2B |
 | `ClaimInitialItem` | 空 | `{1:TravelData}` | 写 | 实测 690B，幂等 |
-| `GetMap` | 空 | 空 | 读 | 实测空包 |
+| `GetMap` | 空 | `{1:repeated TravelVisited}` | 读 | 实测 22B（有到访城市时） |
 | `GetDiaries` | `{1:0}` | `{1:[TravelDiary]}` | 读 | 实测 317B/条 |
 | `ListSentInvites` | 空 | `{1:[TravelInvite],3:total}` | 读 | 实测 1082B |
 | `ListReceivedInvites` | 空 | `{1:[TravelReceivedInvite],3:total}` | 读 | 实测 147B/条 |
@@ -89,15 +89,15 @@
 | 2 | `trip` | `TravelTrip` | 行程槽位与时间窗，见 2.1.2 | 实测 |
 | 3 | `status` | `int64` | **行程序号 1..N，不是状态枚举**；领完结算归 0 | 实测 |
 | 4 | `placement` | `TravelPlacement` | 本次投入的食物/玩具回显 | 实测 |
+| 5 | `pending` | `TravelPending` | **归家待结算的明细**（事件位/奖励分组/到访城市），见 2.1.4 | 实测 |
 | 6 | `settle` | `TravelSettle` | 游历结算单，见 2.1.3 | 实测 |
 | 7 | `remaining` | `repeated Item` | 投入后剩余库存 | 实测 |
 | 8 | `foods` | `repeated TravelFoodEntry` | 食物图鉴/持有表，10 条 | 实测 |
 | 9 | `letters` | `repeated TravelLetter` | 宠物寄回的信 | 实测 |
-| 10 | `field_10` | `TravelField10{1,2}` | 未知 | 未证实 |
+| 10 | `starter` | `TravelStarter` | 初始行囊（见面礼），见 2.1.5；`pending=1` 表示还有待领 | 结构已对齐，值待实测 |
 | 11 | `companions` | `repeated TravelCompanion` | **本次真实同行名单**，人数 = 列表长度 | 实测 |
 | 12 | `invite_code` | `string` | 邀请码 uuid，= `SendInviteReply.invite_code` | 实测 |
 
-> 字段 5 空缺（proto 里直接跳号，未抓到过）。
 > 「是否旅行中」看 `trip.dog_states[].state===2`；「结算待领」看 2.1.3 的判据；**不要用 `status` 判状态**。
 
 #### 2.1.1 `TravelField1`（TravelData.1）游历等级
@@ -136,7 +136,31 @@
 > **待领判据**：`field_1` 无 `0x65` 且 `status>0` 且没有狗在路上。待领时 `cities` 可能整段缺失。
 > 兜底：`PlaceItem` 撞 `1049003` 就补发一次 `ClaimSettle` 再原样重发行囊。
 
-#### 2.1.4 `TravelFoodEntry`（TravelData.8）食物图鉴条目（10 条）
+#### 2.1.4 `TravelPending`（TravelData.5）归家待结算明细
+
+这一段是**「这趟游历已经结束、但结算还没领」的唯一权威证据**。早前因为只按 `settle.cities` 判待领，一旦服务端把城市记录放到这里，就会漏判，`PlaceItem` 直接撞 `1049003 当前不能调整行囊`，出发循环卡死。
+
+| 字段 | 名 | 类型 | 含义 | 等级 |
+| --- | --- | --- | --- | --- |
+| 3 | `events` | `bytes` | 打包的 uint32（length-delimited varint 数组），事件位；实测如 `2a 03 a2 e1 67` | 实测 |
+| 4 | `rewards` | `repeated TravelPendingReward` | 奖励分组，见下 | 实测 |
+| 6 | `cities` | `bytes` | 打包的 uint32 = **本次到过的城市 id**，如 `f5 e0 f4 01` = 4010101（成都） | 实测 |
+| 7 | `hidden` | `bytes` | 打包的 uint32，隐藏/未点亮位 | 实测 |
+
+`TravelPendingReward`：`1=kind`、`2=repeated TravelPendingPart`；`TravelPendingPart`：`1=item:corepb.Item`。
+
+> 实测样本 22B–799B，`cities` 可能为空。**判据**：`pending` 任一字段非空即视为待结算，`settle.cities` 为空不能当作「没结算」。
+
+#### 2.1.5 `TravelStarter`（TravelData.10）初始行囊（见面礼）
+
+| 字段 | 名 | 类型 | 含义 | 等级 |
+| --- | --- | --- | --- | --- |
+| 1 | `pending` | `int64` | **1 = 还有初始道具没领**；领完后该字段不再为 1 | 结构已对齐，值待实测 |
+| 2 | `items` | `repeated corepb.Item` | 初始行囊内容 | 结构已对齐，值待实测 |
+
+> 只有 `pending===1` 才算「可领」。字段整体缺失 = 服务端没下发该状态，此时不能自己判「已领」，要回落到本地存档的 `initialClaimState`。
+
+#### 2.1.6 `TravelFoodEntry`（TravelData.8）食物图鉴条目（10 条）
 
 | 字段 | 名 | 类型 | 含义 | 等级 |
 | --- | --- | --- | --- | --- |
@@ -149,7 +173,7 @@
 | 12/13 | `field_12/13` | `int64` | 未设置时间回绕值 | 实测 |
 | 14 | `condition` | `TravelFoodCondition` | `{1:"最低等级", 2:"30"}`，**2 是字符串** | 实测 |
 
-#### 2.1.5 `TravelLetter`（TravelData.9）宠物寄回的信
+#### 2.1.7 `TravelLetter`（TravelData.9）宠物寄回的信
 
 | 字段 | 名 | 类型 | 含义 | 等级 |
 | --- | --- | --- | --- | --- |
@@ -160,11 +184,11 @@
 | 5 | `dog_id` | `int64` | 寄信的狗 | 实测 |
 | 6 | `begin_time` | `int64` | 该趟出发时刻 | 实测 |
 
-#### 2.1.6 `TravelPlacement`（TravelData.4）投入回显
+#### 2.1.8 `TravelPlacement`（TravelData.4）投入回显
 
 `1=food:Item`、`2=toy:Item`（与 `PlaceItemRequest` 同构）。
 
-#### 2.1.7 `TravelCompanion`（TravelData.11）同行好友
+#### 2.1.9 `TravelCompanion`（TravelData.11）同行好友
 
 | 字段 | 名 | 类型 | 含义 | 等级 |
 | --- | --- | --- | --- | --- |
@@ -235,7 +259,10 @@
 | 9 | `invite_code` | `string` | 邀请码 uuid，= 发送方 `TravelData.12` | 实测 |
 
 #### `GetMap` 游历地图
-- 空请求 → 空回包。本链路只调通方法，城市数据来自本地配置表（`cities` 11 条）。
+- 空请求；回包不是空的：2026-12-11 实测 22B `0a1408f5e0f40110b8c1eed806180120012a03a2e167`。
+- `TravelVisited`：`1=city_id`（4010101=成都）、`2=首次到访时刻`、`3=到访次数`、`5=packed 卡牌 id`（`a2e167` → 1700002 一类；解包方式同 `TravelPending.cities`）。
+- 地图「已发现」以这里为准；本地日记只读第一页，去过的老城市会漏 → 以前只靠日记会点不亮。
+- 城市列表与坐标仍来自配置表 `cities`（11 条），协议只下发「去过哪些」。
 
 ### 2.3 写类方法
 
@@ -345,12 +372,23 @@
 | `GetFriendCardCounts` | `{1:card_id}` | `{2:repeated FriendCardCount}`（**注意列表在字段 2**） | 实测 |
 | `UnlockCardByFragment` | `{1:card_id}` | 空 + 可能 `err=1000019` | 实测 |
 | `GetCardBookRedDot` | 空 | 空 | 实测 |
-| `GetCardInbox` | 空 | 空 | 实测 |
+| `GetCardInbox` | 空 | `{1:repeated CardInboxMessage}`，无消息时 0 字节 | 实测 |
+| `GiftCard` | `{1:请求串 uuid,2:uid,3:card_id}` | `{1:CardBookCard,2:gifts_left}` | 结构对齐，未实测 |
+| `RequestCard` | 同上（`CardOrderRequest`） | `{1:ask_left}` | 结构对齐，未实测 |
+| `ClaimCardGift` | `{1:收件箱 message}` | `{1:CardBookCard,2:repeated Item rewards}` | 结构对齐，未实测 |
+| `AgreeCardRequest` | `{1:收件箱 message}` | `{1:CardBookCard,2:gifts_left}` | 结构对齐，未实测 |
+| `RejectCardRequest` | `{1:收件箱 message}` | 空 | 结构对齐，未实测 |
+| `ClearNewCards` | `{1:repeated card_id}` | `{1:repeated card_id}` | 结构对齐，未实测 |
 
-`CardBookCard`：`1=card_id`（1700001=茶馆）、`2=count`、`4=field`（疑似获得时间戳）、`5=1`、`6/8=关联狗 id`（疑似）。
-`FriendCardCount`：`1=uid`、`3=count`。
+`CardBookCard`：`1=card_id`（1700001=茶馆）、`2=count`、`3=fresh(1=新收录未查看)`、`4=field`（疑似获得时间戳）、`5=1`、`6/8=关联狗 id`（疑似）。
+`FriendCardCount`：`1=uid`、**`2=count`（持有张数）**、`3=valid`（可交易布尔）、`4=unlocked`。
+2026-12-11 那份 40B 回包每行只带 `3=1`（没下发 `2`），所以「四个好友各 1 张」是误读 `3` 造成的假象：`count` 解码为 0 时只能说明「这个人可赠送」，不能说持有几张。
+`CardInboxMessage`：`1=message uuid`、`2=kind（1 好友赠卡 / 2 好友求卡）`、`3=uid`、`4=card_id`、`5=created`、`7=昵称`。
 
-> `GetFriendCardCounts.count` **存疑**：40 张卡实测都返回同一批 23 人、每人恒为 1，服务端没按卡区分，不可用于展示「×N」。
+> 之前「`count` 恒为 1、40 张卡都是同一批人」的假象已解释：那个 1 是 `FriendCardCount.field 3`
+> （可交易布尔），真正的持有张数在 **field 2**，多数账号不下发（= 0 张）。所以「好友持卡」列表只能当
+> 「可能持有」参考，赠卡/求卡交给服务端校验。
+> 收件箱 `kind` 决定按钮：1 → 收取（`ClaimCardGift`，重复卡会折成碎片 `1010`）；2 → 同意（`AgreeCardRequest`）或谢绝（`RejectCardRequest`）。
 > 明信片「已收录」没有独立接口：用背包持有 `card_id` 或 `GetCardBook` 列表判定。碎片余额 = 背包 `id=1010` 的 count（余额型条目，不进背包 UI）。
 
 ---
@@ -501,13 +539,13 @@
 
 | 项 | 现状 | 建议 |
 | --- | --- | --- |
-| `TravelData.field_10`、食物 `field_3/7`、`TravelFriend.field_25/26` | 只有字段号 | 换高级账号抓包，对照配置表 |
-| `GetMap` 请求参数 | 空请求回空包 | 试 `TravelArea.area_id=1` / `city_id=4010101` |
+| `TravelData.field_10`（初始行囊待领位）、食物 `field_3/7`、`TravelFriend.field_25/26` | 结构已对齐，未见过非空值 | 用没领过见面礼的新号抓一帧 |
+| `GetMap` 已解（空请求 → `TravelVisited` 列表）；`TravelVisited.field_4` 恒 1 语义不明 | 已实测 22B | 换多城市账号抓帧对比 field 4 |
 | `PlaceItem.field_4/5/6` | 单人恒 0/0/"" | 同游已确认；换目的地/玩具再抓对比 |
 | `AcceptInvite` | 按 `SendInvite` 同构假设；游戏实际用 PlaceItem 带同游参数 | 收到一次真实邀请后抓 AcceptInvite 帧比对 |
 | `BuyGoodsReply` 尾部 `420a` | 实测固定 2B 未知字段，protobufjs 8 越界 | 已按老版行为宽松跳过；field 8 语义仍是谜 |
 | `dog_states.state=4` | 只在好友侧枚举见过 | 等自家狗疲劳时抓帧 |
-| `GetFriendCardCounts.count` | 40 张卡都返回同一批人、恒 1 | 游戏内真实索要面板对照 |
+| 明信片赠卡 / 求卡 / 收赠卡 / 同意 / 谢绝 / 标已读 | 报文结构已对齐客户端，未逐帧实测 | 游戏内操作一次抓帧，核对请求与回包 |
 | `SendInviteReply.status=3/4` | 语义未证实 | 触发失败态时抓包 |
 | `Operate(101)` | 参数在 202、回包无差异 | 暂不照抄 |
 

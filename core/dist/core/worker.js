@@ -24,7 +24,6 @@ const { checkDailyShareStatus, getShareDailyState } = require('../services/share
 const { refreshActivityWindows } = require('../services/activity-windows');
 const { createSolarCalendarAutomation, isSolarCalendarAutomationEnabled, SOLAR_CALENDAR_CHECK_INTERVAL_MS } = require('../services/solar-calendar-auto');
 const { isRareShopAutomationEnabled } = require('../services/rare-shop-auto');
-const { startYishuTimer } = require('../services/yishuhuanfu-auto');
 const { startCloseFriendTimer } = require('../services/close-friend-auto');
 const { startTravelTimer } = require('../services/travel-auto');
 const { resetSessionGains, recordOperation, initStatsWithPersistence, saveStats } = require('../services/stats');
@@ -624,7 +623,6 @@ function startBusinessLoops() {
     startMysteryShopTimer();
     startRareShopTimer();
     startSolarCalendarTimer();
-    startYishuTimer(workerScheduler, () => loginReady);
     startCloseFriendTimer(workerScheduler, () => loginReady);
     startTravelTimer(workerScheduler, () => loginReady);
 }
@@ -770,7 +768,6 @@ function applyRuntimeConfig(snapshot, syncNow = false) {
                 });
             }
             startSolarCalendarTimer();
-            startYishuTimer(workerScheduler, () => loginReady);
             startCloseFriendTimer(workerScheduler, () => loginReady);
             startTravelTimer(workerScheduler, () => loginReady);
         }
@@ -1143,6 +1140,7 @@ const READ_ONLY_PANEL_METHODS = new Set([
     'getTravelDiaries',
     'getTravelPass',
     'getTravelCardHolders',
+    'getTravelCardInbox',
     'getWeatherFriends',
     'getAutumnActivity',
     'getMugeActivity',
@@ -1554,6 +1552,28 @@ async function handleApiCall(msg) {
                         break;
                     case 'getTravelCardHolders':
                         result = await require('../services/activity-center').getTravelCardHolders(args[0]);
+                        break;
+                    case 'getTravelCardInbox':
+                        result = await require('../services/activity-center').getTravelCardInbox();
+                        break;
+                    // 明信片社交：赠卡 / 求卡 / 收取赠卡 / 同意 / 谢绝 / 标已读（CardBookService）
+                    case 'giftTravelCard':
+                        result = await require('../services/activity-center').giftTravelCard(undefined, args[0], args[1]);
+                        break;
+                    case 'requestTravelCard':
+                        result = await require('../services/activity-center').requestTravelCard(undefined, args[0], args[1]);
+                        break;
+                    case 'claimTravelCardGift':
+                        result = await require('../services/activity-center').claimTravelCardGift(undefined, args[0]);
+                        break;
+                    case 'agreeTravelCardRequest':
+                        result = await require('../services/activity-center').agreeTravelCardRequest(undefined, args[0]);
+                        break;
+                    case 'declineTravelCardRequest':
+                        result = await require('../services/activity-center').declineTravelCardRequest(undefined, args[0]);
+                        break;
+                    case 'markTravelCardsRead':
+                        result = await require('../services/activity-center').markTravelCardsRead(undefined, args[0]);
                         break;
                     case 'redeemGiftCode':
                         result = await require('../services/giftcode').redeemGiftCode(args[0]);

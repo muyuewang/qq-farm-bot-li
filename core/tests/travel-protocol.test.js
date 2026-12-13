@@ -56,6 +56,12 @@ async function loadTypes() {
         'GetDailyQuotaRequest', 'GetDailyQuotaReply',
         'GetFriendCardCountsRequest', 'GetFriendCardCountsReply',
         'UnlockCardByFragmentRequest', 'UnlockCardByFragmentReply',
+        'GetCardInboxRequest', 'GetCardInboxReply',
+        'CardOrderRequest', 'GiftCardReply', 'RequestCardReply',
+        'ClaimCardGiftRequest', 'ClaimCardGiftReply',
+        'AgreeCardRequestRequest', 'AgreeCardRequestReply',
+        'RejectCardRequestRequest', 'RejectCardRequestReply',
+        'ClearNewCardsRequest', 'ClearNewCardsReply',
     ])
         types[`CardBook${name}`] = root.lookupType(`gamepb.cardbookpb.${name}`);
     return types;
@@ -112,6 +118,8 @@ const replies = {
     PlaceItem: fixture.replies.PlaceItem,
     SendInvite: fixture.replies.SendInvite,
     ClaimInitialItem: fixture.replies.ClaimInitialItem,
+    // GetMap 实测 22B：{1: [{1: 4010101(成都), 2: 到访时刻, 3: 1 次, 4: 1, 5: packed 卡牌}]}
+    GetMap: '0a1408f5e0f40110b8c1eed806180120012a03a2e167',
 };
 
 test('TravelInfo 的字段号与抓包一致', async () => {
@@ -701,9 +709,25 @@ test('分区刷新：行程与明信片各自只发当前 tab 需要的 RPC', as
     const memoryHarness = buildHarness(types, replies);
     const memory = await memoryHarness.service.getTravelMemory(undefined);
     const memoryMethods = memoryHarness.sent.map(row => row.method);
-    assert.deepEqual(memoryMethods, ['GetTravelInfo', 'GetDailyQuota', 'GetDiaries', 'GetCardBook']);
+    assert.deepEqual(memoryMethods, ['GetTravelInfo', 'GetDailyQuota', 'GetDiaries', 'GetCardBook', 'GetMap', 'GetCardInbox']);
     assert.equal(memory.collection.total, 40);
     assert.equal(memory.diaries.length >= 0, true);
+});
+
+test('地图：GetMap 的到访记录点亮对应城市并带出到访次数', async () => {
+    const types = await loadTypes();
+    const { service } = buildHarness(types, replies);
+    const memory = await service.getTravelMemory(undefined);
+    // 4010101 = 成都；回包里 visits=1，地图应点亮并记 1 次
+    const chengdu = memory.cities.find(city => city.id === '4010101');
+    assert.ok(chengdu, '配置表里应有成都');
+    assert.equal(chengdu.discovered, true);
+    assert.equal(chengdu.visits, 1);
+
+    const map = await service.getTravelMap();
+    assert.equal(map.ok, true);
+    assert.deepEqual(map.cities.map(row => row.id), ['4010101']);
+    assert.equal(map.cities[0].visits, 1);
 });
 
 test('行囊购买：线上 2B 回包 420a 按宽松解析当成空回包', async () => {
@@ -979,4 +1003,69 @@ test('玩具没库存时出发请求省略 toy 子消息', async () => {
     assert.equal(String(decoded.dog_id), '90031');
     assert.equal(decoded.toy, undefined, '没玩具就不发 field 2');
     assert.ok(!call.body.includes(0x12), '请求体里不应有 toy 的字段键');
+});
+
+test('待结算只下发 field 5（pending）时仍判为待领', async () => {
+    const types = await loadTypes();
+    // 2026-12-12 那次「settle.cities 整段缺失」的待领结算：内容落在 TravelData.field 5。
+    const body = types.TravelGetTravelInfoReply.encode({
+        data: {
+            status: 4,
+            trip: { dog_states: [{ dog_id: 90002, state: 0 }] },
+            pending: {
+                cities: Buffer.from('f5e0f401', 'hex'),
+                rewards: [{ kind: 5, parts: [{ item: { id: 1103, count: 259 } }] }],
+            },
+        },
+    }).finish();
+    const { service } = buildHarness(types, { ...replies, GetTravelInfo: body.toString('hex') });
+    const trip = await service.getTravelTrip(undefined);
+    assert.equal(trip.settlePending, true);
+    assert.equal(trip.trip.pendingRewards, 1);
+});
+
+test('赠送 / 索要明信片：请求带随机串、好友 uid 与卡 id', async () => {
+    const types = await loadTypes();
+    const { service, sent } = buildHarness(types, { GiftCard: '', RequestCard: '0801' });
+    await service.giftTravelCard(undefined, '1224669173', '1700002');
+    await service.requestTravelCard(undefined, '1224669173', '1700003');
+
+    assert.deepEqual(sent.map(row => row.method), ['GiftCard', 'RequestCard']);
+    for (const call of sent) {
+        assert.equal(call.serviceName, 'gamepb.cardbookpb.CardBookService');
+        const decoded = types.CardBookCardOrderRequest.toObject(
+            types.CardBookCardOrderRequest.decode(call.body), { longs: String, arrays: true },
+        );
+        assert.match(decoded.request, /^[0-9a-f-]{36}$/);
+        assert.equal(decoded.uid, '1224669173');
+    }
+    assert.equal(String(types.CardBookCardOrderRequest.toObject(types.CardBookCardOrderRequest.decode(sent[0].body), { longs: String }).card_id), '1700002');
+});
+
+test('收取赠卡：重复卡折成碎片时标记 fragments', async () => {
+    const types = await loadTypes();
+    const body = types.CardBookClaimCardGiftReply.encode({
+        card: { card_id: 1700002, count: 2 },
+        rewards: [{ id: 1010, count: 5 }],
+    }).finish();
+    const { service, sent } = buildHarness(types, { ClaimCardGift: body.toString('hex') });
+    const result = await service.claimTravelCardGift(undefined, '6f1d9c2a-1111-4d4d-8a8a-1b2c3d4e5f60');
+
+    assert.equal(result.ok, true);
+    assert.equal(result.fragments, true);
+    assert.equal(result.count, 2);
+    const decoded = types.CardBookClaimCardGiftRequest.decode(sent[0].body);
+    assert.equal(decoded.message, '6f1d9c2a-1111-4d4d-8a8a-1b2c3d4e5f60');
+});
+
+test('同意 / 谢绝求卡与标为已读：请求体字段正确', async () => {
+    const types = await loadTypes();
+    const { service, sent } = buildHarness(types, { AgreeCardRequest: '', RejectCardRequest: '', ClearNewCards: '08011002' });
+    await service.agreeTravelCardRequest(undefined, '11111111-2222-3333-4444-555555555555');
+    await service.declineTravelCardRequest(undefined, '11111111-2222-3333-4444-555555555555');
+    await service.markTravelCardsRead(undefined, ['1700002', '1700003']);
+
+    assert.deepEqual(sent.map(row => row.method), ['AgreeCardRequest', 'RejectCardRequest', 'ClearNewCards']);
+    const clear = types.CardBookClearNewCardsRequest.decode(sent[2].body);
+    assert.deepEqual(clear.card_ids.map(String), ['1700002', '1700003']);
 });
