@@ -539,6 +539,9 @@ const travelService = createTravelService({
     itemDto,
     businessError,
     serializeMutation,
+    // 明信片持卡回包（GetFriendCardCounts）只有 uid，没有昵称：缺名字时回退到好友列表。
+    // 好友列表自己会合并同优先级请求，这里按低优先级取，不抢巡田/活动的通道。
+    getFriendList: (forceSync, priority) => (require('./friend/api').getAllFriends(forceSync, priority)),
 });
 module.exports = {
     getPetDiary: petDiaryService.getPetDiary,
