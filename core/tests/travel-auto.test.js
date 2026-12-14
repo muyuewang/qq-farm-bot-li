@@ -789,6 +789,39 @@ test('自动邀请同游：只请白名单里「可邀请且没在等响应」�
     );
 });
 
+test('本地补丁：窗口期内提前读同游名单，排在领信等步骤之前，后面直接复用快照', async () => {
+    const h = harness(travelingState({
+        invites: { inviteOpen: true, sent: [], received: [] },
+        letters: [{ state: 1, letterId: '8', createdAt: 3, rewards: [{ id: '1005', count: 10 }] }],
+    }), {
+        invites: () => ({
+            sent: [{ uid: '1014343107', state: 1, pending: false, nickname: 'A' }],
+            received: [],
+            degraded: false,
+        }),
+        'claim-letter': cur => ({ ...cur, letters: [] }),
+    });
+
+    const result = await runTravelAutomation({
+        ...ONLY_TRAVEL_FLAGS,
+        travel_auto_claim_letter: true,
+        travel_auto_invite: true,
+        travel_auto_invite_uids: ['1014343107'],
+    }, h.deps);
+
+    assert.equal(h.names().filter(name => name === 'read-invites').length, 1, '只读一次名单，不重复打接口');
+    assert.ok(
+        h.names().indexOf('read-invites') < h.names().indexOf('claim-letter'),
+        '窗口期内名单读取必须排在领信等后续 RPC 之前',
+    );
+    assert.deepEqual(
+        h.calls.filter(call => call.name === 'send-invite').map(call => call.value.uid),
+        ['1014343107'],
+        '提前读到的名单要被后面的邀请步骤复用',
+    );
+    assert.equal(result.invited, 1);
+});
+
 test('自动邀请同游：窗口未开 / 名单降级 / 白名单为空都不发邀请', async () => {
     // 窗口未开：已出发超过 60 分钟
     const closed = harness(travelingState({ invites: { inviteOpen: false } }), {
