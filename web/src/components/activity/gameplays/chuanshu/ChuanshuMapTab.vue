@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TravelActivityDto, TravelCityDto } from '@/stores/travel'
+import type { TravelActivityDto, TravelCityDto, TravelCollectionDto } from '@/stores/travel'
 import { computed, ref, watch } from 'vue'
 import { travelAsset } from './assets'
 
@@ -75,6 +75,14 @@ const selected = computed<TravelCityDto | null>(() => (
   cities.value.find(city => city.id === selectedId.value) || null
 ))
 
+/** 该城关联的文创藏品（后端按 TravelCity.collect_list 归好 city 名）。官方在城详情底部摆的是这一类，明信片单独在纪念册。 */
+const selectedCollections = computed<TravelCollectionDto[]>(() => {
+  const name = selected.value?.name
+  if (!name)
+    return []
+  return (props.activity?.collections || []).filter(item => item.city === name)
+})
+
 function select(city: TravelCityDto) {
   selectedId.value = city.id
 }
@@ -144,7 +152,8 @@ function select(city: TravelCityDto) {
             <p class="detail__desc">
               {{ selected.hidden && !selected.discovered ? '隐藏地点，首次到访后揭晓。' : selected.desc }}
             </p>
-            <div class="detail__cards">
+            <!-- 明信片只在真的有时显示；像熊猫基地这类城只有文创藏品，不该摆个「明信片 0/0」 -->
+            <div v-if="selected.cards.length" class="detail__cards">
               <span class="detail__cards-title">明信片 {{ selected.cards.filter(card => card.owned).length }}/{{ selected.cards.length }}</span>
               <ul>
                 <li v-for="card in selected.cards" :key="card.id" :class="{ 'is-owned': card.owned }">
@@ -157,6 +166,23 @@ function select(city: TravelCityDto) {
                   >
                   <span v-else class="detail__card-fallback">{{ card.name.slice(0, 1) }}</span>
                   <small>{{ card.name }}</small>
+                </li>
+              </ul>
+            </div>
+            <!-- 文创藏品：与官方小程序城详情底部一致，未获得的按灰态显示 -->
+            <div v-if="selectedCollections.length" class="detail__cards">
+              <span class="detail__cards-title">文创藏品 {{ selectedCollections.filter(item => item.owned).length }}/{{ selectedCollections.length }}</span>
+              <ul>
+                <li v-for="item in selectedCollections" :key="item.id" :class="{ 'is-owned': item.owned }">
+                  <img
+                    v-if="item.image && !failedImages.has(`collect-${item.id}`)"
+                    :src="travelAsset(item.image)"
+                    alt=""
+                    loading="lazy"
+                    @error="markFailed(`collect-${item.id}`)"
+                  >
+                  <span v-else class="detail__card-fallback">{{ item.name.slice(0, 1) }}</span>
+                  <small>{{ item.name }}</small>
                 </li>
               </ul>
             </div>
@@ -384,20 +410,20 @@ function select(city: TravelCityDto) {
   background: var(--ui-surface-solid);
 }
 .detail__art {
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   height: 104px;
   flex: none;
   border-radius: 10px;
   background: var(--ui-surface-soft);
   overflow: hidden;
 }
-/* 用 max 约束代替 100%×100%：图片完整居中显示，任何场景都不会溢出裁切 */
+/* 按容器等比完整显示：grid + max-height:100% 在 auto 行高下不生效，
+   256×256 的城市 logo 会按原尺寸溢出，被 overflow:hidden 切掉下半截。 */
 .detail__art img {
-  max-width: 100%;
-  max-height: 100%;
-  width: auto;
-  height: auto;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
 }
 .detail--lock .detail__art img {
