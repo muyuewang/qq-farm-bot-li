@@ -1220,10 +1220,10 @@ function submitInvite() {
   gap: 16px;
 }
 .hero {
-  /* Travel atlas: the game artwork becomes a visible landscape, not a faint watermark. */
-  --hero-veil-top: rgb(25 52 41 / 72%);
-  --hero-veil-mid: rgb(25 52 41 / 50%);
-  --hero-veil-bottom: rgb(25 52 41 / 20%);
+  /* Keep the landscape visible while giving foreground text a stable contrast floor. */
+  --hero-veil-top: rgb(17 39 29 / 84%);
+  --hero-veil-mid: rgb(17 39 29 / 76%);
+  --hero-veil-bottom: rgb(17 39 29 / 66%);
   --hero-track: rgb(255 255 255 / 24%);
   position: relative;
   isolation: isolate;
@@ -1354,12 +1354,13 @@ function submitInvite() {
   margin-top: 16px;
 }
 .hero__facts > div {
-  min-width: 112px;
-  padding: 8px 11px;
-  border: 1px solid rgb(255 255 255 / 24%);
+  flex: 1 1 150px;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid rgb(255 255 255 / 34%);
   border-radius: 12px;
-  background: rgb(13 34 25 / 27%);
-  backdrop-filter: blur(6px);
+  background: rgb(10 29 21 / 68%);
+  backdrop-filter: blur(8px);
 }
 .hero__facts dt {
   margin-bottom: 3px;
@@ -1367,10 +1368,17 @@ function submitInvite() {
   font-size: 10px;
 }
 .hero__facts dd {
+  min-width: 0;
   font-size: 12px;
   font-weight: 650;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.hero__facts .hero__dog {
+  flex-wrap: wrap;
 }
 .hero__facts .hero__tag {
+  flex: none;
   border-color: rgb(255 255 255 / 28%);
   color: #fff;
   background: rgb(255 255 255 / 16%);
@@ -1380,9 +1388,9 @@ function submitInvite() {
   letter-spacing: 0.05em;
 }
 .dark .hero {
-  --hero-veil-top: rgb(10 25 19 / 78%);
-  --hero-veil-mid: rgb(10 25 19 / 56%);
-  --hero-veil-bottom: rgb(10 25 19 / 24%);
+  --hero-veil-top: rgb(7 18 13 / 88%);
+  --hero-veil-mid: rgb(7 18 13 / 82%);
+  --hero-veil-bottom: rgb(7 18 13 / 72%);
   --hero-track: rgb(255 255 255 / 24%);
   border-color: color-mix(in srgb, var(--ui-primary) 42%, transparent);
 }
@@ -2042,8 +2050,40 @@ function submitInvite() {
   padding-right: 2px;
 }
 .picker__grid .pick {
-  padding: 6px 8px;
+  align-items: flex-start;
+  padding: 8px;
   border-radius: 9px;
+}
+.picker__grid .pick__art {
+  margin-top: 1px;
+}
+.picker__grid .pick__body {
+  align-self: stretch;
+  justify-content: flex-start;
+  gap: 3px;
+  line-height: 1.35;
+}
+.picker__grid .pick__body b,
+.picker__grid .pick__body small {
+  min-height: 1.35em;
+  line-height: 1.35;
+}
+.picker__grid .pick__body b {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.picker__grid .pick--food {
+  align-items: flex-start;
+}
+.picker__grid .pick--food .pick__body {
+  padding-right: 42px;
+}
+.picker__grid .pick__buy {
+  position: absolute;
+  right: 8px;
+  top: 8px;
 }
 .picker__grid .pick__art {
   width: 36px;
