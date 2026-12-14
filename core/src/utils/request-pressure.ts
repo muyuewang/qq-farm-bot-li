@@ -10,6 +10,13 @@ export {};
 
 const REQUEST_PRESSURE_LOG_INTERVAL_MS = 5000;
 
+/**
+ * 只有 1 个请求在排队是网关串行调度的常态（如 GetTravelInfo 在途、Bag 紧随其后），
+ * 不算拥塞。日志里 917 条压力告警有 849 条是 pending=1/queued=1，把真实问题淹没了。
+ * 至少 2 个阻塞请求排队才上报。
+ */
+const MIN_BLOCKING_FOR_PRESSURE = 2;
+
 interface QueuedPriorityLike {
     requestClass?: string;
 }
@@ -29,7 +36,7 @@ function shouldLogRequestPressure(
     lastLoggedAt: number,
     intervalMs: number = REQUEST_PRESSURE_LOG_INTERVAL_MS,
 ): boolean {
-    if (countBlockingQueuedRequests(queue) === 0) return false;
+    if (countBlockingQueuedRequests(queue) < MIN_BLOCKING_FOR_PRESSURE) return false;
     return Number(now) - Number(lastLoggedAt) >= intervalMs;
 }
 

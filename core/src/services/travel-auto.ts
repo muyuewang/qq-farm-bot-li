@@ -281,14 +281,20 @@ async function runTravelAutomation(automation: any, deps: any): Promise<any> {
         } else {
             const result = await run('领取初始道具', 'claim-initial', () => claimTravelInitialItem());
             if (result) {
-                summary.initial++;
+                // 1049017「已领取」也是终态：服务层转成 alreadyClaimed 返回，
+                // 同样置位进程标记，下一轮不再发这个幂等空请求（日志里曾每轮重复 862 次）。
                 if (initialClaimState) initialClaimState.done = true;
-                tlog('已领取出行初始道具（见面礼）', 'success', { action: 'claim-initial' });
-                await pause(STEP_SPACER_MS);
-                try { await refresh(); }
-                catch (error: any) {
-                    summary.errors++;
-                    tlog(`领取初始道具后刷新状态失败: ${error?.message || error}`, 'error', { action: 'refresh' });
+                if (result.alreadyClaimed === true) {
+                    skip('initial-already-claimed', '出行初始道具服务端已领取，跳过');
+                } else {
+                    summary.initial++;
+                    tlog('已领取出行初始道具（见面礼）', 'success', { action: 'claim-initial' });
+                    await pause(STEP_SPACER_MS);
+                    try { await refresh(); }
+                    catch (error: any) {
+                        summary.errors++;
+                        tlog(`领取初始道具后刷新状态失败: ${error?.message || error}`, 'error', { action: 'refresh' });
+                    }
                 }
             }
         }
@@ -427,15 +433,13 @@ async function runTravelAutomation(automation: any, deps: any): Promise<any> {
     } else if (!settleClearedThisTick && (state?.settlePending === true || state?.trip?.settlePending === true)) {
         skip('settle-pending', '游历结算待领取，先结算再出发');
     } else {
-        try { await refresh(); }
-        catch (error: any) {
-            summary.errors++;
-            tlog(`出发前刷新状态失败: ${error?.message || error}`, 'error', { action: 'refresh' });
-        }
+        // 出发前不再单独 refresh：本轮开始已读过 state，中间的战令/赠卡/邀请检查都是只读，
+        // 不会改变旅行状态；真正会改状态的写操作（领信/结算/接受邀请）后面各自刷新过了。
+        // startTrip 里收回守护狗、买食物后仍会刷新确认，安全性不靠这次多余的全量读。
         if (isTraveling(state)) {
-            skip('traveling', '出发前复查发现已有宠物犬在旅行中，跳过本次出发');
+            skip('traveling', '已有宠物犬在旅行中，跳过本次出发');
         } else if (!settleClearedThisTick && (state?.settlePending === true || state?.trip?.settlePending === true)) {
-            skip('settle-pending', '出发前复查发现游历结算待领取，先结算再出发');
+            skip('settle-pending', '游历结算待领取，先结算再出发');
         } else if (state) {
             await startTrip(automation, deps, state, { summary, tlog, skip, run, pause, refresh: async () => {
                 state = await refresh();
@@ -689,7 +693,10 @@ async function runTravelTick(scheduler: any, isReady: () => boolean): Promise<vo
         const service = require('./activity-center');
         const { getServerTimeSec } = require('../utils/utils');
         travelAutomation = (config: any) => runTravelAutomation(config, {
-            getTravelActivity: () => service.getTravelActivity(),
+            // 自动化只读 trip 分区：全量 all 会并发发 7 个只读 RPC（含日记/地图/卡册），
+            // 自动化一轮要读 9 次，等于每 10 分钟多打几十个用不到的接口，是网关限流的主因。
+            // trip 分区已包含 trip/letters/settlePending/dogs/foods/toys/invites/guardDogId/starter 等全部自动化字段。
+            getTravelActivity: () => service.getTravelTrip(),
             getTravelPass: () => service.getTravelPass(),
             claimTravelInitialItem: () => service.claimTravelInitialItem(),
             initialClaimState,
