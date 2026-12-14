@@ -63,8 +63,12 @@ const FRIEND_STATE = {
 };
 /** 出发后 60 分钟内可邀请同游：配置 TravelBase.invite_minutes=60，界面从 59:48 开始倒数。 */
 const INVITE_WINDOW_SEC = 3600;
-/** 邀请列表读失败后的重试节奏：网关繁忙窗口实测能持续 1 秒以上，按 400ms / 800ms 退避。 */
-const INVITES_RETRY_DELAYS = [0, 400, 800];
+/**
+ * 邀请列表读失败后的重试节奏。
+ * 本地补丁：网关 1000032 的繁忙窗口实测会持续数秒，原 400/800ms 两档不够，
+ * 拉长到 4 次尝试（含 3200ms 末档），避开自动化一轮里连续 RPC 后的限流峰值。
+ */
+const INVITES_RETRY_DELAYS = [0, 800, 1600, 3200];
 const cardById = new Map((travel_2026122501_json_1.default.cards || []).map((card) => [String(card.id), card]));
 const cityById = new Map((travel_2026122501_json_1.default.cities || []).map((city) => [String(city.city_id), city]));
 const foodById = new Map((travel_2026122501_json_1.default.foods || []).map((food) => [String(food.food_id), food]));
@@ -828,7 +832,7 @@ function createTravelService(deps) {
     }
     async function readInvites() {
         /**
-         * 读邀请列表要串行，失败后按 400ms / 800ms 退避重试。
+         * 读邀请列表要串行，失败后按 800 / 1600 / 3200ms 退避重试（本地补丁）。
          *
          * 实测（2026-12-12 本地日志）：刚发完邀请紧接着刷新面板，服务端整段回
          * `code=1000032 网络繁忙，请稍候再试。`，面板就显示「好友 0」，
@@ -837,7 +841,7 @@ function createTravelService(deps) {
          */
         const request = async (method, type) => {
             let lastError = null;
-            // 测试可注入 delays=[0,0,0] 免等待；生产走 400ms / 800ms 退避。
+            // 测试可注入 delays=[0,0,0,0] 免等待；生产走 800 / 1600 / 3200ms 退避。
             const delays = Array.isArray(deps?.invitesRetryDelays) ? deps.invitesRetryDelays : INVITES_RETRY_DELAYS;
             for (let attempt = 0; attempt < delays.length; attempt++) {
                 const delay = delays[attempt];

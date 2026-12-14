@@ -18,6 +18,12 @@ const MAX_LETTER_CLAIMS_PER_TICK = 5;
 const MAX_CARD_CLAIMS_PER_TICK = 5;
 /** 一轮最多主动邀请几个好友同游：避免一次把整个白名单打一遍撞网关限流。 */
 const MAX_INVITES_PER_TICK = 3;
+/**
+ * 本地补丁：读同游名单前先静默 1.5s。
+ * 自动化一轮里 GetTravelInfo / 领奖 / refresh 连发，名单紧跟其后必撞 1000032；
+ * 让网关窗口先过去再串行读两个列表。
+ */
+const INVITE_READ_QUIET_MS = 1500;
 /** 食物商店货币 → 允许自动购买的开关。1001 金币 / 1002 点券 / 1004 钻石（ItemInfo 实测）。 */
 const CURRENCY_SWITCH = {
     '1001': 'travel_auto_buy_allow_gold',
@@ -208,6 +214,28 @@ async function runTravelAutomation(automation, deps) {
         state = await getTravelActivity();
         return state;
     };
+    /**
+     * 本地补丁：邀请窗口期内，把「读同游名单」提到本轮最前面。
+     *
+     * 原来的第 7 步排在领信 / 结算 / 战令 / 赠卡 / 多次 refresh 之后，
+     * 网关对同一账号的紧邻请求限流（1000032），名单几乎必读降级，
+     * 于是 degraded=true → 本轮不邀请。现在只要在窗口内，刚读到状态就先静默
+     * 1.5s 再串行读两个列表，后面步骤复用这份快照，不再重复打名单接口。
+     * 还没出发（没有窗口）的号不预读，避免每轮白 send 两个 RPC。
+     */
+    const inviteAllowedUids = automation.travel_auto_invite === true && getTravelInvites && sendTravelInvite
+        ? travelWhiteList(automation.travel_auto_invite_uids)
+        : [];
+    const readInvitesWithQuiet = async (label) => {
+        await pause(INVITE_READ_QUIET_MS);
+        return await run(label, 'read-invites', () => getTravelInvites());
+    };
+    let earlyInvites = null;
+    let earlyInvitesRead = false;
+    if (inviteAllowedUids.length && isTraveling(state) && state?.invites?.inviteOpen === true) {
+        earlyInvitesRead = true;
+        earlyInvites = await readInvitesWithQuiet('读取同游名单（窗口期内提前）');
+    }
     // 0) 领出行初始道具（见面礼）：ClaimInitialItem 空请求、服务端幂等。
     //    服务端若在 TravelData.field 10 下发了 pending 标记就以它为准（true=待领）；
     //    没有这一层（老回包 / 已领过整段不下发）时回退到「本进程成功领一次」的标记。
@@ -407,7 +435,7 @@ async function runTravelAutomation(automation, deps) {
     // 7) 自动邀请同游：只邀请白名单里的好友，且只在出发后 60 分钟窗口内（TravelBase.invite_minutes）。
     //    以服务端邀请列表为准：state=1 才可邀请，pending=true 表示已发过、在等对方响应，不能重复发。
     if (automation.travel_auto_invite === true && sendTravelInvite) {
-        const allow = travelWhiteList(automation.travel_auto_invite_uids);
+        const allow = inviteAllowedUids;
         if (!allow.length) {
             skip('invite-no-list', '已开启自动邀请同游，但白名单为空（不会邀请任何人）');
         }
@@ -422,7 +450,9 @@ async function runTravelAutomation(automation, deps) {
             skip('invite-closed', '同游邀请窗口未开启（出发已超过 60 分钟或已归来）');
         }
         else {
-            const fresh = await run('读取同游名单', 'read-invites', () => getTravelInvites());
+            // 窗口期内已在开头读过就直接用那份快照；其余情况（本轮刚出发才开窗）
+            // 仍按老位置读，但同样先静默再用拉长后的退避。
+            const fresh = earlyInvitesRead ? earlyInvites : await readInvitesWithQuiet('读取同游名单');
             // 名单没读到 / 读取降级（网关 1000032）时一律不邀请：看不到 pending 就可能重复发。
             if (!fresh) {
                 skip('invite-read-failed', '同游名单读取失败，本轮不邀请');
