@@ -86,7 +86,10 @@ function confirm() { emit('confirm', Math.max(1, Math.min(maxCount.value, count.
 </template>
 
 <style scoped>
-.buy-dialog { width: min(420px, 92vw); }
+:global(.buy-dialog) {
+  width: min(420px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+}
 .buy-body { display: flex; flex-direction: column; gap: 14px; }
 .buy-item { display: flex; align-items: center; gap: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--ui-divider, rgba(128,128,128,0.2)); }
 .buy-item__info { display: flex; flex-direction: column; gap: 5px; min-width: 0; }

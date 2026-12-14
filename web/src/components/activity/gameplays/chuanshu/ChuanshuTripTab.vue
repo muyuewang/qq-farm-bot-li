@@ -849,17 +849,6 @@ function submitInvite() {
           <span class="field__hint">能出游的狗带「加快」加成；休息中的狗也能点「看护」，守护中的要先收回才能出游</span>
         </div>
 
-        <div v-if="guardDog" class="guardbar">
-          <img class="guardbar__art" :src="travelAsset(guardDog.image)" alt="">
-          <div class="guardbar__text">
-            <b>{{ guardDog.name }} 正在农场守护</b>
-            <small>收回后这只狗就能出门旅行</small>
-          </div>
-          <button type="button" class="guardbar__btn" :disabled="busy.withdrawDog" @click="emit('withdraw-dog')">
-            {{ busy.withdrawDog ? '收回中…' : '收回宠物' }}
-          </button>
-        </div>
-
         <div class="picks picks--dog">
           <div
             v-for="dog in dogs"
@@ -1220,27 +1209,27 @@ function submitInvite() {
   gap: 16px;
 }
 .hero {
-  /* Keep the landscape visible while giving foreground text a stable contrast floor. */
-  --hero-veil-top: rgb(17 39 29 / 84%);
-  --hero-veil-mid: rgb(17 39 29 / 76%);
-  --hero-veil-bottom: rgb(17 39 29 / 66%);
-  --hero-track: rgb(255 255 255 / 24%);
+  /* 纸色遮罩：把底图压成水印，白色面板 + 深色文字，保证浅/深主题都读得清 */
+  --hero-veil-top: rgb(255 253 246 / 84%);
+  --hero-veil-mid: rgb(255 253 246 / 88%);
+  --hero-veil-bottom: rgb(255 253 246 / 94%);
+  --hero-track: #eee4d2;
   position: relative;
   isolation: isolate;
   overflow: hidden;
   min-height: 190px;
   padding: clamp(18px, 3vw, 28px);
-  border: 1px solid color-mix(in srgb, var(--ui-primary) 30%, transparent);
-  border-radius: calc(var(--ui-radius-card) + 4px);
-  color: #fff;
-  background-color: #315a43;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-card);
+  color: var(--ui-ink);
+  background-color: var(--ui-surface-solid);
   background-image:
-    linear-gradient(105deg, var(--hero-veil-top) 0%, var(--hero-veil-mid) 48%, var(--hero-veil-bottom) 100%),
+    linear-gradient(180deg, var(--hero-veil-top) 0%, var(--hero-veil-mid) 58%, var(--hero-veil-bottom) 100%),
     var(--hero-art);
-  background-position: center, center 55%;
-  background-size: cover, cover;
+  background-position: center, center 58%;
+  background-size: auto, cover;
   background-repeat: no-repeat;
-  box-shadow: 0 14px 34px color-mix(in srgb, var(--ui-primary) 16%, transparent);
+  box-shadow: var(--ui-shadow-sm);
 }
 .hero__top,
 .hero__progress,
@@ -1259,7 +1248,7 @@ function submitInvite() {
 .hero__facts dd,
 .hero__clock,
 .hero .levelbar__exp {
-  color: #fff;
+  color: var(--ui-ink);
 }
 .hero__who b {
   font-size: clamp(18px, 2vw, 25px);
@@ -1275,30 +1264,28 @@ function submitInvite() {
 .hero__avatar {
   width: 54px;
   height: 54px;
-  border: 1px solid rgb(255 255 255 / 42%);
+  border: 1px solid var(--ui-border);
   border-radius: 17px;
-  color: #fff;
-  background: rgb(255 255 255 / 18%);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 14%);
-  backdrop-filter: blur(8px);
+  color: var(--chuanshu-accent);
+  background: var(--ui-surface-soft);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 8%);
 }
 .hero__clock {
   padding: 8px 13px;
-  border: 1px solid rgb(255 255 255 / 32%);
+  border: 1px solid var(--ui-border);
   border-radius: 12px;
   font-size: clamp(18px, 2vw, 25px);
-  background: rgb(13 34 25 / 28%);
-  backdrop-filter: blur(8px);
+  background: var(--ui-surface-soft);
 }
 .hero__ghost {
-  border-color: rgb(255 255 255 / 38%);
-  color: #fff;
-  background: rgb(13 34 25 / 28%);
+  border-color: var(--ui-border);
+  color: var(--ui-muted);
+  background: var(--ui-surface-soft);
 }
 .hero__ghost:hover:not(:disabled) {
-  border-color: rgb(255 255 255 / 72%);
-  color: #fff;
-  background: rgb(13 34 25 / 42%);
+  border-color: var(--ui-border-strong);
+  color: var(--ui-ink);
+  background: var(--ui-surface-soft);
 }
 .hero__settle {
   min-height: 42px;
@@ -1329,23 +1316,23 @@ function submitInvite() {
   background: #f7d98a;
 }
 .hero .levelbar__meter {
-  background: rgb(255 255 255 / 30%);
+  background: var(--hero-track);
 }
 .hero .levelbar__meter i {
-  background: #fff;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--chuanshu-accent) 55%, transparent), var(--chuanshu-accent));
 }
 .hero .levelbar__skills em {
-  color: #fff;
-  background: rgb(255 255 255 / 18%);
+  color: var(--chuanshu-accent);
+  background: var(--chuanshu-accent-soft);
 }
 .hero .crew__tag--solo,
 .hero .crew__tag--coop {
-  border: 1px solid rgb(255 255 255 / 30%);
-  color: #fff;
-  background: rgb(255 255 255 / 16%);
+  border: 1px solid var(--ui-border);
+  color: var(--ui-muted);
+  background: var(--ui-surface-soft);
 }
 .hero .crew__who {
-  color: rgb(255 255 255 / 90%);
+  color: var(--ui-muted);
 }
 .hero__facts {
   display: flex;
@@ -1357,14 +1344,13 @@ function submitInvite() {
   flex: 1 1 150px;
   min-width: 0;
   padding: 9px 12px;
-  border: 1px solid rgb(255 255 255 / 34%);
+  border: 1px solid var(--ui-border);
   border-radius: 12px;
-  background: rgb(10 29 21 / 68%);
-  backdrop-filter: blur(8px);
+  background: rgb(255 255 255 / 62%);
 }
 .hero__facts dt {
   margin-bottom: 3px;
-  color: rgb(255 255 255 / 70%);
+  color: var(--ui-subtle);
   font-size: 10px;
 }
 .hero__facts dd {
@@ -1379,20 +1365,20 @@ function submitInvite() {
 }
 .hero__facts .hero__tag {
   flex: none;
-  border-color: rgb(255 255 255 / 28%);
-  color: #fff;
-  background: rgb(255 255 255 / 16%);
 }
 .hero__facts .hero__code {
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.05em;
 }
 .dark .hero {
-  --hero-veil-top: rgb(7 18 13 / 88%);
-  --hero-veil-mid: rgb(7 18 13 / 82%);
-  --hero-veil-bottom: rgb(7 18 13 / 72%);
-  --hero-track: rgb(255 255 255 / 24%);
-  border-color: color-mix(in srgb, var(--ui-primary) 42%, transparent);
+  --hero-veil-top: rgb(26 31 37 / 86%);
+  --hero-veil-mid: rgb(26 31 37 / 90%);
+  --hero-veil-bottom: rgb(26 31 37 / 95%);
+  --hero-track: #333c44;
+  border-color: var(--ui-border);
+}
+.dark .hero__facts > div {
+  background: rgb(26 31 37 / 62%);
 }
 .hero__top {
   display: flex;
@@ -1425,12 +1411,15 @@ function submitInvite() {
   background: #fff;
 }
 .hero__who b {
-  font-size: 14px;
+  font-size: clamp(17px, 1.8vw, 22px);
+  line-height: 1.3;
   color: var(--ui-ink);
 }
 .hero__who p {
-  margin: 3px 0 0;
-  font-size: 11.5px;
+  max-width: 58ch;
+  margin: 5px 0 0;
+  font-size: 13px;
+  line-height: 1.55;
   color: var(--ui-muted);
 }
 .hero__clock {
@@ -1943,7 +1932,7 @@ function submitInvite() {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--chuanshu-accent) 10%, transparent);
 }
 .picker__foot {
-  bottom: 8px;
+  margin-top: 10px;
   padding: 11px 12px 11px 16px;
 }
 .picker__go {
@@ -2050,6 +2039,8 @@ function submitInvite() {
   padding-right: 2px;
 }
 .picker__grid .pick {
+  /* 禁止 flex 收缩：滚动容器超高时应滚动，而不是压扁卡片让最后一行溢出到卡片外 */
+  flex: none;
   align-items: flex-start;
   padding: 8px;
   border-radius: 9px;
@@ -2060,19 +2051,12 @@ function submitInvite() {
 .picker__grid .pick__body {
   align-self: stretch;
   justify-content: flex-start;
-  gap: 3px;
-  line-height: 1.35;
+  gap: 2px;
 }
-.picker__grid .pick__body b,
-.picker__grid .pick__body small {
-  min-height: 1.35em;
-  line-height: 1.35;
-}
+/* 名称单行省略：价格/库存/旅行加快等后续行才能稳定各占一行、不重叠 */
 .picker__grid .pick__body b {
-  white-space: normal;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  white-space: nowrap;
+  display: block;
 }
 .picker__grid .pick--food {
   align-items: flex-start;
@@ -2301,13 +2285,21 @@ function submitInvite() {
 .pick__body {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   min-width: 0;
   flex: 1;
+}
+/* 每一行都固定行高且不允许 flex 压缩：宽屏窄列下也不会把价格/库存/旅行加快挤没 */
+.pick__body > b,
+.pick__body > small,
+.pick__body > .pick__skills,
+.pick__body > .pick__badges {
+  flex: none;
 }
 .pick__body b {
   font-size: 12.5px;
   font-weight: 600;
+  line-height: 1.45;
   color: var(--ui-ink);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2315,6 +2307,7 @@ function submitInvite() {
 }
 .pick__body small {
   font-size: 10px;
+  line-height: 1.45;
   color: var(--ui-subtle);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2324,6 +2317,8 @@ function submitInvite() {
   color: var(--ui-danger) !important;
 }
 .pick__price {
+  min-height: 16px;
+  line-height: 16px;
   color: var(--chuanshu-accent) !important;
 }
 .pick__badges {
@@ -2477,60 +2472,10 @@ function submitInvite() {
   color: var(--chuanshu-accent);
   font-variant-numeric: tabular-nums;
 }
-.guardbar {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  margin: 0 0 9px;
-  padding: 7px 10px;
-  border: 1px solid color-mix(in srgb, #b4762b 40%, var(--ui-border));
-  border-radius: 10px;
-  background: color-mix(in srgb, #b4762b 9%, transparent);
-}
-.guardbar__art {
-  width: 30px;
-  height: 30px;
-  flex: none;
-  border-radius: 8px;
-  object-fit: contain;
-  background: var(--ui-surface-solid);
-}
-.guardbar__text {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  flex: 1;
-  min-width: 0;
-}
-.guardbar__text b {
-  font-size: 12px;
-  color: var(--ui-ink);
-}
-.guardbar__text small {
-  font-size: 10.5px;
-  color: var(--ui-muted);
-}
-.guardbar__btn {
-  flex: none;
-  padding: 4px 12px;
-  border: none;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-  color: #fff;
-  background: #b4762b;
-  cursor: pointer;
-}
-.guardbar__btn:disabled {
-  color: var(--ui-subtle);
-  background: var(--ui-surface-soft);
-  cursor: not-allowed;
-}
 /* 出发条吸底：无论滚到哪里都能看到本次选择并一键出发 */
 .picker__foot {
-  position: sticky;
-  bottom: 10px;
-  z-index: 6;
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
