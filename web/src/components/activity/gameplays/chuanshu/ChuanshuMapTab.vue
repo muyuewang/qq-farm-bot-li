@@ -410,20 +410,20 @@ function select(city: TravelCityDto) {
   background: var(--ui-surface-solid);
 }
 .detail__art {
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   height: 104px;
   flex: none;
   border-radius: 10px;
   background: var(--ui-surface-soft);
   overflow: hidden;
 }
-/* 用 max 约束代替 100%×100%：图片完整居中显示，任何场景都不会溢出裁切 */
+/* 按容器等比完整显示：grid + max-height:100% 在 auto 行高下不生效，
+   256×256 的城市 logo 会按原尺寸溢出，被 overflow:hidden 切掉下半截。 */
 .detail__art img {
-  max-width: 100%;
-  max-height: 100%;
-  width: auto;
-  height: auto;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
 }
 .detail--lock .detail__art img {
