@@ -105,32 +105,35 @@ test('GetFriendCardCounts 回包（抓包原始 40B）解出 4 个好友，且�
 
 /**
  * 四川图鉴进度奖励（2026-12-15 抓包 gate-obt 15:06/15:08）：
- * 点 200 点券档后发出 ClaimBookProgressReward，协议形状与同源客户端一致。
- * 请求 {reward: 档位门槛, book: 1}；回包 items + album{book:1, claimed:[档位]}。
- * 抓包 body 是密文，这里断言 round-trip 与字段语义。
+ * 点第一档（门槛 5 种 → 点券 200）后发出 ClaimBookProgressReward。
+ * 请求体 4B 密文 e9f85060 用 cryptoWasm 还原为 `08001001`：field_1 = 0、reward = 档位序号 1。
+ * 回包是明文，album.claimed 同样是序号。
  */
-test('ClaimBookProgressReward 请求 {reward:5, book:1} round-trip', async () => {
+test('ClaimBookProgressReward 请求解密后是 08001001（field_1=0，档位序号=1）', async () => {
     const protobufRoot = new protobuf.Root();
     await protobufRoot.load(path.join(__dirname, '../src/proto/cardbookpb.proto'), { keepCase: true });
     const type = protobufRoot.lookupType('gamepb.cardbookpb.ClaimBookProgressRewardRequest');
-    const bytes = type.encode(type.fromObject({ reward: 5, book: 1 })).finish();
-    const decoded = type.decode(bytes);
-    assert.equal(Number(decoded.reward), 5);
-    assert.equal(Number(decoded.book), 1);
+    const captured = hex('08001001');
+    const decoded = type.decode(captured);
+    assert.equal(Number(decoded.field_1), 0);
+    assert.equal(Number(decoded.reward), 1);
+
+    // 第二档是序号 2（不是门槛 10）
+    const second = type.decode(hex('08001002'));
+    assert.equal(Number(second.field_1), 0);
+    assert.equal(Number(second.reward), 2);
 });
 
-test('ClaimBookProgressReward 回包 album.claimed 是已领取档位门槛列表', async () => {
+test('ClaimBookProgressReward 回包 album.claimed 是档位序号（抓包实测领第一档后为 [1]）', async () => {
     const protobufRoot = new protobuf.Root();
     await protobufRoot.load(path.join(__dirname, '../src/proto/cardbookpb.proto'), { keepCase: true });
     const type = protobufRoot.lookupType('gamepb.cardbookpb.ClaimBookProgressRewardReply');
-    // {items:[{id:1002,count:200}], album:{book:1, claimed:[5,10]}}
-    const bytes = type.encode(type.fromObject({
-        items: [{ id: 1002, count: 200 }],
-        album: { book: 1, claimed: [5, 10] },
-    })).finish();
-    const decoded = type.decode(bytes);
+    // gate-obt 15:06/15:08 原文：
+    // {items:[{id:1002,count:200,expire:-1}], album:{book:1, claimed:[1]}}
+    const captured = hex('0a1108ea0710c801188092b8c398feffffff0112050801120101');
+    const decoded = type.decode(captured);
     assert.equal(Number(decoded.album.book), 1);
-    assert.deepEqual((decoded.album.claimed || []).map(Number), [5, 10]);
+    assert.deepEqual((decoded.album.claimed || []).map(Number), [1]);
     assert.equal(Number(decoded.items[0].id), 1002);
     assert.equal(Number(decoded.items[0].count), 200);
 });
