@@ -4,6 +4,7 @@ import { storeToRefs } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { ChuanshuMapTab, ChuanshuMemoryTab, ChuanshuTripTab } from '@/components/activity/gameplays/chuanshu'
 import { useAccountStore } from '@/stores/account'
+import { useCollectionsStore } from '@/stores/collections'
 import { useTravelStore } from '@/stores/travel'
 
 /**
@@ -15,8 +16,10 @@ type TravelTab = Extract<ActivityTabKey, 'trip' | 'map' | 'memory'> | 'coop' | '
 
 const accountStore = useAccountStore()
 const travelStore = useTravelStore()
+const collectionsStore = useCollectionsStore()
 const { currentAccountId } = storeToRefs(accountStore)
 const { activity, loading, error, pending } = storeToRefs(travelStore)
+const { data: collectionSnapshot } = storeToRefs(collectionsStore)
 
 /** 接受邀请后待出发的同游伙伴：服务端没有独立的「接受」接口，出发时把 uid + 邀请码一起带上即可。 */
 const companion = ref<{ uid: string, inviteCode: string, nickname: string } | null>(null)
@@ -55,7 +58,74 @@ watch(currentAccountId, (nextId) => {
   activeTab.value = 'trip'
   // 切换账号时同步清空上一账号的页面快照，再为新账号发起全量初始化。
   void travelStore.load(String(nextId || ''), true)
+  collectionsStore.reset()
 }, { flush: 'sync' })
+
+/**
+ * 文创藏品（series 3002「蜀不胜数」）的真实状态来自 CollectionService.GetCollections，
+ * 与蓝晶藏品同一套协议，所以直接复用 collections store 的快照，不重复发请求。
+ * 只在旅行纪念 tab 访问时加载，避免拖慢默认行程页。
+ */
+watch(activeTab, (tab) => {
+  if ((tab === 'memory' || tab === 'diary') && accountId() && !collectionSnapshot.value)
+    void collectionsStore.fetch(accountId())
+}, { immediate: true })
+
+/** 把藏品系统的真实星级/持有/展示状态覆盖到川蜀藏品 DTO 上 */
+const memoryActivity = computed(() => {
+  const base = activity.value
+  if (!base)
+    return base
+  const live = new Map<number, any>()
+  for (const series of collectionSnapshot.value?.series ?? []) {
+    for (const item of series.items ?? []) live.set(Number(item.id), item)
+  }
+  if (!live.size)
+    return base
+  return {
+    ...base,
+    collections: (base.collections ?? []).map((row: any) => {
+      const state = live.get(Number(row.id))
+      if (!state) return row
+      return {
+        ...row,
+        count: Number(state.ownCount) || 0,
+        owned: state.starLevel > 0 || Number(state.ownCount) > 0,
+        starLevel: Number(state.starLevel) || 0,
+        maxStarLevel: state.maxStarLevel,
+        activated: !!state.activated,
+        displayed: !!state.displayed,
+        canUpgrade: !!state.canUpgrade,
+        unlocked: !!state.unlocked,
+        nextStarCosts: state.nextStarCosts ?? [],
+        score: Number(state.score) || 0,
+      }
+    }),
+  }
+})
+
+/** 藏品激活 / 升星：0→1 星就是「激活」，之后是升星，走同一个 UpgradeCollection 协议。 */
+function upgradeCollection(item: any) {
+  const id = accountId()
+  const expectedStarLevel = Number(item.starLevel) || 0
+  void collectionsStore.operate(id, 'upgrade', {
+    collectionId: Number(item.id),
+    expectedStarLevel,
+    expectedCosts: (item.nextStarCosts ?? []).map((cost: any) => ({ itemId: Number(cost.itemId), count: Number(cost.count) })),
+  })
+}
+/** 藏品展示 / 取消展示（SwitchSceneDisplay） */
+function displayCollection(item: any, displayed: boolean) {
+  const id = accountId()
+  void collectionsStore.operate(id, 'display', {
+    collectionId: Number(item.id),
+    displayed,
+    expectedDisplayItemId: collectionSnapshot.value?.display?.itemId ?? '0',
+  })
+}
+function reloadCollections() {
+  void collectionsStore.fetch(accountId())
+}
 
 function place(input: { foodId: string, foodCount?: number, toyId: string, dogId: string, companionUid?: string, inviteCode?: string }) {
   travelStore.place(accountId(), input).then(() => {
@@ -142,6 +212,9 @@ function markCardsRead(ids: string[]) {
     return
   travelStore.markCardsRead(accountId(), ids)
 }
+function claimBookProgress(target: number) {
+  travelStore.claimBookProgress(accountId(), target)
+}
 function joinPartner(partner: { uid: string, inviteCode: string, nickname: string }) {
   companion.value = partner
   activeTab.value = 'trip'
@@ -217,9 +290,10 @@ function claimInitial() {
       <ChuanshuMemoryTab
         v-else-if="activeTab === 'memory' || activeTab === 'diary'"
         :section="activeTab === 'diary' ? 'diary' : 'memory'"
-        :activity="activity"
+        :activity="memoryActivity"
         :card-holders="travelStore.cardHolders"
         :pending="pendingMap"
+        :collection-pending="collectionsStore.pending || undefined"
         @unlock-card="unlockCard"
         @load-holders="loadCardHolders"
         @request-card="requestCard"
@@ -228,6 +302,10 @@ function claimInitial() {
         @agree-request="agreeCardRequest"
         @decline-request="declineCardRequest"
         @mark-read="markCardsRead"
+        @claim-progress="claimBookProgress"
+        @upgrade-collection="upgradeCollection"
+        @display-collection="displayCollection"
+        @reload-collections="reloadCollections"
       />
     </div>
   </div>

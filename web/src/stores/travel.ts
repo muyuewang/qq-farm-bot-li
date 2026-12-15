@@ -136,6 +136,15 @@ export interface TravelCollectionDto {
   /** 已收进珍藏室 */
   owned: boolean
   count: number
+  /** 以下来自 CollectionService.GetCollections（未读到时为缺省值） */
+  starLevel?: number
+  maxStarLevel?: number
+  activated?: boolean
+  displayed?: boolean
+  canUpgrade?: boolean
+  unlocked?: boolean
+  nextStarCosts?: Array<{ itemId: number, count: number, name: string, image?: string }>
+  score?: number
 }
 
 export interface TravelShopDto {
@@ -254,7 +263,8 @@ export interface TravelInviteDto {
 export interface TravelCollectionRewardDto {
   target: number
   item: TravelItemDto
-  state: 'claimable' | 'locked'
+  /** claimed=已领取 / claimable=达标可领 / locked=未达标 */
+  state: 'claimed' | 'claimable' | 'locked'
 }
 
 export interface TravelActivityDto {
@@ -921,6 +931,25 @@ export const useTravelStore = defineStore('travel', () => {
     }, () => loadSection(id, 'memory'))
   }
 
+  /** 领取四川图鉴进度奖励（target 为档位门槛） */
+  function claimBookProgress(accountId: string, target: number) {
+    const id = String(accountId || '')
+    return mutate('claimBookProgress', async () => {
+      const response = await api.post('/api/activity-center/travel/card/progress/claim', { target }, {
+        headers: { 'x-account-id': id },
+        skipErrorToast: true,
+      } as any)
+      const result = payload<{ ok: boolean, alreadyClaimed?: boolean, items?: Array<{ name: string, count: number }> }>(response)
+      if (result?.alreadyClaimed)
+        toast.info('这一档此前已经领取过了')
+      else {
+        const summary = (result?.items || []).map(item => `${item.name || '奖励'}×${item.count}`).join('、')
+        toast.success(summary ? `领取成功：${summary}` : '图鉴进度奖励已领取')
+      }
+      return result
+    }, () => loadSection(id, 'memory'))
+  }
+
   /**
    * 行囊食物购买（TravelService.BuyGoods）。
    * 成功后只刷行程分区（行囊库存、钱包余额、旅行进度）。
@@ -995,6 +1024,7 @@ export const useTravelStore = defineStore('travel', () => {
     agreeCardRequest,
     declineCardRequest,
     markCardsRead,
+    claimBookProgress,
     withdrawGuardDog,
     deployGuardDog,
   }

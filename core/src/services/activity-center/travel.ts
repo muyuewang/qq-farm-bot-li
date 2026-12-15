@@ -414,8 +414,8 @@ function createTravelService(deps: any) {
      * 回包 24B = {1:[{1:1700001, 2:1, 4:1796984502, 5:1, 6:90003, 8:90031}]}。
      * 卡册 0 张时回包是 0 字节，说明只下发已拥有的卡。
      */
-    async function readCardBookOwned(): Promise<{ owned: Set<string>; counts: Map<string, number>; fresh: Set<string> }> {
-        const empty = { owned: new Set<string>(), counts: new Map<string, number>(), fresh: new Set<string>() };
+    async function readCardBookOwned(): Promise<{ owned: Set<string>; counts: Map<string, number>; fresh: Set<string>; claimed: Set<number> }> {
+        const empty = { owned: new Set<string>(), counts: new Map<string, number>(), fresh: new Set<string>(), claimed: new Set<number>() };
         try {
             const type = types.CardBookGetCardBookReply;
             if (!type) return empty;
@@ -427,6 +427,14 @@ function createTravelService(deps: any) {
             const owned = new Set<string>();
             const counts = new Map<string, number>();
             const fresh = new Set<string>();
+            const claimed = new Set<number>();
+            for (const album of reply?.albums || []) {
+                if (num(album?.book) !== 1) continue;
+                for (const tier of album?.claimed || []) {
+                    const value = Number(tier);
+                    if (Number.isFinite(value) && value > 0) claimed.add(value);
+                }
+            }
             for (const row of reply?.cards || []) {
                 const id = str(row?.card_id);
                 const count = num(row?.count);
@@ -436,7 +444,7 @@ function createTravelService(deps: any) {
                 // field 3 = 新收录未查看（界面的 NEW 角标），标为已读后服务端不再下发
                 if (num(row?.field_3) === 1) fresh.add(id);
             }
-            return { owned, counts, fresh };
+            return { owned, counts, fresh, claimed };
         } catch {
             return empty;
         }
@@ -724,14 +732,20 @@ function createTravelService(deps: any) {
     }
 
     /** 图鉴：把城市顺带当成「已发现」标记的来源，协议里没有显式的城市发现位。 */
-    function collectionDto(data: any, owned: Set<string>, cardCount: (id: string) => number, fresh: Set<string>) {
+    function collectionDto(data: any, owned: Set<string>, cardCount: (id: string) => number, fresh: Set<string>, claimed: Set<number> = new Set()) {
         const cards = uniqueCardIds.map(id => cardDto(id, owned, cardCount(id), fresh.has(id)));
         const ownedCount = cards.filter(card => card.owned).length;
-        const rewards = (catalog.collection_rewards || []).map((row: any) => ({
-            target: Number(row.target),
-            item: itemDto({ id: row.item_id, count: row.count }),
-            state: ownedCount >= Number(row.target) ? 'claimable' : 'locked',
-        }));
+        const rewards = (catalog.collection_rewards || []).map((row: any) => {
+            const target = Number(row.target);
+            const isClaimed = claimed.has(target);
+            return {
+                target,
+                item: itemDto({ id: row.item_id, count: row.count }),
+                // 三态：claimed（已领）> claimable（达标可领）> locked（未达标）。
+                // claimed 来自 GetCardBook 回包的 album.claimed，是服务端权威状态。
+                state: isClaimed ? 'claimed' : ownedCount >= target ? 'claimable' : 'locked',
+            };
+        });
         return { total: cards.length, owned: ownedCount, cards, rewards };
     }
 
@@ -889,7 +903,7 @@ function createTravelService(deps: any) {
             needTrip ? readGuardDogId() : Promise.resolve(''),
             needMemory ? readCardQuota() : Promise.resolve(null),
             needMemory ? readDiaries() : Promise.resolve([]),
-            needMemory ? readCardBookOwned() : Promise.resolve({ owned: new Set<string>(), counts: new Map<string, number>(), fresh: new Set<string>() }),
+            needMemory ? readCardBookOwned() : Promise.resolve({ owned: new Set<string>(), counts: new Map<string, number>(), fresh: new Set<string>(), claimed: new Set<number>() }),
             needMemory ? getTravelMap() : Promise.resolve({ ok: true, cities: [] as any[] }),
         ]);
         // 背包与卡册取并集：卡册是权威来源，背包对已落袋的道具再做一层兜底。
@@ -1026,7 +1040,7 @@ function createTravelService(deps: any) {
             cities: (catalog.cities || []).map((city: any) => cityDto(city, owned, visitedCities, num(visitCountById.get(str(city.city_id))) || 0)),
             /** 游历日记：界面上是「日记」本子，条目按时间倒序 */
             diaries,
-            collection: collectionDto(data, owned, cardCount, bookOwned.fresh),
+            collection: collectionDto(data, owned, cardCount, bookOwned.fresh, bookOwned.claimed),
             /**
              * 明信片收件箱：kind=1 好友赠卡（可收取）、kind=2 好友求卡（可同意/谢绝）。
              * 未解锁卡册或服务不可用时是空数组，界面自动隐藏该区块。
@@ -1609,6 +1623,62 @@ function createTravelService(deps: any) {
         });
     }
 
+    /**
+     * 图鉴进度只读快照（自动化用）：复用 GetCardBook 一次请求，算出已收集种类数、
+     * 服务端已领档位、以及当前达标但还没领的档位（claimable）。
+     * 与 collectionDto 的 state 判定同口径，避免自动化和面板出现两套标准。
+     */
+    async function getBookProgress() {
+        const book = await readCardBookOwned();
+        const ownedCount = uniqueCardIds.filter(id => book.owned.has(id)).length;
+        const claimed = [...book.claimed].sort((a: number, b: number) => a - b);
+        const claimable = (catalog.collection_rewards || [])
+            .map((row: any) => Number(row.target))
+            .filter((target: number) => Number.isFinite(target) && target > 0 && ownedCount >= target && !book.claimed.has(target))
+            .sort((a: number, b: number) => a - b);
+        return { owned: ownedCount, claimed, claimable };
+    }
+
+    /**
+     * 领取四川图鉴进度奖励（CardBookService.ClaimBookProgressReward）。
+     * 2026-12-15 抓包：请求 {reward: 档位门槛(5/10/20/30/40), book: 1}；
+     * 回包 {items:[{id,count}], album:{book:1, claimed:[已领档位]}}。
+     * 回包的 claimed 是权威已领列表，直接作为前端「已领取」状态来源。
+     */
+    async function claimBookProgressReward(targetInput: unknown) {
+        const target = Number(targetInput);
+        const validTargets = new Set((catalog.collection_rewards || []).map((row: any) => Number(row.target)));
+        if (!Number.isFinite(target) || !validTargets.has(target))
+            fail('无效的图鉴进度档位', 'TRAVEL_INPUT_INVALID');
+        return serializeMutation(async () => {
+            const reqType = types.CardBookClaimBookProgressRewardRequest;
+            const replyType = types.CardBookClaimBookProgressRewardReply;
+            if (!reqType || !replyType)
+                fail('协议类型缺失: ClaimBookProgressReward', 'TRAVEL_PROTO_MISSING');
+            const payload = reqType.encode(reqType.fromObject({ reward: target, book: 1 })).finish();
+            const { body, meta } = await sendMsgAsync(CARD_BOOK_SERVICE, 'ClaimBookProgressReward', Buffer.from(payload));
+            const errorCode = Number(meta?.error_code ?? 0);
+            if (errorCode !== 0) {
+                const detail = String(meta?.error_message || '');
+                // 重复领取是可接受终态：转成 alreadyClaimed，避免自动化反复重试。
+                if (/已领取|已领过|already|重复/.test(detail) || errorCode === 1000032)
+                    return { ok: true, alreadyClaimed: true, target, claimed: [target], items: [] };
+                fail(detail || `领取图鉴进度奖励被拒绝（code=${errorCode}）`, 'TRAVEL_REJECTED');
+            }
+            const reply = replyType.decode(body || new Uint8Array());
+            const claimed = (reply?.album?.claimed || []).map((value: any) => Number(value)).filter(Boolean);
+            const items = (reply?.items || []).map((item: any) => {
+                const id = str(item.id ?? item.item_id);
+                return {
+                    id,
+                    count: num(item.count),
+                    name: String(catalog.item_names?.[id] || ''),
+                };
+            });
+            return { ok: true, alreadyClaimed: false, target, claimed: claimed.length ? claimed : [target], items };
+        });
+    }
+
     async function claimInitialItem() {
         return serializeMutation(async () => {
             let reply: any;
@@ -1881,6 +1951,10 @@ function createTravelService(deps: any) {
         declineTravelCardRequest: (_accountId: any, message: unknown) => declineCardRequest(message),
         /** 新收录明信片标为已读（CardBookService.ClearNewCards） */
         markTravelCardsRead: (_accountId: any, ids: unknown) => markCardsRead(ids),
+        /** 图鉴进度只读快照（自动化用）：已收集种类 / 已领档位 / 可领档位 */
+        getBookProgress: () => getBookProgress(),
+        /** 领取四川图鉴进度奖励（CardBookService.ClaimBookProgressReward） */
+        claimBookProgressReward: (_accountId: any, target: unknown) => claimBookProgressReward(target),
         withdrawTravelDog: (_accountId: any) => withdrawGuardDog(),
         deployTravelDog: (_accountId: any, dogId: unknown) => deployGuardDog(dogId),
         getTravelMap: () => getTravelMap(),

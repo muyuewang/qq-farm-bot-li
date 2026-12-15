@@ -100,6 +100,10 @@ export interface AutomationConfig {
   travel_auto_guard_swap?: boolean
   /** 自动收取好友赠来的明信片（重复卡折成的碎片一并收下） */
   travel_auto_claim_card?: boolean
+  /** 自动领取四川图鉴进度达标档位的奖励 */
+  travel_auto_claim_book_progress?: boolean
+  /** 文创藏品收集到后自动激活（0→1 星，只激活不升星） */
+  travel_auto_activate_collection?: boolean
   /** 自动邀请同游：只邀请白名单里的好友，出发后 60 分钟窗口内有效 */
   travel_auto_invite?: boolean
   /** 自动接受同游邀请：只接受白名单里的好友 */
