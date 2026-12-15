@@ -64,7 +64,9 @@ if (!fs.existsSync(contractEntry)) {
         if (fs.existsSync(installed)) contractEntry = installed;
     }
 }
-const prebuiltRequestedEarly = process.env.QQ_FARM_PREBUILT === '1' || process.argv.includes('--skip-build');
+const prebuiltRequestedEarly = process.env.QQ_FARM_PREBUILT === '1'
+    || process.argv.includes('--skip-build')
+    || process.argv.includes('--prebuilt');
 if (['start', 'update'].includes(process.argv[2]) && !fs.existsSync(contractEntry)) {
     try {
         if (prebuiltRequestedEarly) await ensurePrebuiltArtifacts('准备预构建产物');
@@ -1616,6 +1618,7 @@ async function main() {
     // 预构建模式：--skip-build 或 QQ_FARM_PREBUILT=1 二者等价；并写入 env 让后端后续触发的
     // 面板在线更新（system-update）继续沿用预构建模式，不会去调用编译器。
     if (subcommand === 'start' || subcommand === 'update') {
+        if (flags.prebuilt) flags['skip-build'] = true;
         if (flags['skip-build']) process.env.QQ_FARM_PREBUILT = '1';
         else if (process.env.QQ_FARM_PREBUILT === '1') flags['skip-build'] = true;
     }
