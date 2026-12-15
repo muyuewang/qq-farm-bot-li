@@ -64,10 +64,11 @@ watch(currentAccountId, (nextId) => {
 /**
  * 文创藏品（series 3002「蜀不胜数」）的真实状态来自 CollectionService.GetCollections，
  * 与蓝晶藏品同一套协议，所以直接复用 collections store 的快照，不重复发请求。
- * 只在旅行纪念 tab 访问时加载，避免拖慢默认行程页。
+ * 游历地图、旅行纪念、游历日记三处都展示文创藏品：进入这些 tab 时都同步拉取最新状态，
+ * 保证地图详情卡底部藏品与纪念册点亮状态一致（地图页以前只读原始 activity，获得藏品后不刷新）。
  */
 watch(activeTab, (tab) => {
-  if ((tab === 'memory' || tab === 'diary') && accountId() && !collectionSnapshot.value)
+  if ((tab === 'map' || tab === 'memory' || tab === 'diary') && accountId())
     void collectionsStore.fetch(accountId())
 }, { immediate: true })
 
@@ -286,7 +287,7 @@ function claimInitial() {
         @claim-settle="claimSettle"
         @buy-food="buyFood"
       />
-      <ChuanshuMapTab v-else-if="activeTab === 'map'" :activity="activity" />
+      <ChuanshuMapTab v-else-if="activeTab === 'map'" :activity="memoryActivity" />
       <ChuanshuMemoryTab
         v-else-if="activeTab === 'memory' || activeTab === 'diary'"
         :section="activeTab === 'diary' ? 'diary' : 'memory'"
