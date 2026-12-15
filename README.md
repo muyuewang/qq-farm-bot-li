@@ -145,8 +145,8 @@ cd qq-farm-bot
 corepack enable
 bash ./start.sh
 
-# 内存不足以运行 vite/tsc 的机器：直接用仓库里的构建产物启动
-# （内部映射为 `service-control start --skip-build`）
+# 内存不足以运行 vite/tsc 的机器：从独立 dist 分支同步构建产物后启动
+# （--prebuilt 等价于 QQ_FARM_PREBUILT=1，内部映射为 `service-control start --skip-build`）
 bash ./start.sh --prebuilt
 
 # 查看状态与日志
@@ -158,9 +158,22 @@ bash ./stop.sh
 
 首次启动会安装构建依赖并打包前端、后端和会话宿主。默认只显示当前步骤、进度和耗时。需要查看编译器的完整输出时，在命令后加 `--verbose` 或 `-v`。再次启动可复用现有发布包。如果从旧版单进程脚本迁移，请先在旧版本运行一次原有的 `bash stop.sh`，升级后启动服务并登录账号。从这次登录开始，会话由独立宿主管理。
 
-需要注意 `git` 检出文件时按路径顺序写入，`web/dist`、`core/client.js` 排在 `web/src`、`core/src` 之前，时间戳因此总是早于源码，新克隆或新拉取的仓库在默认模式下会触发一次完整重建。无法承担这次重建的机器改用 `--prebuilt`（等价于 `QQ_FARM_PREBUILT=1`，内部映射为 `service-control start --skip-build`）：该模式不调用任何编译器，只校验 `web/dist/index.html`、`core/client.js`、`core/dist/runtime/runtime-engine.js` 是否存在，缺失时直接退出并提示去能构建的机器上补齐产物；产物落后于源码时打印较新的输入文件数量作为提醒，仍然照常启动。
+构建产物（`core/dist`、`web/dist`、`core/client.js`、`packages/session-contract/dist`）已被 `.gitignore` 忽略，不提交到源码分支，而是发布在独立的 `dist` 分支（每次全量构建后强推单个 commit，提交信息中的 `source:` 记录对应的源码 `<sha>`）。能构建的机器在提交源码后执行：
 
-本仓库为了支持这种机器，把 `.gitignore` 中的 `core/dist/`、`web/dist/`、`core/client.js` 用 `git add -f` 强制纳入了版本管理。源码改动后需要在能构建的机器上重建并一并提交这三处，否则 `--prebuilt` 启动的仍是旧版本。镜像构建路径不受影响：`.dockerignore` 仍会排除这些产物，容器内照常自行编译。
+```bash
+node tools/publish-dist.cjs            # 全量构建（自动清空旧产物）→ 校验无残留 → 强推 origin/dist
+node tools/publish-dist.cjs --no-push  # 只生成本地 dist 提交，不推送
+```
+
+部署机或低内存机器不需要编译，从 `dist` 分支同步产物即可：
+
+```bash
+node tools/pull-dist.cjs              # 拉取 origin/dist 并覆盖本地产物（不污染 git 跟踪状态）
+bash ./start.sh --prebuilt            # 产物缺失时会自动先同步 dist 分支
+QQ_FARM_PREBUILT=1 bash update.sh     # 预构建模式更新（面板一键更新同样遵循该环境变量）
+```
+
+`--prebuilt` 等价于 `QQ_FARM_PREBUILT=1`，内部映射为 `service-control start/update --skip-build`：该模式不调用任何编译器，只校验 `web/dist/index.html`、`web/dist/version.json`、`core/client.js`、`core/dist/runtime/runtime-engine.js`、`packages/session-contract/dist/index.js` 是否存在；`start` 时缺失会自动从 `dist` 分支恢复，`update` 时始终先同步一次 `dist` 分支再打包。以预构建模式启动后，后端触发面板在线更新也会携带 `--skip-build`，不会运行 tsc/vite。Docker 镜像构建路径不受影响：`.dockerignore` 仍会排除这些产物，容器内照常自行编译。
 
 前端类型检查已与生产构建拆分，需要单独检查时执行 `pnpm typecheck:web`。
 
@@ -172,7 +185,7 @@ bash ./stop.sh
 
 | 操作 | 命令 | 对在线账号的影响 |
 | --- | --- | --- |
-| 拉取代码并在线更新 | `git pull --ff-only` 后运行 `bash update.sh all`（直接运行 `bash update.sh` 等效） | 先构建候选版本，再替换后端并切换前端。宿主保持连接，后端接回原会话 |
+| 拉取代码并在线更新 | `git pull --ff-only` 后运行 `bash update.sh all`（直接运行 `bash update.sh` 等效） | 先构建候选版本，再替换后端并切换前端。宿主保持连接，后端接回原会话。预构建模式（`QQ_FARM_PREBUILT=1`）下改为同步 `dist` 分支产物，不编译 |
 | 单独更新前端 | `bash update.sh web` | 切换页面入口，并继续提供上一版的静态资源 |
 | 单独更新后端 | `bash update.sh backend` | 管理面板与业务操作短暂停顿，宿主继续发送心跳 |
 | 查看会话状态 | `bash status.sh --json` | 可对照更新前后的 `sessionId`、`heartbeatReplies` 和 `backendInstanceId` |
@@ -375,6 +388,8 @@ qq-farm-bot/
 | `pnpm -C web build:analyze` | 构建 Web 并生成 bundle 分析报告 |
 | `pnpm build:core` | 编译后端 TypeScript |
 | `pnpm build` | 构建前端和后端，复用本机已编译的文件 |
+| `node tools/publish-dist.cjs` | 全量构建并发布产物到独立 `dist` 分支（要求源码工作区干净） |
+| `node tools/pull-dist.cjs` | 从 `dist` 分支同步构建产物到本地工作区（低内存/部署机用） |
 | `pnpm package:release` | 构建四个平台的独立二进制文件 |
 | `pnpm -C core test` | 编译 Core 并运行抓包协议、活动和请求并发测试 |
 

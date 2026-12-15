@@ -702,9 +702,11 @@ function createSystemUpdateService(options: SystemUpdateServiceOptions = {}) {
             return { job: null, status: statusNow };
         }
 
+        // 低内存/预构建部署不执行编译器：更新任务改为从 dist 分支同步已构建产物。
+        const prebuiltArgs = process.env.QQ_FARM_PREBUILT === '1' ? ['--skip-build'] : [];
         const initialJob = await launchDetachedControlJob({
             envInfo,
-            args: ['update', 'all'],
+            args: ['update', 'all', ...prebuiltArgs],
             jobIdPrefix: 'upd',
             phase: '正在准备更新',
             recentLine: '正在启动更新任务…',

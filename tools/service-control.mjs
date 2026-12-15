@@ -14,6 +14,7 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 const require = createRequire(import.meta.url);
 const { RELEASE_META_FILENAME, compareReleaseVersions, pairedWebReleases, readBackupEnabled, readReleaseIpcVersion, readReleaseMeta, readReleaseVersions } = require('../core/src/services/release-compat.js');
 const { buildEnv, compareComponents, hostMaintenanceMessage, inspectInstallation, runningComponents, targetFingerprints, turboArgs } = require('../core/src/services/update-plan.js');
+const { hasRequiredPrebuilt, missingPrebuilt } = require('./dist-sync.cjs');
 
 const VERBOSE_OUTPUT = process.argv.includes('--verbose')
     || process.argv.includes('-v')
@@ -63,9 +64,11 @@ if (!fs.existsSync(contractEntry)) {
         if (fs.existsSync(installed)) contractEntry = installed;
     }
 }
+const prebuiltRequestedEarly = process.env.QQ_FARM_PREBUILT === '1' || process.argv.includes('--skip-build');
 if (['start', 'update'].includes(process.argv[2]) && !fs.existsSync(contractEntry)) {
     try {
-        await buildComponents(['contract'], '准备基础组件');
+        if (prebuiltRequestedEarly) await ensurePrebuiltArtifacts('准备预构建产物');
+        else await buildComponents(['contract'], '准备基础组件');
     } catch (err) {
         exitWithError(err);
     }
@@ -650,6 +653,25 @@ function buildCore() {
     return coreBuild ??= buildComponents(['backend'], '编译服务端和游戏连接服务');
 }
 
+function missingPrebuiltError(missing) {
+    return new Error(`缺少预构建产物（${missing.join('、')}）。请在能构建的机器执行 node tools/publish-dist.cjs 更新 dist 分支，或本机执行 pnpm build。`);
+}
+
+/** 预构建模式：产物缺失（例如刚 git pull 完）时从远端 dist 分支恢复，不在本机编译。 */
+async function ensurePrebuiltArtifacts(label = '准备预构建产物') {
+    if (hasRequiredPrebuilt(REPO_ROOT)) return;
+    await withProgress(label, () => runCommand(process.execPath, [path.join(REPO_ROOT, 'tools', 'pull-dist.cjs')]));
+    const missing = missingPrebuilt(REPO_ROOT);
+    if (missing.length) throw missingPrebuiltError(missing);
+}
+
+/** 预构建模式更新：无论本地是否已有旧产物，都强制同步一次远端 dist 分支，避免 git pull 后仍打包旧产物。 */
+async function refreshPrebuiltArtifacts(label = '拉取预构建产物') {
+    await withProgress(label, () => runCommand(process.execPath, [path.join(REPO_ROOT, 'tools', 'pull-dist.cjs')]));
+    const missing = missingPrebuilt(REPO_ROOT);
+    if (missing.length) throw missingPrebuiltError(missing);
+}
+
 function assertPathIsolatedFromWorkspace(candidateDir, entryFiles, requiredPackages) {
     const resolvedCandidate = fs.realpathSync(path.resolve(candidateDir));
     const forbiddenRoots = ['core', 'packages', 'web', 'node_modules']
@@ -761,6 +783,8 @@ async function stageHostRelease(cfg, options = {}) {
     } else {
         if (!options.skipBuild) {
             await buildCore();
+        } else {
+            await ensurePrebuiltArtifacts('准备游戏连接服务');
         }
         await withProgress('打包游戏连接服务', progress => deployPnpmPackage('qq-farm-bot', candidateDir, progress.updateDetail));
         assertPathIsolatedFromWorkspace(candidateDir, ['dist/session/host.js', 'dist/session/gateway-worker.js'], ['@qq-farm-bot/session-contract']);
@@ -772,6 +796,8 @@ async function stageHostRelease(cfg, options = {}) {
 async function stageWebRelease(cfg, options = {}) {
     if (!options.skipBuild && !options.stageFrom) {
         await buildComponents(['web'], '编译网页端');
+    } else if (options.skipBuild && !options.stageFrom) {
+        await ensurePrebuiltArtifacts('准备网页端');
     }
     const sourceDir = options.stageFrom ? path.resolve(options.stageFrom) : path.join(REPO_ROOT, 'web', 'dist');
     if (!fs.existsSync(path.join(sourceDir, 'index.html'))) {
@@ -862,6 +888,7 @@ async function stageBackendRelease(cfg, options = {}) {
             await withProgress('复制服务端文件', () => fs.promises.cp(src, candidateDir, { recursive: true, dereference: true }));
         } else {
             if (!options.skipBuild) await buildCore();
+            else await ensurePrebuiltArtifacts('准备服务端');
             await withProgress('打包服务端', progress => deployPnpmPackage('qq-farm-bot', candidateDir, progress.updateDetail));
             assertPathIsolatedFromWorkspace(candidateDir, ['client.js', 'dist/core/worker.js'], ['@qq-farm-bot/session-contract']);
         }
@@ -1412,6 +1439,10 @@ async function cmdUpdate(cfg, positional, flags) {
     return withDeployLock(cfg, async () => {
         const keepBackups = readBackupEnabled(cfg.runtimeDir);
         const requested = target === 'all' ? ['web', 'backend'] : [target];
+        // 预构建更新：git pull 不会删除被忽略的旧产物，必须先从 dist 分支同步最新产物。
+        if (flags['skip-build'] && !flags['stage-web-from'] && !flags['stage-backend-from']) {
+            await refreshPrebuiltArtifacts();
+        }
         const fromSource = requested.filter(key => !flags['skip-build'] && !flags[`stage-${key}-from`]);
         let selected = requested;
         if (fromSource.length) {
@@ -1582,6 +1613,12 @@ async function main() {
     }
 
     const { positional, flags } = parseFlags(argv.slice(1));
+    // 预构建模式：--skip-build 或 QQ_FARM_PREBUILT=1 二者等价；并写入 env 让后端后续触发的
+    // 面板在线更新（system-update）继续沿用预构建模式，不会去调用编译器。
+    if (subcommand === 'start' || subcommand === 'update') {
+        if (flags['skip-build']) process.env.QQ_FARM_PREBUILT = '1';
+        else if (process.env.QQ_FARM_PREBUILT === '1') flags['skip-build'] = true;
+    }
     let exitCode = 0;
     if (flags.help || flags.h) {
         console.log('Usage: service-control.mjs <start|status|update|stop|rollback|host-healthcheck> [options] [--verbose]');

@@ -355,7 +355,7 @@ TSDK 是登录与心跳的底座，活动更新一般**不需要**动它；只�
 2. 集成级：单账号完整登录 + 心跳 10 分钟不掉；
 3. 多账号：`core/data/tsdk/<accountId>/` 每账号独立目录，确认没有串号；
 4. 端到端：跑一轮日常任务，看 `ACE` 日志出现「新版 TSDK 初始化成功: <version>」；
-5. 发布：wasm 随构建产物走，`core/dist`、`web/dist` 被 `.gitignore` 忽略但仓库历史跟踪，提交要 `git add -f`。
+5. 发布：wasm 随构建产物走；构建产物（`core/dist`、`web/dist`、`core/client.js`）已不进源码分支，提交源码后在能构建的机器执行 `node tools/publish-dist.cjs` 发布到独立 `dist` 分支。
 
 ### 6.6 注意
 
