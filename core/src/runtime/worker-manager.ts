@@ -15,6 +15,7 @@ const DEFAULT_CODE_RETRY_MIN_INTERVAL_MS = 600000;
 // 好友现场天气需要逐个 Enter/Leave，单批最多 5 位好友；
 // 好友列表只读缓存或拉一次名单，给的余量少一些。
 const API_CALL_TIMEOUTS_MS: Record<string, number> = {
+    rawProto: 70000,
     getDecorState: 40000,
     getPetShop: 40000,
     getPetDecor: 40000,
