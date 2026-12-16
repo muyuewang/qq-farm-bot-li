@@ -379,14 +379,15 @@
 | `AgreeCardRequest` | `{1:收件箱 message}` | `{1:CardBookCard,2:gifts_left}` | 结构对齐，未实测 |
 | `RejectCardRequest` | `{1:收件箱 message}` | 空 | 结构对齐，未实测 |
 | `ClearNewCards` | `{1:repeated card_id}` | `{1:repeated card_id}` | 结构对齐，未实测 |
-| `ClaimBookProgressReward` | `{1:0, 2:档位序号}`（实发 `08001001`） | `{1:repeated Item, 2:{1:book,2:claimed 序号列表}}` | 实测（密文已解密） |
+| `ClaimBookProgressReward` | `{1:档位序号, 2:1}`（实发 `08001001`/`08021001`） | `{1:repeated Item, 2:{1:book,2:claimed 序号列表}}` | 实测（密文已解密，多档位实测） |
 
 `ClaimBookProgressReward` 是「四川图鉴进度」右栏的领取：抓包 gate-obt 15:06/15:08 的请求体 4B
-被 TSDK 加密（`e9f85060`），用 `cryptoWasm.decryptBuffer` 还原成 **`08 00 10 01`**：
-`field 1` 固定 **0**（和回包 `album.book=1` 不是同一路语义），`field 2` 是**档位序号 1..5**
-（对应门槛 5/10/20/30/40），不是门槛本身——按门槛发 `08051001` 会被判 `1000020 参数错误`。
+被 TSDK 加密（`e9f85060`），用 `cryptoWasm.decryptBuffer` 还原成 **`08 00 10 01`**；
+2026-12-16 实测修正：`field 1` 是**档位序号 1..5**（对应门槛 5/10/20/30/40），`field 2` 固定 **1**。
+第 1 档时 `08001001` 恰好两种解读一致，第 2 档必须发 `08 02 10 01`（回包 `claimed=[1,2]`），
+旧的 `08 00 10 02` 会被判 `1000020 参数错误`——按门槛发 `08051001` 同样报参数错误。
 回包是明文 26B：`{1:[{id:1002, count:200, expire:-1}], 2:{1:1, 2:[1]}}`，`claimed` 同样是序号（领掉第一档后为 `[1]`）。
-`field 1` 必须显式写 0，proto3 编码会省略默认值，所以请求体在 `travel.ts` 里按字节拼。
+proto3 编码会省略默认值，所以请求体在 `travel.ts` 里按字节拼。
 `GetCardBook` 的回包只下发已拥有的卡、**不下发 `albums`**，拿不到「已领」状态，
 领取成功后由 `travel.ts` 在进程内记一份（`claimedLocal`）兜底。
 

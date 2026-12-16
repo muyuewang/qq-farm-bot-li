@@ -1143,11 +1143,12 @@ test('名单里没有的 uid 才回退好友列表，且十分钟内只拉一次
 });
 
 /**
- * 四川图鉴进度奖励（2026-12-15 gate-obt 15:06/15:08 抓包）：
- * 请求体 4B 密文 e9f85060 用 cryptoWasm 还原成 `08001001`——field_1 固定 0、field_2 是档位序号。
- * 之前按「门槛 5」发 `08051001` 会被判 1000020 参数错误，这条用例把字节钉死。
+ * 四川图鉴进度奖励（2026-12-15 gate-obt 15:06/15:08 抓包，2026-12-16 实测修正）：
+ * 请求体 4B 密文 e9f85060 用 cryptoWasm 还原成 `08001001`——field_1 是档位序号（抓包时为 0/1，第 1 档），
+ * field_2 固定 1。真正语义是 field1=档位序号、field2=1：第 1 档两种解读字节恰好相同，
+ * 第 2 档起必须发 `08 02 10 01`，旧字节 `08 00 10 02` 会被判 1000020 参数错误。
  */
-test('领取图鉴进度奖励按解密抓包发 08001001，claimed 序号映射回门槛', async () => {
+test('领取图鉴进度奖励发 08011001（field1=序号 1、field2=1），claimed 序号映射回门槛', async () => {
     const types = await loadTypes();
     const harness = buildHarness(types, {
         ...replies,
@@ -1158,7 +1159,8 @@ test('领取图鉴进度奖励按解密抓包发 08001001，claimed 序号映射
 
     const sent = harness.sent.filter(row => row.method === 'ClaimBookProgressReward');
     assert.equal(sent.length, 1);
-    assert.equal(sent[0].body.toString('hex'), '08001001');
+    // 抓包解密是 08001001（第 1 档 field1=0/1 服务端都认），现在统一发 field1=序号 1 的 08011001
+    assert.equal(sent[0].body.toString('hex'), '08011001');
     assert.equal(result.alreadyClaimed, false);
     assert.equal(result.tier, 1);
     // 回包 claimed 是序号 1 → 对外仍按门槛 5 表达
@@ -1167,9 +1169,9 @@ test('领取图鉴进度奖励按解密抓包发 08001001，claimed 序号映射
     assert.equal(Number(result.items[0].count), 200);
 });
 
-test('第二档发 08001002（序号 2），第三档是 08001003', async () => {
+test('第二档发 08021001（field1=序号 2），第三档是 08031001', async () => {
     const types = await loadTypes();
-    for (const [target, hex] of [[10, '08001002'], [20, '08001003']]) {
+    for (const [target, hex] of [[10, '08021001'], [20, '08031001']]) {
         const harness = buildHarness(types, {
             ...replies,
             ClaimBookProgressReward: '0a1108ea0710c801188092b8c398feffffff0112050801120102',
