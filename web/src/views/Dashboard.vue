@@ -22,6 +22,16 @@ const isOnline = computed(() => !!currentAccount.value?.running && status.value?
 const { dashboardItems } = storeToRefs(bagStore)
 const lastBagFetchAt = ref(0)
 
+// 官方货币图标（运行时静态资源，用动态绑定避免被打包器当成模块解析）
+const COIN_ICON = '/game-config/seed_images_named/seed_images/1001.png'
+const COUPON_ICON = '/game-config/seed_images_named/seed_images/1002.png'
+const GOLD_BEAN_ICON = '/game-config/seed_images_named/seed_images/1005.png'
+const DIAMOND_ICON = '/game-config/seed_images_named/seed_images/1004.png'
+const FERT_NORMAL_ICON = '/game-config/seed_images_named/seed_images/1011.png'
+const FERT_ORGANIC_ICON = '/game-config/seed_images_named/seed_images/1012.png'
+const COLLECT_NORMAL_ICON = '/game-config/seed_images_named/seed_images/3001.png'
+const COLLECT_RARE_ICON = '/game-config/seed_images_named/seed_images/3002.png'
+
 const displayName = computed(() => {
   const account = accountStore.currentAccount
 
@@ -359,25 +369,25 @@ useIntervalFn(updateCountdowns, 1000)
         </h3>
         <div class="ov-tiles">
           <div class="ov-tile">
-            <span class="ov-tile__label"><span class="i-fas-coins text-yellow-500" />金币</span>
+            <span class="ov-tile__label"><img class="ov-tile__img" :src="COIN_ICON" alt="">金币</span>
             <strong class="ov-tile__value">{{ formatAssetAmount(status?.status?.gold) }}</strong>
             <small v-if="(status?.sessionGoldGained || 0) !== 0" class="ov-tile__delta" :class="(status?.sessionGoldGained || 0) > 0 ? 'is-up' : 'is-down'">
               本次 {{ (status?.sessionGoldGained || 0) > 0 ? '+' : '' }}{{ formatPlainNumber(status?.sessionGoldGained) }}
             </small>
           </div>
           <div class="ov-tile">
-            <span class="ov-tile__label"><span class="i-fas-ticket-alt text-emerald-500" />点券</span>
+            <span class="ov-tile__label"><img class="ov-tile__img" :src="COUPON_ICON" alt="">点券</span>
             <strong class="ov-tile__value">{{ formatAssetAmount(status?.status?.coupon) }}</strong>
             <small v-if="(status?.sessionCouponGained || 0) !== 0" class="ov-tile__delta" :class="(status?.sessionCouponGained || 0) > 0 ? 'is-up' : 'is-down'">
               本次 {{ (status?.sessionCouponGained || 0) > 0 ? '+' : '' }}{{ formatPlainNumber(status?.sessionCouponGained) }}
             </small>
           </div>
           <div class="ov-tile">
-            <span class="ov-tile__label"><span class="i-fas-seedling text-amber-500" />金豆豆</span>
+            <span class="ov-tile__label"><img class="ov-tile__img" :src="GOLD_BEAN_ICON" alt="">金豆豆</span>
             <strong class="ov-tile__value">{{ formatAssetAmount(status?.status?.goldBean) }}</strong>
           </div>
           <div class="ov-tile">
-            <span class="ov-tile__label"><span class="i-fas-gem text-cyan-500" />钻石</span>
+            <span class="ov-tile__label"><img class="ov-tile__img" :src="DIAMOND_ICON" alt="">钻石</span>
             <strong class="ov-tile__value">{{ formatAssetAmount(diamondBalance) }}</strong>
           </div>
         </div>
@@ -390,19 +400,19 @@ useIntervalFn(updateCountdowns, 1000)
         </h3>
         <div class="ov-tiles">
           <div class="ov-tile">
-            <span class="ov-tile__label"><span class="i-fas-flask text-emerald-500" />普通化肥</span>
+            <span class="ov-tile__label"><img class="ov-tile__img" :src="FERT_NORMAL_ICON" alt="">普通化肥</span>
             <strong class="ov-tile__value">{{ formatBucketTime(fertilizerNormal) }}</strong>
           </div>
           <div class="ov-tile">
-            <span class="ov-tile__label"><span class="i-fas-vial text-emerald-500" />有机化肥</span>
+            <span class="ov-tile__label"><img class="ov-tile__img" :src="FERT_ORGANIC_ICON" alt="">有机化肥</span>
             <strong class="ov-tile__value">{{ formatBucketTime(fertilizerOrganic) }}</strong>
           </div>
           <div class="ov-tile">
-            <span class="ov-tile__label"><span class="i-fas-bookmark text-violet-400" />普通收藏点</span>
+            <span class="ov-tile__label"><img class="ov-tile__img is-blue" :src="COLLECT_NORMAL_ICON" alt="">普通收藏点</span>
             <strong class="ov-tile__value">{{ formatPlainNumber(collectionNormal?.count) }}</strong>
           </div>
           <div class="ov-tile">
-            <span class="ov-tile__label"><span class="i-fas-gem text-violet-400" />典藏收藏点</span>
+            <span class="ov-tile__label"><img class="ov-tile__img is-gold" :src="COLLECT_RARE_ICON" alt="">典藏收藏点</span>
             <strong class="ov-tile__value">{{ formatPlainNumber(collectionRare?.count) }}</strong>
           </div>
         </div>
@@ -736,6 +746,23 @@ useIntervalFn(updateCountdowns, 1000)
 .ov-tile__label > span {
   flex: none;
   font-size: 13px;
+}
+
+.ov-tile__img {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  object-fit: contain;
+}
+
+/* 收藏点官方图与点券是同一张绿星，用色调区分（保留高光与透明背景） */
+.ov-tile__img.is-blue {
+  filter: sepia(1) hue-rotate(180deg) saturate(4);
+}
+
+/* 典藏收藏点：金色调 */
+.ov-tile__img.is-gold {
+  filter: sepia(1) saturate(4);
 }
 
 .ov-tile__value {
