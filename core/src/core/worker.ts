@@ -1112,6 +1112,7 @@ function onKickout(payload: any): void {
  * 已经自己拿了 runExclusiveAutomationTask，外层这层锁只对写操作有意义。
  */
 const READ_ONLY_PANEL_METHODS: ReadonlySet<string> = new Set([
+    'rawProto',
     'getDecorState',
     'getPetShop',
     'getPetDecor',
@@ -1728,6 +1729,38 @@ async function handleApiCall(msg: any): Promise<void> {
                     const price = Number(args && args[2]) || 0;
                     const buyNum = Number(args && args[3]) || 0;
                     result = await require('../services/skin-shop').buyShopGoods(shopId, goodsId, price, buyNum);
+                    break;
+                }
+                case 'rawProto': {
+                    // 调试抓包：在持有连接的 worker 线程裸发任意协议，返回原始回包 hex。
+                    // 仅用于本地验证字段语义，用完即从面板调用侧撤掉。
+                    const { sendMsgAsync } = require('../utils/network');
+                    const service = String((args && args[0]) || '');
+                    const methodName = String((args && args[1]) || '');
+                    const hex = String((args && args[2]) || '').replace(/[^0-9a-fA-F]/g, '');
+                    const timeoutMs = Math.min(Math.max(Number(args && args[3]) || 20000, 1000), 60000);
+                    if (!service || !methodName) throw new Error('rawProto: 缺少 service/method');
+                    const body = Buffer.from(hex, 'hex');
+                    let reply: Buffer = Buffer.alloc(0);
+                    let serverErrorCode = 0;
+                    let serverErrorMessage = '';
+                    try {
+                        const sent = await sendMsgAsync(service, methodName, body, timeoutMs);
+                        reply = Buffer.from((sent && sent.body) || []);
+                        serverErrorCode = Number((sent && sent.meta && sent.meta.error_code) || 0);
+                    } catch (e: any) {
+                        if (e && e.name === 'GatewayError') {
+                            serverErrorCode = Number(e.code) || 0;
+                            serverErrorMessage = String(e.errorMessage || '');
+                        } else {
+                            throw e;
+                        }
+                    }
+                    result = {
+                        service, method: methodName, sentLen: body.length, sentHex: body.toString('hex'),
+                        replyLen: reply.length, replyHex: reply.toString('hex'), replyB64: reply.toString('base64'),
+                        serverErrorCode, serverErrorMessage,
+                    };
                     break;
                 }
                 default:
