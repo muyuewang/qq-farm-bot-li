@@ -1940,14 +1940,6 @@ function submitInvite() {
   padding-inline: 26px;
   font-size: 13.5px;
 }
-@media (max-width: 900px) {
-  .company__grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .company__col:first-child {
-    min-height: 0;
-  }
-}
 @media (max-width: 720px) {
   .hero {
     min-height: 0;
@@ -2610,6 +2602,16 @@ function submitInvite() {
 }
 .company__col:first-child {
   min-height: 170px;
+}
+/* 窄屏折叠为单列：必须放在 .company__grid 基础规则之后，否则会被两列定义覆盖，
+   导致手机上好友列溢出屏幕、页面能横向拖动。 */
+@media (max-width: 900px) {
+  .company__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .company__col:first-child {
+    min-height: 0;
+  }
 }
 .company__head {
   display: flex;
