@@ -1680,16 +1680,21 @@ function createTravelService(deps: any) {
     }
 
     /**
-     * ClaimBookProgressReward 请求体：`08 00 10 <档位序号>`。
+     * ClaimBookProgressReward 请求体：`08 <档位序号> 10 01`（field1=序号、field2=1）。
      *
      * 抓包 gate-obt 15:06/15:08 的请求体 4B 被 TSDK 加密（两次连接密文都是 e9f85060），
-     * 用 cryptoWasm.decryptBuffer 还原后是 `08001001`：
-     *   field1 = 0（固定值，和回包 album.book=1 不是同一路语义，按客户端原样发）
-     *   field2 = 1（档位序号，1 = 门槛 5 种的档）
-     * 所以既不能传门槛 5，也不能省掉 field1 的显式 0（proto3 编码会把 0 省略掉），按字节拼。
+     * 用 cryptoWasm.decryptBuffer 还原后是 `08001001`（field1=0, field2=1）。
+     * 【2026-12-16 修正】此前解读 field1 固定 0、field2=档位序号是错的：真实是
+     * field1=档位序号、field2=固定 1。旧解读 tier=1 时字节恰好相同（08001001），
+     * 所以第 1 档一直能领、掩盖了 bug；tier>=2 时旧字节会被判 1000020。
+     * 实测某账号第 2 档用 `08 02 10 01` 成功领到（回包 claimed=[1,2]）。
+     * proto3 会省略默认值，所以按字节拼，不用 encode。
      */
     function claimProgressPayload(tier: number): Buffer {
-        return Buffer.from([0x08, 0x00, 0x10, tier & 0x7f]);
+        // 【2026-12-16 修正】field1=档位序号、field2=固定1。旧实现 08 00 10 tier
+        // 把字段解读反了：tier=1 时字节恰好相同(08001001)所以第1档一直能领，
+        // tier>=2 必回 1000020。实测某账号第2档用 08 02 10 01 成功领到（claimed=[1,2]）。
+        return Buffer.from([0x08, tier & 0x7f, 0x10, 0x01]);
     }
 
     /** 「已领取」类拒绝是幂等终态，不该当成失败让自动化每轮重试。 */
