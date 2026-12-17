@@ -286,6 +286,21 @@ function artStyle(card: TravelCardDto) {
 function stars(count: number) {
   return '★'.repeat(Math.max(1, Math.min(5, count || 1)))
 }
+
+/** 文创藏品品质，与图鉴一致：普通 / 稀有 / 珍品 / 天工 + 对应色标 */
+const COLLECTION_RARITY_NAMES = ['', '普通', '稀有', '珍品', '天工']
+const COLLECTION_RARITY_COLORS: Record<number, string> = {
+  1: 'var(--ui-primary)',
+  2: 'var(--ui-blue)',
+  3: 'var(--ui-violet)',
+  4: 'var(--ui-warning)',
+}
+function collectionRarityName(rarity: number) {
+  return COLLECTION_RARITY_NAMES[rarity] || ''
+}
+function collectionRarityColor(rarity: number) {
+  return COLLECTION_RARITY_COLORS[rarity] || 'var(--ui-primary)'
+}
 </script>
 
 <template>
@@ -686,7 +701,6 @@ function stars(count: number) {
           >
             <img v-if="pickedCollection.image" :src="travelAsset(pickedCollection.image)" alt="">
             <span v-else class="collect__mark">藏</span>
-            <span class="sview__star">{{ stars(pickedCollection.starLevel || (pickedCollection.activated ? 1 : pickedCollection.rarity)) }}</span>
           </div>
           <div class="sview__body">
             <div class="sview__tags">
@@ -694,7 +708,14 @@ function stars(count: number) {
               <span class="sview__tag sview__tag--soft">{{ pickedCollection.activated ? '已激活' : pickedCollection.owned ? '已收集' : '未收集' }}</span>
               <span v-if="pickedCollection.displayed" class="sview__tag sview__tag--active">展示中</span>
             </div>
-            <h3>{{ pickedCollection.name }}</h3>
+            <h3 class="sview__name">
+              <b
+                v-if="collectionRarityName(pickedCollection.rarity)"
+                class="sview__rarity"
+                :style="{ '--rarity-accent': collectionRarityColor(pickedCollection.rarity) }"
+              >{{ collectionRarityName(pickedCollection.rarity) }}</b>
+              {{ pickedCollection.name }}
+            </h3>
             <p v-if="pickedCollection.effectDesc" class="sview__effect">
               {{ pickedCollection.effectDesc }}
             </p>
@@ -714,10 +735,12 @@ function stars(count: number) {
                 <dt>当前星级</dt>
                 <dd>{{ pickedCollection.starLevel || 1 }} / {{ pickedCollection.maxStarLevel || 5 }}</dd>
               </div>
-              <div v-if="pickedCollection.nextStarCosts?.length">
-                <dt>{{ pickedCollection.activated ? '升星材料' : '激活材料' }}</dt>
+              <div v-if="pickedCollection.nextStarCosts?.length" class="sview__rows-cost">
+                <dt>{{ pickedCollection.activated ? '升至下一星需要' : '激活需要' }}</dt>
                 <dd class="sview__costs">
-                  <span v-for="cost in pickedCollection.nextStarCosts" :key="cost.itemId">{{ cost.name }} ×{{ cost.count }}</span>
+                  <span v-for="cost in pickedCollection.nextStarCosts" :key="cost.itemId">
+                    <img v-if="cost.image" :src="cost.image" alt="">{{ cost.name }}<b>×{{ Number(cost.count).toLocaleString() }}</b>
+                  </span>
                 </dd>
               </div>
             </dl>
@@ -1503,10 +1526,31 @@ function stars(count: number) {
   color: #fff;
   background: var(--ui-primary);
 }
+/* 升星材料：与图鉴藏品详情「升至下一星需要」保持一致的官方图标胶囊标签 */
 .sview__costs {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: 6px;
+}
+.sview__costs > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px 4px 6px;
+  border-radius: 999px;
+  color: var(--ui-muted);
+  background: var(--ui-surface-solid);
+  font-size: 12px;
+}
+.sview__costs b {
+  color: var(--ui-ink);
+  font-weight: var(--fw-600);
+  font-variant-numeric: tabular-nums;
+}
+.sview__costs img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
 }
 .sview__actions {
   display: flex;
@@ -1549,6 +1593,22 @@ function stars(count: number) {
   color: var(--ui-ink);
   letter-spacing: 0.5px;
 }
+.sview__name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* 品质标签：与图鉴藏品详情一致，带底色的小色标 */
+.sview__rarity {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: var(--fw-600);
+  line-height: 18px;
+  color: var(--rarity-accent);
+  background: color-mix(in srgb, var(--rarity-accent) 13%, transparent);
+}
 .sview__effect {
   margin: 0;
   font-size: 12px;
@@ -1586,6 +1646,15 @@ function stars(count: number) {
   margin: 0;
   font-size: 12px;
   color: var(--ui-ink);
+}
+/* 升星材料标题较长，单独占一行避免被 60px 的 dt 挤成两行 */
+.sview__rows-cost {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.sview__rows-cost dt {
+  width: auto;
 }
 @keyframes sview-fade {
   from { opacity: 0; }

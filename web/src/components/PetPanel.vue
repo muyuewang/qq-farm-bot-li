@@ -80,15 +80,30 @@ function formatProtectTime(timestamp: number) {
   return new Date(timestamp * 1000).toLocaleString('zh-CN', { hour12: false })
 }
 
-/** 稀有度配色：4+ 金、3 蓝、2 绿，其余灰。 */
+/** 稀有度配色，与图鉴色标一致：天工(4+)黄、珍品(3)紫、稀有(2)蓝、普通(1)绿。 */
 function rarityTone(pet: PetInfo) {
   if (pet.rarity >= 4)
     return 'is-gold'
   if (pet.rarity === 3)
-    return 'is-blue'
+    return 'is-violet'
   if (pet.rarity === 2)
+    return 'is-blue'
+  if (pet.rarity === 1)
     return 'is-green'
   return 'is-plain'
+}
+
+/** 星级颜色取品质色标，与品质标签同色（不再用官方 rarityColor 的橙色），保证星星与标签一致。 */
+function rarityAccent(rarity: number): string {
+  if (rarity >= 4)
+    return 'var(--ui-warning)'
+  if (rarity === 3)
+    return 'var(--ui-violet)'
+  if (rarity === 2)
+    return 'var(--ui-blue)'
+  if (rarity === 1)
+    return 'var(--ui-primary)'
+  return 'var(--ui-muted)'
 }
 
 /* —— 犬只购买 / 品质显示（本地补丁）：看护面板的 pet.id 即宠物店 goods.itemId —— */
@@ -110,10 +125,6 @@ const activityDogById = computed(() => {
 })
 function shopDogOf(pet: PetInfo) { return shopDogById.value.get(pet.id) }
 function activityDogOf(pet: PetInfo) { return activityDogById.value.get(pet.id) }
-/** 品质星级颜色优先取商店/活动数据里的官方 rarityColor。 */
-function petRarityColor(pet: PetInfo): string {
-  return shopDogOf(pet)?.rarityColor || activityDogOf(pet)?.rarityColor || ''
-}
 
 /** 购买确认弹窗（复用商城购买弹窗，含货币图标/品质/价格/限购）。 */
 const buyShow = ref(false)
@@ -132,6 +143,8 @@ function openBuy(g: PetShopGoodsDto) {
     currencyImage: g.currency?.image || '',
     limitRemaining: g.limitCount ? Math.max(0, g.limitCount - g.bought) : null,
     owned: g.owned,
+    // 每账号只能持有一只，购买时无需选数量
+    singleOnly: true,
   }
   buyShow.value = true
 }
@@ -356,7 +369,7 @@ watch(currentAccountId, () => {
               <h3>
                 {{ activeDog.name }}
                 <span class="pet-home__rarity">
-                  <RarityStars :rarity="activeDog.rarity" :color="petRarityColor(activeDog)" :size="13" />
+                  <RarityStars :rarity="activeDog.rarity" :color="rarityAccent(activeDog.rarity)" :size="13" />
                   <span class="pet-rarity" :class="rarityTone(activeDog)">{{ activeDog.rarityLabel }}</span>
                 </span>
               </h3>
@@ -470,7 +483,7 @@ watch(currentAccountId, () => {
             <div class="pet-row__obtain">
               <small>品质 / 获取方式</small>
               <div class="pet-obtain-quality">
-                <RarityStars :rarity="pet.rarity" :color="petRarityColor(pet)" :size="12" />
+                <RarityStars :rarity="pet.rarity" :color="rarityAccent(pet.rarity)" :size="12" />
                 <span class="pet-rarity" :class="rarityTone(pet)">{{ pet.rarityLabel }}</span>
               </div>
               <!-- 在售犬只：货币图标 + 价格 + 购买 -->
@@ -589,6 +602,11 @@ p {
 .pet-rarity.is-blue {
   color: var(--ui-blue);
   background: var(--ui-blue-soft);
+}
+
+.pet-rarity.is-violet {
+  color: var(--ui-violet);
+  background: var(--ui-violet-soft);
 }
 
 .pet-rarity.is-green {
