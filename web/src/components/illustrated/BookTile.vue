@@ -64,6 +64,7 @@ watch(() => props.image, () => failed.value = false)
   position: relative;
   display: flex;
   min-width: 0;
+  align-self: start;
   flex-direction: column;
   align-items: stretch;
   gap: 4px;
@@ -98,18 +99,26 @@ watch(() => props.image, () => failed.value = false)
   outline-offset: 2px;
 }
 
-/* 图位固定为正方形，图片统一占 72%，不同尺寸的素材看起来一样大。 */
+/* 图位固定为正方形，图片统一占 72%，不同尺寸的素材看起来一样大。
+   iOS 16 Safari 下 aspect-ratio 在 flex/grid 嵌套里会与子元素的百分比高度
+   循环依赖，导致列表越往下滑卡片越高（安卓/桌面正常）。改用 padding-bottom
+   撑出正方形 + 图片绝对定位：不依赖 aspect-ratio，图片也不参与高度计算，
+   在各平台都稳定。flex:none + align-self:start 防止同行拉伸。 */
 .book-tile__well {
   position: relative;
-  display: grid;
-  aspect-ratio: 1;
-  place-items: center;
+  flex: none;
+  height: 0;
+  padding-bottom: 100%;
   margin-bottom: 4px;
   border-radius: 9px;
   background: var(--ui-surface-soft);
 }
 
-.book-tile__well > img {
+.book-tile__well > img,
+.book-tile__well > .book-tile__fallback {
+  position: absolute;
+  top: 14%;
+  left: 14%;
   width: 72%;
   height: 72%;
   object-fit: contain;
@@ -119,6 +128,8 @@ watch(() => props.image, () => failed.value = false)
 }
 
 .book-tile__fallback {
+  display: grid;
+  place-items: center;
   color: var(--ui-subtle);
   font-size: 22px;
 }
