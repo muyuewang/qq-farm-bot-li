@@ -58,6 +58,7 @@ function openBuy(g: ShopDecorDto) {
     currencyImage: g.currency?.image || '',
     limitRemaining: g.limitCount ? Math.max(0, g.limitCount - g.bought) : null,
     owned: g.owned,
+    singleOnly: true,
   }
   buyShow.value = true
 }
