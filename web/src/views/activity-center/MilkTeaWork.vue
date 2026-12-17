@@ -353,6 +353,8 @@ small {
   height: 6px;
   overflow: hidden;
   border-radius: 999px;
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--ui-ink) 8%, transparent);
 }
 
@@ -475,6 +477,8 @@ small {
 }
 
 .work-choice:hover:not(.is-disabled) {
+  border-color: var(--ui-border);
+
   border-color: color-mix(in srgb, var(--ui-primary) 40%, var(--ui-border));
 }
 
@@ -546,6 +550,8 @@ small {
 
   .work-records:hover,
   .work-records:focus-visible {
+    scrollbar-color: var(--ui-muted) transparent;
+
     scrollbar-color: color-mix(in srgb, var(--ui-muted) 55%, transparent) transparent;
   }
 

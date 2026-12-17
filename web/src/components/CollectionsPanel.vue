@@ -372,6 +372,8 @@ onBeforeUnmount(() => store.reset())
   flex: none;
   place-items: center;
   border-radius: 14px;
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--tile-accent) 10%, var(--ui-surface-soft));
 }
 
@@ -405,6 +407,8 @@ onBeforeUnmount(() => store.reset())
   padding: 0 6px;
   border-radius: 5px;
   color: var(--tile-accent);
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--tile-accent) 13%, transparent);
   font-size: 11px;
   font-weight: var(--fw-600);
@@ -522,6 +526,8 @@ onBeforeUnmount(() => store.reset())
 }
 
 .milestone.is-reached {
+  border-color: var(--ui-border);
+
   border-color: color-mix(in srgb, var(--ui-primary) 45%, var(--ui-border));
   background: var(--ui-primary-soft);
 }

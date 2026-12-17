@@ -628,6 +628,8 @@ p {
 }
 
 .pet-dot.is-owned {
+  background: var(--ui-primary);
+
   background: color-mix(in srgb, var(--ui-primary) 60%, transparent);
 }
 
@@ -890,6 +892,8 @@ p {
   height: 6px;
   overflow: hidden;
   border-radius: 999px;
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--ui-ink) 8%, transparent);
 }
 

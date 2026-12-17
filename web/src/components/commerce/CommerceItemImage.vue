@@ -29,6 +29,8 @@ watch(() => props.src, () => failed.value = false)
   place-items: center;
   flex: none;
   overflow: hidden;
+  background: var(--ui-surface-strong);
+
   background: color-mix(in srgb, var(--ui-surface-strong) 72%, transparent);
   border: 1px solid rgba(125, 101, 68, 0.14);
   border-radius: 8px;

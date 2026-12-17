@@ -79,6 +79,8 @@ withDefaults(defineProps<{
   padding: 0 6px;
   border-radius: 5px;
   color: var(--tile-accent);
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--tile-accent) 13%, transparent);
   font-size: 11px;
   font-weight: var(--fw-600);

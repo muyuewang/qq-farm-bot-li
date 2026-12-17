@@ -705,6 +705,8 @@ onBeforeUnmount(() => {
 }
 
 .sync-badge--ok {
+  background: var(--ui-primary-soft);
+
   background: color-mix(in srgb, var(--ui-primary) 13%, transparent);
   color: var(--ui-primary);
 }
@@ -783,6 +785,8 @@ onBeforeUnmount(() => {
   padding: 12px 14px;
   border: 1px dashed var(--ui-border-strong);
   border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--ui-surface-soft) 60%, transparent);
   transition:
     border-color 0.15s ease,
@@ -791,17 +795,25 @@ onBeforeUnmount(() => {
 
 .sync-drop.is-over {
   border-color: var(--ui-primary);
+  background: var(--ui-primary-soft);
+
   background: color-mix(in srgb, var(--ui-primary-soft) 55%, transparent);
 }
 
 .sync-drop.is-loaded {
   border-style: solid;
+  border-color: var(--ui-border);
+
   border-color: color-mix(in srgb, var(--ui-primary) 35%, var(--ui-border));
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--ui-primary-soft) 40%, transparent);
 }
 
 .sync-drop.is-invalid {
   border-style: solid;
+  border-color: var(--ui-border);
+
   border-color: color-mix(in srgb, var(--ui-warning) 40%, var(--ui-border));
 }
 
@@ -928,14 +940,20 @@ onBeforeUnmount(() => {
 }
 
 .sync-job--running {
+  border-color: var(--ui-border);
+
   border-color: color-mix(in srgb, var(--ui-blue) 35%, var(--ui-border));
 }
 
 .sync-job--succeeded {
+  border-color: var(--ui-border);
+
   border-color: color-mix(in srgb, var(--ui-primary) 35%, var(--ui-border));
 }
 
 .sync-job--failed {
+  border-color: var(--ui-border);
+
   border-color: color-mix(in srgb, var(--ui-danger) 40%, var(--ui-border));
 }
 
@@ -1004,6 +1022,8 @@ onBeforeUnmount(() => {
   margin: 0;
   padding: 9px 12px;
   border-top: 1px solid var(--ui-border);
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--ui-ink) 4%, transparent);
   color: var(--ui-muted);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;

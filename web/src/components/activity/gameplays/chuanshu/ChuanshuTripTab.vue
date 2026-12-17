@@ -1319,6 +1319,8 @@ function submitInvite() {
   background: var(--hero-track);
 }
 .hero .levelbar__meter i {
+  background: linear-gradient(90deg, var(--chuanshu-accent), var(--chuanshu-accent));
+
   background: linear-gradient(90deg, color-mix(in srgb, var(--chuanshu-accent) 55%, transparent), var(--chuanshu-accent));
 }
 .hero .levelbar__skills em {
@@ -1445,6 +1447,8 @@ function submitInvite() {
 .hero__settle {
   flex: none;
   padding: 6px 14px;
+  border: 1px solid var(--ui-surface-soft);
+
   border: 1px solid color-mix(in srgb, var(--ui-primary) 45%, transparent);
   border-radius: 999px;
   font-size: 11.5px;
@@ -1486,6 +1490,8 @@ function submitInvite() {
   display: block;
   height: 100%;
   border-radius: inherit;
+  background: linear-gradient(90deg, var(--chuanshu-accent), var(--chuanshu-accent));
+
   background: linear-gradient(90deg, color-mix(in srgb, var(--chuanshu-accent) 55%, transparent), var(--chuanshu-accent));
   transition: width 0.4s ease;
 }
@@ -1537,6 +1543,8 @@ function submitInvite() {
 }
 .crew__tag--coop {
   color: #2f7a5a;
+  background: rgba(47, 122, 90, 0.15);
+
   background: color-mix(in srgb, #2f7a5a 15%, transparent);
 }
 .crew__faces {
@@ -1561,6 +1569,8 @@ function submitInvite() {
   margin-left: 0;
 }
 .crew__face--self {
+  border-color: var(--chuanshu-accent);
+
   border-color: color-mix(in srgb, var(--chuanshu-accent) 70%, var(--ui-surface-solid));
   color: var(--chuanshu-accent);
 }
@@ -1591,6 +1601,8 @@ function submitInvite() {
   display: block;
   height: 100%;
   border-radius: inherit;
+  background: linear-gradient(90deg, var(--chuanshu-accent), var(--chuanshu-accent));
+
   background: linear-gradient(90deg, color-mix(in srgb, var(--chuanshu-accent) 62%, transparent), var(--chuanshu-accent));
   transition: width 0.6s ease;
 }
@@ -1631,6 +1643,8 @@ function submitInvite() {
 }
 .hero__tag--rest {
   color: #a8631a;
+  background: rgba(212, 136, 44, 0.16);
+
   background: color-mix(in srgb, #d4882c 16%, transparent);
 }
 .hero__tag--home {
@@ -1648,8 +1662,12 @@ function submitInvite() {
   gap: 11px;
   margin-bottom: 12px;
   padding: 11px 13px;
+  border: 1px solid var(--ui-border);
+
   border: 1px solid color-mix(in srgb, var(--ui-primary) 38%, var(--ui-border));
   border-radius: 12px;
+  background: var(--ui-surface-solid);
+
   background: color-mix(in srgb, var(--ui-primary) 7%, var(--ui-surface-solid));
 }
 .settle__badge {
@@ -1662,7 +1680,11 @@ function submitInvite() {
   font-size: 15px;
   font-weight: 700;
   color: var(--ui-primary);
+  background: var(--ui-surface-solid);
+
   background: color-mix(in srgb, var(--ui-primary) 14%, var(--ui-surface-solid));
+  border: 1px solid var(--ui-surface-soft);
+
   border: 1px solid color-mix(in srgb, var(--ui-primary) 30%, transparent);
 }
 .settle__body {
@@ -1703,6 +1725,8 @@ function submitInvite() {
 }
 .settle__items span {
   color: var(--ui-primary);
+  border-color: var(--ui-surface-soft);
+
   border-color: color-mix(in srgb, var(--ui-primary) 30%, transparent);
 }
 .settle__btn {
@@ -1727,8 +1751,14 @@ function submitInvite() {
   gap: 10px;
   margin-bottom: 12px;
   padding: 10px 12px;
+  border: 1px solid var(--ui-border);
+
   border: 1px solid color-mix(in srgb, #c9a227 40%, var(--ui-border));
   border-radius: 12px;
+  background: linear-gradient(100deg,
+    rgb(246, 230, 182),
+    var(--ui-surface-solid));
+
   background: linear-gradient(100deg,
     color-mix(in srgb, #f6e6b6 55%, var(--ui-surface-solid)),
     var(--ui-surface-solid));
@@ -1744,6 +1774,8 @@ function submitInvite() {
   font-weight: 700;
   color: #8a6a12;
   background: #fff8e2;
+  border: 1px solid rgba(201, 162, 39, 0.38);
+
   border: 1px solid color-mix(in srgb, #c9a227 38%, transparent);
 }
 .mailbox__text {
@@ -1869,6 +1901,8 @@ function submitInvite() {
   border-radius: 999px;
   font-size: 10.5px;
   color: #8a6a12;
+  background: rgb(246, 230, 182);
+
   background: color-mix(in srgb, #f6e6b6 62%, var(--ui-surface-solid));
 }
 .picker,
@@ -1880,6 +1914,8 @@ function submitInvite() {
   box-shadow: var(--ui-shadow-sm);
 }
 .picker {
+  border-top: 3px solid var(--ui-primary);
+
   border-top: 3px solid color-mix(in srgb, var(--ui-primary) 74%, var(--chuanshu-accent));
 }
 .picker__head {
@@ -1927,8 +1963,14 @@ function submitInvite() {
   transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
 }
 .picker__grid .pick--on {
+  border-color: var(--chuanshu-accent);
+
   border-color: color-mix(in srgb, var(--chuanshu-accent) 50%, var(--ui-border));
+  background: var(--chuanshu-accent-soft);
+
   background: color-mix(in srgb, var(--chuanshu-accent-soft) 52%, var(--ui-surface-solid));
+  box-shadow: 0 0 0 2px var(--ui-surface-soft);
+
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--chuanshu-accent) 10%, transparent);
 }
 .picker__foot {
@@ -1975,6 +2017,8 @@ function submitInvite() {
   gap: 8px;
   margin: 0 0 10px;
   padding: 6px 11px;
+  border: 1px solid var(--ui-surface-soft);
+
   border: 1px solid color-mix(in srgb, var(--chuanshu-accent) 26%, transparent);
   border-radius: 9px;
   font-size: 11.5px;
@@ -1998,6 +2042,8 @@ function submitInvite() {
 .coop__off {
   flex: none;
   padding: 2px 8px;
+  border: 1px solid var(--ui-surface-soft);
+
   border: 1px solid color-mix(in srgb, var(--chuanshu-accent) 32%, transparent);
   border-radius: 999px;
   font-size: 10.5px;
@@ -2006,6 +2052,8 @@ function submitInvite() {
   cursor: pointer;
 }
 .coop__off:hover {
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--chuanshu-accent) 12%, transparent);
 }
 .field {
@@ -2143,8 +2191,14 @@ function submitInvite() {
   transform: translateY(-1px);
 }
 .pick--on {
+  border-color: var(--chuanshu-accent);
+
   border-color: color-mix(in srgb, var(--chuanshu-accent) 62%, var(--ui-border));
+  background: var(--chuanshu-accent-soft);
+
   background: color-mix(in srgb, var(--chuanshu-accent-soft) 68%, var(--ui-surface-solid));
+  box-shadow: 0 0 0 2px var(--ui-surface-soft);
+
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--chuanshu-accent) 18%, transparent);
 }
 .pick__stock {
@@ -2183,6 +2237,8 @@ function submitInvite() {
 }
 .pick--off .pick__art,
 .pick--lock .pick__art {
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--ui-border) 30%, var(--ui-surface-soft));
 }
 /* 文字只弱化、不发糊：用 color 而不是整块 filter，徽章还得读得出来 */
@@ -2210,20 +2266,32 @@ function submitInvite() {
 /* 旅行中：蓝色，图片保持彩色 */
 .pick--trip {
   cursor: default;
+  border-color: var(--ui-border);
+
   border-color: color-mix(in srgb, #3d7ea6 40%, var(--ui-border));
+  background: var(--ui-surface-solid);
+
   background: color-mix(in srgb, #3d7ea6 8%, var(--ui-surface-solid));
 }
 .pick--trip .badge--busy {
   color: #3d7ea6;
+  background: rgba(61, 126, 166, 0.16);
+
   background: color-mix(in srgb, #3d7ea6 16%, transparent);
 }
 .pick--trip .pick__art {
+  border: 1px solid rgba(61, 126, 166, 0.26);
+
   border: 1px solid color-mix(in srgb, #3d7ea6 26%, transparent);
 }
 /* 守护中：琥珀，图片保持彩色 */
 .pick--guard {
   cursor: default;
+  border-color: var(--ui-border);
+
   border-color: color-mix(in srgb, #b4762b 44%, var(--ui-border));
+  background: var(--ui-surface-solid);
+
   background: color-mix(in srgb, #b4762b 10%, var(--ui-surface-solid));
 }
 /* 休息 / 疲劳：不能出游，但仍能「启用看护」。卡壳已跟不可选统一（灰底 + 实线），
@@ -2235,6 +2303,8 @@ function submitInvite() {
 }
 /* 卡上有可执行动作时，hover 用主色边框，提示「这里能操作」 */
 .pick--action:hover {
+  border-color: var(--ui-border);
+
   border-color: color-mix(in srgb, var(--chuanshu-accent) 42%, var(--ui-border));
 }
 .pick__art {
@@ -2327,6 +2397,8 @@ function submitInvite() {
 }
 .badge--ok {
   color: #2f7a5a;
+  background: rgba(47, 122, 90, 0.14);
+
   background: color-mix(in srgb, #2f7a5a 14%, transparent);
 }
 /* 休息倒计时：数字等宽，秒数跳动时宽度不抖 */
@@ -2335,6 +2407,8 @@ function submitInvite() {
 }
 .badge--guard {
   color: #b4762b;
+  background: rgba(180, 118, 43, 0.16);
+
   background: color-mix(in srgb, #b4762b 16%, transparent);
 }
 .badge--busy {
@@ -2360,22 +2434,38 @@ function submitInvite() {
   transition: background 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease, color 0.15s ease;
 }
 .pick__recall {
+  border: 1px solid rgba(180, 118, 43, 0.52);
+
   border: 1px solid color-mix(in srgb, #b4762b 52%, transparent);
   color: #b4762b;
+  background: var(--ui-surface-solid);
+
   background: color-mix(in srgb, #b4762b 13%, var(--ui-surface-solid));
 }
 .pick__recall:hover:not(:disabled) {
+  background: var(--ui-surface-solid);
+
   background: color-mix(in srgb, #b4762b 22%, var(--ui-surface-solid));
+  box-shadow: 0 2px 8px rgba(180, 118, 43, 0.24);
+
   box-shadow: 0 2px 8px color-mix(in srgb, #b4762b 24%, transparent);
   transform: translateY(-1px);
 }
 .pick__guard {
+  border: 1px solid var(--chuanshu-accent);
+
   border: 1px solid color-mix(in srgb, var(--chuanshu-accent) 52%, transparent);
   color: var(--chuanshu-accent);
+  background: var(--ui-surface-solid);
+
   background: color-mix(in srgb, var(--chuanshu-accent) 13%, var(--ui-surface-solid));
 }
 .pick__guard:hover:not(:disabled) {
+  background: var(--ui-surface-solid);
+
   background: color-mix(in srgb, var(--chuanshu-accent) 22%, var(--ui-surface-solid));
+  box-shadow: 0 2px 8px var(--ui-surface-soft);
+
   box-shadow: 0 2px 8px color-mix(in srgb, var(--chuanshu-accent) 26%, transparent);
   transform: translateY(-1px);
 }
@@ -2394,8 +2484,12 @@ function submitInvite() {
   gap: 12px;
   margin: 0 0 14px;
   padding: 9px 12px;
+  border: 1px dashed var(--ui-border);
+
   border: 1px dashed color-mix(in srgb, var(--chuanshu-accent) 34%, var(--ui-border));
   border-radius: 11px;
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--chuanshu-accent-soft) 42%, transparent);
 }
 .portion__label {
@@ -2474,8 +2568,12 @@ function submitInvite() {
   gap: 12px;
   margin-top: 4px;
   padding: 9px 10px 9px 14px;
+  border: 1px solid var(--ui-surface-soft);
+
   border: 1px solid color-mix(in srgb, var(--chuanshu-accent) 26%, transparent);
   border-radius: 14px;
+  background: var(--ui-surface);
+
   background: color-mix(in srgb, var(--ui-surface, #fff) 90%, transparent);
   backdrop-filter: blur(10px);
   box-shadow: 0 10px 30px rgba(31, 41, 51, 0.16);
@@ -2495,6 +2593,8 @@ function submitInvite() {
   font-style: normal;
   font-weight: 600;
   color: var(--chuanshu-accent);
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--chuanshu-accent) 12%, transparent);
   white-space: nowrap;
 }
@@ -2505,6 +2605,8 @@ function submitInvite() {
 }
 .picker__chip--time {
   background: transparent;
+  border: 1px dashed var(--ui-surface-soft);
+
   border: 1px dashed color-mix(in srgb, var(--chuanshu-accent) 40%, transparent);
 }
 .picker__summary-empty {
@@ -2539,6 +2641,8 @@ function submitInvite() {
   gap: 10px;
   margin: 0 0 12px;
   padding: 7px 12px;
+  border: 1px solid var(--ui-surface-soft);
+
   border: 1px solid color-mix(in srgb, var(--chuanshu-accent) 26%, transparent);
   border-radius: 9px;
   font-size: 11.5px;
@@ -2560,9 +2664,13 @@ function submitInvite() {
   align-items: center;
   gap: 6px;
   padding: 22px 16px;
+  border: 1px dashed var(--ui-border);
+
   border: 1px dashed color-mix(in srgb, var(--chuanshu-accent) 30%, var(--ui-border));
   border-radius: 10px;
   text-align: center;
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--chuanshu-accent-soft) 48%, transparent);
 }
 .locked__mark {
@@ -2598,6 +2706,8 @@ function submitInvite() {
   padding: 12px;
   border: 1px solid var(--ui-border);
   border-radius: 14px;
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--ui-surface-soft) 62%, var(--ui-surface-solid));
 }
 .company__col:first-child {
@@ -2663,7 +2773,11 @@ function submitInvite() {
   border-color: var(--ui-border-strong);
 }
 .person--linked {
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--chuanshu-accent-soft) 46%, var(--ui-surface-soft));
+  border-color: var(--ui-border);
+
   border-color: color-mix(in srgb, var(--chuanshu-accent) 24%, var(--ui-border));
 }
 .person__avatar {
@@ -2767,6 +2881,8 @@ function submitInvite() {
 }
 .mini--primary:disabled {
   color: #fff;
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--chuanshu-accent) 42%, var(--ui-surface-soft));
   cursor: not-allowed;
 }
@@ -2804,6 +2920,8 @@ function submitInvite() {
 }
 .company__search:focus {
   width: 148px;
+  border-color: var(--chuanshu-accent);
+
   border-color: color-mix(in srgb, var(--chuanshu-accent) 52%, var(--ui-border));
 }
 .company__search::-webkit-search-cancel-button {
@@ -2826,6 +2944,8 @@ function submitInvite() {
 }
 .company__uid--on {
   color: var(--chuanshu-accent);
+  border-color: var(--ui-border);
+
   border-color: color-mix(in srgb, var(--chuanshu-accent) 46%, var(--ui-border));
   background: var(--chuanshu-accent-soft);
 }
@@ -2846,6 +2966,8 @@ function submitInvite() {
   outline: none;
 }
 .company__input:focus {
+  border-color: var(--chuanshu-accent);
+
   border-color: color-mix(in srgb, var(--chuanshu-accent) 52%, var(--ui-border));
 }
 
@@ -2857,6 +2979,8 @@ function submitInvite() {
   display: grid;
   place-items: center;
   padding: 16px;
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--ui-ink) 38%, transparent);
   -webkit-backdrop-filter: blur(5px);
   backdrop-filter: blur(5px);
@@ -2929,8 +3053,12 @@ function submitInvite() {
   align-self: center;
   margin-left: auto;
   padding: 5px 10px;
+  border: 1px solid var(--chuanshu-accent);
+
   border: 1px solid color-mix(in srgb, var(--chuanshu-accent) 52%, var(--ui-border));
   border-radius: 999px;
+  background: var(--ui-surface-solid);
+
   background: color-mix(in srgb, var(--chuanshu-accent) 10%, var(--ui-surface-solid));
   color: var(--chuanshu-accent);
   font-size: 10.5px;

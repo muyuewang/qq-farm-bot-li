@@ -78,6 +78,8 @@ const showRefreshPrompt = computed(() => !showReconnect.value && route.name !== 
 
 .panel-status-pill--action {
   cursor: pointer;
+  border-color: var(--ui-border);
+
   border-color: color-mix(in srgb, var(--ui-primary) 42%, var(--ui-border));
   transition:
     transform 0.16s ease,
@@ -86,6 +88,8 @@ const showRefreshPrompt = computed(() => !showReconnect.value && route.name !== 
 }
 
 .panel-status-pill--action:hover {
+  border-color: var(--ui-primary);
+
   border-color: color-mix(in srgb, var(--ui-primary) 65%, var(--ui-border));
   transform: translateY(-1px);
 }

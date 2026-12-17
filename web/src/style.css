@@ -54,6 +54,8 @@ textarea * {
   --ui-blue-soft: #eaf2f5;
   --ui-bg-glow: rgba(214, 236, 214, 0.75);
   --ui-bg-glow-2: rgba(222, 236, 240, 0.6);
+  --chrome-bg: var(--ui-bg);
+
   --chrome-bg: color-mix(in srgb, var(--ui-bg) 96%, transparent);
   --ui-table-head: #edf2eb;
   --ui-radius-control: 10px;
@@ -257,6 +259,8 @@ textarea * {
   --glass-highlight: rgba(255, 255, 255, 0.03);
   --ui-bg-glow: rgba(91, 189, 136, 0.045);
   --ui-bg-glow-2: rgba(130, 182, 214, 0.035);
+  --chrome-bg: var(--ui-bg);
+
   --chrome-bg: color-mix(in srgb, var(--ui-bg) 94%, transparent);
   --ui-table-head: #242a32;
   --yshf-accent: #f09062;
@@ -292,6 +296,8 @@ textarea * {
 
 .dark .base-button.n-button--default-type.n-button--secondary {
   --n-color: var(--ui-surface-strong) !important;
+  --n-color-hover: var(--ui-surface-strong) !important;
+
   --n-color-hover: color-mix(in srgb, var(--ui-surface-strong) 80%, var(--ui-primary)) !important;
   --n-color-pressed: var(--ui-primary-soft) !important;
 }
@@ -568,6 +574,8 @@ th {
   --n-color: var(--glass-input) !important;
   --n-color-focus: var(--glass-input) !important;
   --n-border: 1px solid var(--glass-border) !important;
+  --n-border-hover: 1px solid var(--theme-primary) !important;
+
   --n-border-hover: 1px solid color-mix(in srgb, var(--theme-primary) 52%, var(--glass-border)) !important;
   --n-border-focus: 1px solid var(--theme-primary) !important;
 }
@@ -1148,6 +1156,8 @@ select:focus-visible {
 .dark .border-teal-100:not([class*='dark:border-']),
 .dark .border-teal-200:not([class*='dark:border-']),
 .dark .border-teal-300:not([class*='dark:border-']) {
+  border-color: var(--ui-surface-soft) !important;
+
   border-color: color-mix(in srgb, var(--ui-primary) 32%, transparent) !important;
 }
 
@@ -1184,6 +1194,8 @@ select:focus-visible {
 .dark .border-orange-100:not([class*='dark:border-']),
 .dark .border-orange-200:not([class*='dark:border-']),
 .dark .border-orange-300:not([class*='dark:border-']) {
+  border-color: var(--ui-surface-soft) !important;
+
   border-color: color-mix(in srgb, var(--ui-warning) 32%, transparent) !important;
 }
 
@@ -1220,6 +1232,8 @@ select:focus-visible {
 .dark .border-pink-100:not([class*='dark:border-']),
 .dark .border-pink-200:not([class*='dark:border-']),
 .dark .border-pink-300:not([class*='dark:border-']) {
+  border-color: var(--ui-surface-soft) !important;
+
   border-color: color-mix(in srgb, var(--ui-danger) 32%, transparent) !important;
 }
 
@@ -1265,6 +1279,8 @@ select:focus-visible {
 .dark .border-fuchsia-100:not([class*='dark:border-']),
 .dark .border-fuchsia-200:not([class*='dark:border-']),
 .dark .border-fuchsia-300:not([class*='dark:border-']) {
+  border-color: var(--ui-surface-soft) !important;
+
   border-color: color-mix(in srgb, var(--ui-violet) 32%, transparent) !important;
 }
 
@@ -1301,6 +1317,8 @@ select:focus-visible {
 .dark .border-cyan-100:not([class*='dark:border-']),
 .dark .border-cyan-200:not([class*='dark:border-']),
 .dark .border-cyan-300:not([class*='dark:border-']) {
+  border-color: var(--ui-surface-soft) !important;
+
   border-color: color-mix(in srgb, var(--ui-blue) 32%, transparent) !important;
 }
 
@@ -1343,6 +1361,8 @@ select:focus-visible {
 }
 
 .dark .dark\:bg-gray-600 {
+  background-color: var(--ui-surface-soft) !important;
+
   background-color: color-mix(in srgb, var(--ui-surface-soft) 70%, #ffffff 8%) !important;
 }
 

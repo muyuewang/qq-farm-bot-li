@@ -123,6 +123,8 @@ function confirm() { emit('confirm', Math.max(1, Math.min(maxCount.value, count.
   font-size: 11px;
   font-weight: var(--fw-600);
   line-height: 18px;
+  /* iOS 16.0 不支持 color-mix：内联 style 被忽略时用中性软底，文字色仍由内联 var() 提供 */
+  background: var(--ui-surface-soft);
 }
 .buy-item__owned { font-size: 11px; color: #2a9d4b; }
 .buy-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }

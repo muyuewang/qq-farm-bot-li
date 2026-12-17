@@ -508,6 +508,8 @@ function openActivity(activity: ActivityDirectoryItemDto) {
   align-items: center;
   gap: 8px;
   padding: 6px 12px 6px 8px;
+  border: 1px solid var(--ui-border);
+
   border: 1px solid color-mix(in srgb, var(--ui-warning) 22%, var(--ui-border));
   border-radius: 999px;
   color: var(--ui-ink);
@@ -606,6 +608,8 @@ function openActivity(activity: ActivityDirectoryItemDto) {
   overflow: hidden;
   border: 1px solid var(--ui-border);
   border-radius: 12px;
+  background: var(--ui-surface);
+
   background: color-mix(in srgb, var(--ui-surface) 70%, transparent);
   list-style: none;
 }
@@ -775,6 +779,8 @@ function openActivity(activity: ActivityDirectoryItemDto) {
 
 .activity-entry--ended {
   border-color: rgba(89, 102, 97, 0.18);
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--ui-surface-soft) 70%, transparent);
 }
 

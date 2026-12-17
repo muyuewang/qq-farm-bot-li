@@ -291,6 +291,9 @@ function select(city: TravelCityDto) {
   padding: 14px;
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-card);
+  background: radial-gradient(circle at 12% 8%, rgba(127, 176, 105, 0.14), transparent 58%),
+    var(--ui-surface-solid);
+
   background:
     radial-gradient(circle at 12% 8%, color-mix(in srgb, #7fb069 14%, transparent), transparent 58%),
     var(--ui-surface-solid);
@@ -303,6 +306,8 @@ function select(city: TravelCityDto) {
   justify-content: center;
   min-width: 0;
   min-height: 460px;
+  border: 1px solid var(--ui-border);
+
   border: 1px solid color-mix(in srgb, var(--ui-primary) 14%, var(--ui-border));
   border-radius: 14px;
   background: radial-gradient(ellipse at center, #edf2df 0%, #dfe6cf 72%);
@@ -371,6 +376,9 @@ function select(city: TravelCityDto) {
 }
 .pin--on img,
 .pin--on .pin__fallback {
+  box-shadow: 0 0 0 3px var(--ui-primary),
+    0 6px 16px rgb(60 42 18 / 28%);
+
   box-shadow:
     0 0 0 3px color-mix(in srgb, var(--ui-primary) 72%, transparent),
     0 6px 16px rgb(60 42 18 / 28%);
@@ -530,10 +538,16 @@ function select(city: TravelCityDto) {
   box-shadow: var(--ui-shadow-md);
 }
 .city--on {
+  border-color: var(--ui-primary);
+
   border-color: color-mix(in srgb, var(--ui-primary) 54%, var(--ui-border));
+  box-shadow: 0 0 0 2px var(--ui-primary-soft), var(--ui-shadow-sm);
+
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-primary) 10%, transparent), var(--ui-shadow-sm);
 }
 .city--hidden {
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--ui-surface-soft) 62%, var(--ui-surface-solid));
   border-style: dashed;
 }

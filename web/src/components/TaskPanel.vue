@@ -109,7 +109,7 @@ function formatTaskProgress(task: any) {
         <div
           v-if="!currentAccountId"
           class="flex flex-col items-center justify-center gap-3 rounded-xl py-8 text-center"
-          style="background: color-mix(in srgb, var(--theme-bg, #fff) 90%, var(--theme-primary, #3b82f6))"
+          style="background: var(--theme-bg, #fff); background: color-mix(in srgb, var(--theme-bg, #fff) 90%, var(--theme-primary, #3b82f6))"
         >
           <div class="i-carbon-user-avatar text-3xl" style="opacity: 0.5" />
           <div>
@@ -124,7 +124,7 @@ function formatTaskProgress(task: any) {
         <div
           v-else-if="!isConnected"
           class="flex flex-col items-center justify-center gap-3 rounded-xl py-8 text-center"
-          style="background: color-mix(in srgb, var(--theme-bg, #fff) 90%, var(--theme-primary, #3b82f6))"
+          style="background: var(--theme-bg, #fff); background: color-mix(in srgb, var(--theme-bg, #fff) 90%, var(--theme-primary, #3b82f6))"
         >
           <div class="i-carbon-connection-signal-off text-3xl" style="opacity: 0.5" />
           <div>

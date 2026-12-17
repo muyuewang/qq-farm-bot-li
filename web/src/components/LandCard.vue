@@ -1014,6 +1014,8 @@ function markMutantIconFailed(effect: any) {
 }
 
 .land-details-link:focus-visible {
+  outline: 2px solid var(--ui-primary);
+
   outline: 2px solid color-mix(in srgb, var(--ui-primary) 55%, transparent);
   outline-offset: 1px;
 }
@@ -1129,8 +1131,12 @@ function markMutantIconFailed(effect: any) {
    深灰卡面 + 等级色的顶部渐变和描边区分土地等级；带上 .land-card 以压过上方的浅色土地规则。 */
 .dark .land-card {
   --land-tint: #9aa3ad;
+  border-color: var(--ui-surface-soft);
+
   border-color: color-mix(in srgb, var(--land-tint) 30%, transparent);
   color: var(--ui-ink);
+  background: linear-gradient(180deg, rgb(29, 34, 40) 0%, #1a1f25 62%);
+
   background: linear-gradient(180deg, color-mix(in srgb, var(--land-tint) 13%, #1d2228) 0%, #1a1f25 62%);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
@@ -1158,12 +1164,16 @@ function markMutantIconFailed(effect: any) {
   color: var(--ui-muted);
 }
 .dark .land-card.land-harvestable {
+  border-color: var(--ui-primary);
+
   border-color: color-mix(in srgb, var(--ui-primary) 55%, transparent);
   box-shadow:
     inset 0 3px 0 var(--ui-primary),
     0 1px 2px rgba(0, 0, 0, 0.3);
 }
 .dark .land-card.land-stealable {
+  border-color: var(--ui-violet);
+
   border-color: color-mix(in srgb, var(--ui-violet) 55%, transparent);
   box-shadow:
     inset 0 3px 0 var(--ui-violet),
@@ -1195,6 +1205,8 @@ function markMutantIconFailed(effect: any) {
 }
 .dark .land-card .selection-cue__label {
   color: var(--ui-primary);
+  border-color: var(--ui-surface-soft);
+
   border-color: color-mix(in srgb, var(--ui-primary) 30%, transparent);
   background: #20262d;
   box-shadow: none;

@@ -943,6 +943,8 @@ function collectionRarityColor(rarity: number) {
 }
 .memory__body--cards > .memory__side > .panel {
   padding: 13px;
+  background: var(--ui-surface-solid);
+
   background: color-mix(in srgb, var(--ui-surface-soft) 42%, var(--ui-surface-solid));
   box-shadow: none;
 }
@@ -1058,6 +1060,9 @@ function collectionRarityColor(rarity: number) {
   position: relative;
   aspect-ratio: 16 / 11;
   overflow: hidden;
+  background: radial-gradient(circle at 26% 22%, var(--ui-surface-soft), transparent 62%),
+    linear-gradient(150deg, var(--ui-surface-solid), var(--ui-surface-soft));
+
   background:
     radial-gradient(circle at 26% 22%, color-mix(in srgb, var(--card-tone) 45%, transparent), transparent 62%),
     linear-gradient(150deg, color-mix(in srgb, var(--card-tone) 24%, var(--ui-surface-solid)), var(--ui-surface-soft));
@@ -1076,12 +1081,16 @@ function collectionRarityColor(rarity: number) {
   place-items: center;
   font-size: 44px;
   font-weight: 700;
+  color: var(--card-tone);
+
   color: color-mix(in srgb, var(--card-tone) 42%, transparent);
   content: '';
 }
 .card__watermark::after {
   content: var(--card-initial);
   letter-spacing: 2px;
+  text-shadow: 0 2px 8px var(--ui-surface-soft);
+
   text-shadow: 0 2px 8px color-mix(in srgb, var(--card-tone) 26%, transparent);
 }
 .card__stars {
@@ -1093,6 +1102,8 @@ function collectionRarityColor(rarity: number) {
   font-size: 10px;
   letter-spacing: 1px;
   color: #fff;
+  background: var(--card-tone);
+
   background: color-mix(in srgb, var(--card-tone) 82%, #000 6%);
 }
 /* 新收录未查看的角标（卡册 field 3 = 1） */
@@ -1294,8 +1305,12 @@ function collectionRarityColor(rarity: number) {
   gap: 9px;
   margin: 0 0 12px;
   padding: 8px 11px;
+  border: 1px dashed var(--ui-border);
+
   border: 1px dashed color-mix(in srgb, var(--chuanshu-accent) 32%, var(--ui-border));
   border-radius: 10px;
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--chuanshu-accent-soft) 40%, transparent);
 }
 .chip__art {
@@ -1362,6 +1377,8 @@ function collectionRarityColor(rarity: number) {
 }
 .collect:hover {
   transform: translateY(-1px);
+  border-color: var(--ui-border);
+
   border-color: color-mix(in srgb, var(--collect-tone) 40%, var(--ui-border));
 }
 .collect__art {
@@ -1371,6 +1388,10 @@ function collectionRarityColor(rarity: number) {
   aspect-ratio: 1 / 1;
   border-radius: 10px;
   overflow: hidden;
+  background: radial-gradient(circle at 50% 38%,
+    var(--ui-surface-soft),
+    var(--ui-surface-soft));
+
   background: radial-gradient(circle at 50% 38%,
     color-mix(in srgb, var(--collect-tone) 22%, transparent),
     color-mix(in srgb, var(--collect-tone) 8%, transparent));
@@ -1383,6 +1404,8 @@ function collectionRarityColor(rarity: number) {
 .collect__mark {
   font-size: 22px;
   font-weight: 700;
+  color: var(--collect-tone);
+
   color: color-mix(in srgb, var(--collect-tone) 60%, var(--ui-subtle));
 }
 .collect__name {
@@ -1395,7 +1418,11 @@ function collectionRarityColor(rarity: number) {
   color: var(--ui-subtle);
 }
 .collect--owned {
+  border-color: var(--ui-border);
+
   border-color: color-mix(in srgb, var(--collect-tone) 46%, var(--ui-border));
+  background: var(--ui-surface-solid);
+
   background: color-mix(in srgb, var(--collect-tone) 10%, var(--ui-surface-solid));
 }
 .collect--owned .collect__state {
@@ -1456,6 +1483,8 @@ function collectionRarityColor(rarity: number) {
   font-size: 17px;
   line-height: 1;
   color: var(--ui-muted);
+  background: var(--ui-surface-solid);
+
   background: color-mix(in srgb, var(--ui-surface-solid) 82%, transparent);
   cursor: pointer;
 }
@@ -1469,6 +1498,9 @@ function collectionRarityColor(rarity: number) {
   place-items: center;
   flex: none;
   width: 210px;
+  background: radial-gradient(circle at 50% 42%, var(--ui-surface-soft), transparent 68%),
+    linear-gradient(160deg, var(--ui-surface-soft), var(--ui-surface-soft));
+
   background:
     radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--collect-tone) 30%, transparent), transparent 68%),
     linear-gradient(160deg, color-mix(in srgb, var(--collect-tone) 14%, var(--ui-surface-soft)), var(--ui-surface-soft));
@@ -1477,6 +1509,8 @@ function collectionRarityColor(rarity: number) {
   width: 84%;
   height: 84%;
   object-fit: contain;
+  filter: drop-shadow(0 10px 18px var(--ui-surface-soft));
+
   filter: drop-shadow(0 10px 18px color-mix(in srgb, var(--collect-tone) 26%, transparent));
 }
 .sview__star {
@@ -1489,6 +1523,8 @@ function collectionRarityColor(rarity: number) {
   font-size: 11px;
   letter-spacing: 2px;
   color: #fff;
+  background: var(--collect-tone);
+
   background: color-mix(in srgb, var(--collect-tone) 78%, #000 8%);
 }
 .sview__body {
@@ -1511,7 +1547,11 @@ function collectionRarityColor(rarity: number) {
   padding: 2px 9px;
   border-radius: 999px;
   font-size: 10.5px;
+  color: var(--collect-tone);
+
   color: color-mix(in srgb, var(--collect-tone) 86%, #000 10%);
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--collect-tone) 14%, transparent);
 }
 .sview__tag--soft {
@@ -1520,6 +1560,8 @@ function collectionRarityColor(rarity: number) {
 }
 .sview__tag--hold {
   color: var(--chuanshu-accent, #c96a35);
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--chuanshu-accent, #c96a35) 12%, transparent);
 }
 .sview__tag--active {
@@ -1607,12 +1649,16 @@ function collectionRarityColor(rarity: number) {
   font-weight: var(--fw-600);
   line-height: 18px;
   color: var(--rarity-accent);
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--rarity-accent) 13%, transparent);
 }
 .sview__effect {
   margin: 0;
   font-size: 12px;
   font-weight: 600;
+  color: var(--collect-tone);
+
   color: color-mix(in srgb, var(--collect-tone) 78%, var(--ui-ink));
 }
 .sview__desc {
@@ -1826,7 +1872,11 @@ function collectionRarityColor(rarity: number) {
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 .share__btn:hover:not(:disabled) {
+  border-color: var(--ui-border);
+
   border-color: color-mix(in srgb, var(--collect-tone) 45%, var(--ui-border));
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--collect-tone) 7%, var(--ui-surface-soft));
 }
 .share__btn:disabled {
@@ -1844,11 +1894,19 @@ function collectionRarityColor(rarity: number) {
   font-weight: 700;
 }
 .share__ico--gift {
+  color: rgb(78, 155, 95);
+
   color: color-mix(in srgb, #4e9b5f 86%, #000 10%);
+  background: rgba(78, 155, 95, 0.15);
+
   background: color-mix(in srgb, #4e9b5f 15%, transparent);
 }
 .share__ico--ask {
+  color: var(--collect-tone);
+
   color: color-mix(in srgb, var(--collect-tone) 88%, #000 8%);
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--collect-tone) 16%, transparent);
 }
 .share__text {
@@ -1894,15 +1952,21 @@ function collectionRarityColor(rarity: number) {
 .holders__act {
   flex: none;
   padding: 3px 9px;
+  border: 1px solid var(--ui-surface-soft);
+
   border: 1px solid color-mix(in srgb, var(--ui-ink) 16%, transparent);
   border-radius: 999px;
   font-size: 11px;
   line-height: 1.5;
   color: var(--ui-ink);
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--ui-ink) 4%, transparent);
   cursor: pointer;
 }
 .holders__act:hover:not(:disabled) {
+  border-color: var(--ui-accent);
+
   border-color: color-mix(in srgb, var(--ui-accent, #b98a3f) 60%, transparent);
   color: var(--ui-accent, #b98a3f);
 }
@@ -1919,6 +1983,8 @@ function collectionRarityColor(rarity: number) {
 .inbox {
   margin-top: 12px;
   padding-top: 10px;
+  border-top: 1px dashed var(--ui-surface-soft);
+
   border-top: 1px dashed color-mix(in srgb, var(--ui-ink) 12%, transparent);
 }
 .inbox__list {
@@ -1935,6 +2001,8 @@ function collectionRarityColor(rarity: number) {
   gap: 8px;
   padding: 6px 8px;
   border-radius: 9px;
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--ui-ink) 4%, transparent);
 }
 .inbox__tag {
@@ -1978,6 +2046,8 @@ function collectionRarityColor(rarity: number) {
   border-radius: 9px;
   font-size: 11px;
   color: var(--ui-ink);
+  background: rgba(185, 138, 63, 0.12);
+
   background: color-mix(in srgb, #b98a3f 12%, transparent);
 }
 /* 选人面板：叠在详情之上，固定高度内滚动，好友再多也不会把弹层撑破 */
@@ -2077,6 +2147,8 @@ function collectionRarityColor(rarity: number) {
   outline: none;
 }
 .picker__search input:focus {
+  border-color: var(--collect-tone);
+
   border-color: color-mix(in srgb, var(--collect-tone) 50%, var(--ui-border));
 }
 .picker__list {
@@ -2143,15 +2215,21 @@ function collectionRarityColor(rarity: number) {
 .picker__act {
   flex: none;
   padding: 3px 10px;
+  border: 1px solid var(--ui-surface-soft);
+
   border: 1px solid color-mix(in srgb, var(--ui-ink) 16%, transparent);
   border-radius: 999px;
   font-size: 10.5px;
   line-height: 1.5;
   color: var(--ui-ink);
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--ui-ink) 4%, transparent);
   cursor: pointer;
 }
 .picker__act:hover:not(:disabled) {
+  border-color: var(--collect-tone);
+
   border-color: color-mix(in srgb, var(--collect-tone) 55%, transparent);
   color: var(--collect-tone);
 }
@@ -2209,15 +2287,23 @@ function collectionRarityColor(rarity: number) {
   width: 100%;
   min-height: 84px;
   padding: 13px 15px;
+  border: 1px solid var(--ui-border);
+
   border: 1px solid color-mix(in srgb, #d8b98a 34%, var(--ui-border));
   border-radius: 14px;
+  background: linear-gradient(180deg, rgb(255, 253, 247), rgb(253, 246, 231));
+
   background: linear-gradient(180deg, color-mix(in srgb, #fffdf7 78%, var(--ui-surface-solid)), color-mix(in srgb, #fdf6e7 70%, var(--ui-surface-solid)));
   text-align: left;
   cursor: pointer;
   transition: box-shadow 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
 }
 .diary:hover {
+  border-color: rgb(181, 133, 74);
+
   border-color: color-mix(in srgb, #b5854a 52%, var(--ui-border));
+  box-shadow: 0 6px 16px rgba(120, 90, 45, 0.14);
+
   box-shadow: 0 6px 16px color-mix(in srgb, #785a2d 14%, transparent);
 }
 .diary:focus-visible {
@@ -2277,15 +2363,21 @@ function collectionRarityColor(rarity: number) {
   font-size: 9.5px;
   font-style: normal;
   color: #6f57ad;
+  background: rgba(139, 116, 201, 0.16);
+
   background: color-mix(in srgb, #8b74c9 16%, transparent);
 }
 .diary__stamp {
   flex: none;
   padding: 3px 7px;
+  border: 1px solid rgba(192, 138, 82, 0.46);
+
   border: 1px solid color-mix(in srgb, #c08a52 46%, transparent);
   border-radius: 50%;
   font-size: 8.5px;
   line-height: 1.1;
+  color: rgba(176, 123, 66, 0.82);
+
   color: color-mix(in srgb, #b07b42 82%, transparent);
   transform: rotate(-9deg);
 }
@@ -2403,6 +2495,8 @@ function collectionRarityColor(rarity: number) {
   border-radius: 999px;
   font-style: normal;
   color: #6f57ad;
+  background: rgba(139, 116, 201, 0.16);
+
   background: color-mix(in srgb, #8b74c9 16%, transparent);
 }
 .dview__text {

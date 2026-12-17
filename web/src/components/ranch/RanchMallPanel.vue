@@ -332,6 +332,8 @@ function priceCaption(good: RanchGood | null) {
 }
 
 .goods-card:hover {
+  border-color: var(--ui-border);
+
   border-color: color-mix(in srgb, var(--ui-primary) 30%, var(--ui-border));
 }
 
@@ -365,6 +367,8 @@ function priceCaption(good: RanchGood | null) {
   padding: 1px 6px;
   border-radius: 6px;
   color: var(--ui-primary);
+  background: var(--ui-primary-soft);
+
   background: color-mix(in srgb, var(--ui-primary) 12%, transparent);
   font-size: 11px;
   font-weight: var(--fw-600);
@@ -372,6 +376,8 @@ function priceCaption(good: RanchGood | null) {
 
 .goods-card__housing.is-shed {
   color: var(--ui-warning);
+  background: var(--ui-warning-soft);
+
   background: color-mix(in srgb, var(--ui-warning) 14%, transparent);
 }
 
