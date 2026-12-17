@@ -86,6 +86,8 @@ watch(() => props.image, () => failed.value = false)
 }
 
 .book-tile.is-interactive:hover {
+  border-color: var(--ui-border);
+
   border-color: color-mix(in srgb, var(--tile-accent, var(--ui-primary)) 40%, var(--ui-border));
   background: var(--ui-surface-strong);
 }

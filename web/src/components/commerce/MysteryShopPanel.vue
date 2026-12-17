@@ -233,6 +233,8 @@ onUnmounted(() => {
   width: 100%;
   max-width: 760px;
   overflow: hidden;
+  border: 1px solid var(--ui-border);
+
   border: 1px solid color-mix(in srgb, var(--ui-violet) 22%, var(--ui-border));
   border-radius: var(--ui-radius-card);
   background: var(--ui-surface);

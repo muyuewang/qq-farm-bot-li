@@ -881,6 +881,8 @@ async function copyToken() {
 .app-sidebar {
   color: var(--ui-ink);
   border-right: 1px solid var(--ui-border);
+  background: var(--ui-bg);
+
   background: color-mix(in srgb, var(--ui-bg) 84%, transparent);
   box-shadow:
     10px 0 32px rgba(55, 75, 61, 0.06),
@@ -960,6 +962,8 @@ async function copyToken() {
 
 .token-field__action:focus-visible,
 .token-reset:focus-visible {
+  outline: 2px solid var(--ui-primary);
+
   outline: 2px solid color-mix(in srgb, var(--ui-primary) 55%, transparent);
   outline-offset: 1px;
 }
@@ -987,11 +991,15 @@ async function copyToken() {
   border: 1px solid var(--ui-border);
   border-radius: 12px;
   color: var(--ui-ink);
+  background: var(--ui-surface-strong);
+
   background: color-mix(in srgb, var(--ui-surface-strong) 56%, transparent);
 }
 
 .sidebar-control:hover {
   border-color: var(--ui-border-strong);
+  background: var(--ui-surface-strong);
+
   background: color-mix(in srgb, var(--ui-surface-strong) 82%, transparent);
 }
 
@@ -999,6 +1007,8 @@ async function copyToken() {
 .sidebar-token__trigger:focus-visible,
 .sidebar-nav__link:focus-visible,
 .sidebar-footer__icon:focus-visible {
+  outline: 2px solid var(--ui-primary);
+
   outline: 2px solid color-mix(in srgb, var(--ui-primary) 55%, transparent);
   outline-offset: 2px;
 }
@@ -1017,6 +1027,8 @@ async function copyToken() {
 
 .sidebar-footer {
   border-top: 1px solid var(--ui-border);
+  background: var(--ui-bg-soft);
+
   background: color-mix(in srgb, var(--ui-bg-soft) 58%, transparent);
 }
 
@@ -1052,6 +1064,8 @@ async function copyToken() {
   bottom: 7px;
   width: 7px;
   height: 7px;
+  border: 1.5px solid var(--ui-bg);
+
   border: 1.5px solid color-mix(in srgb, var(--ui-bg) 96%, transparent);
   border-radius: 999px;
 }
@@ -1128,10 +1142,14 @@ nav a:hover {
 
 /* Dropdown active item */
 .bg-green-50 {
+  background-color: var(--ui-primary-soft) !important;
+
   background-color: color-mix(in srgb, var(--theme-primary) 10%, transparent) !important;
 }
 
 .dark\:bg-green-900\/10 {
+  background-color: var(--ui-primary-soft) !important;
+
   background-color: color-mix(in srgb, var(--theme-primary) 15%, transparent) !important;
 }
 
@@ -1141,6 +1159,8 @@ nav a:hover {
 }
 
 .farm-avatar-ring:hover {
+  box-shadow: 0 0 0 3px var(--ui-primary-soft);
+
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-primary) 18%, transparent);
 }
 

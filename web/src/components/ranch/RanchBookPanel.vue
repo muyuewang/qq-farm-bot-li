@@ -292,6 +292,8 @@ async function scrollToNext() {
 }
 
 .reward-row.is-claimable {
+  border-color: var(--ui-border);
+
   border-color: color-mix(in srgb, var(--ui-primary) 45%, var(--ui-border));
   background: var(--ui-primary-soft);
 }

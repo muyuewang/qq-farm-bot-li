@@ -194,9 +194,13 @@ function number(value: string | number) {
   box-shadow: var(--ui-shadow-md);
 }
 .tier--ready {
+  border-color: var(--ui-border);
+
   border-color: color-mix(in srgb, var(--chuanshu-accent) 46%, var(--ui-border));
 }
 .tier--claimed {
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--ui-surface-soft) 58%, var(--ui-surface-solid));
 }
 .tier__head {
@@ -271,6 +275,8 @@ function number(value: string | number) {
   font-size: 9.5px;
   font-weight: 700;
   color: var(--ui-ink);
+  background: var(--ui-surface-solid);
+
   background: color-mix(in srgb, var(--ui-surface-solid) 82%, transparent);
 }
 .lane__name {

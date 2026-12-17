@@ -415,16 +415,24 @@ async function onImportShareKey(gid: string, shareKey: string) {
   justify-content: space-between;
   gap: 8px;
   padding: 6px 10px;
+  border: 1px solid var(--ui-danger-soft);
+
   border: 1px solid color-mix(in srgb, var(--ui-danger) 20%, transparent);
   border-radius: 10px;
   color: var(--ui-danger);
+  background: var(--ui-danger-soft);
+
   background: color-mix(in srgb, var(--ui-danger-soft) 94%, transparent);
   font-size: 11px;
 }
 
 .yshf-view__message.success {
+  border-color: var(--ui-primary-soft);
+
   border-color: color-mix(in srgb, var(--ui-primary) 20%, transparent);
   color: var(--ui-primary);
+  background: var(--ui-primary-soft);
+
   background: color-mix(in srgb, var(--ui-primary-soft) 94%, transparent);
 }
 

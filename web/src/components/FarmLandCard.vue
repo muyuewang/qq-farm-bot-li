@@ -333,17 +333,25 @@ const ariaLabel = computed(() => {
   user-select: none;
 }
 .plot--interactive:hover {
+  border-color: var(--soil-line);
+
   border-color: color-mix(in srgb, var(--soil-ink) 45%, var(--soil-line));
   box-shadow: 0 4px 14px rgba(45, 66, 52, 0.1);
 }
 .plot--interactive:focus-visible {
+  outline: 2px solid var(--ui-primary);
+
   outline: 2px solid color-mix(in srgb, var(--ui-primary) 60%, transparent);
   outline-offset: 2px;
 }
 .plot--ripe {
+  border-color: var(--ui-primary);
+
   border-color: color-mix(in srgb, var(--ui-primary) 55%, var(--soil-line));
 }
 .plot--steal {
+  border-color: var(--ui-violet);
+
   border-color: color-mix(in srgb, var(--ui-violet) 55%, var(--soil-line));
 }
 .plot--dead {
@@ -360,6 +368,9 @@ const ariaLabel = computed(() => {
 .plot--selected,
 .plot--selected:hover {
   border-color: var(--ui-primary);
+  box-shadow: 0 0 0 2px var(--ui-primary-soft),
+    inset 0 0 0 1px var(--ui-primary);
+
   box-shadow:
     0 0 0 2px color-mix(in srgb, var(--ui-primary) 22%, transparent),
     inset 0 0 0 1px var(--ui-primary);
@@ -408,9 +419,13 @@ const ariaLabel = computed(() => {
   flex: none;
   margin-left: auto;
   place-items: center;
+  border: 1.5px solid var(--ui-border);
+
   border: 1.5px solid color-mix(in srgb, var(--ui-primary) 42%, var(--ui-border));
   border-radius: 50%;
   color: #fff;
+  background: var(--ui-surface-strong);
+
   background: color-mix(in srgb, var(--ui-surface-strong) 65%, transparent);
   font-size: 12px;
 }
@@ -447,6 +462,8 @@ const ariaLabel = computed(() => {
   filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.12));
 }
 .plot__placeholder {
+  color: var(--soil-ink);
+
   color: color-mix(in srgb, var(--soil-ink) 40%, transparent);
   font-size: 24px;
 }
@@ -502,6 +519,8 @@ const ariaLabel = computed(() => {
 }
 .plot__state.is-dead {
   color: var(--ui-muted);
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--ui-ink) 8%, transparent);
 }
 .plot__state.is-muted {
@@ -516,6 +535,8 @@ const ariaLabel = computed(() => {
   margin-top: 5px;
   overflow: hidden;
   border-radius: 999px;
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--soil-ink) 12%, transparent);
 }
 .plot__bar i {
@@ -616,6 +637,8 @@ const ariaLabel = computed(() => {
   padding: 0 5px;
   border-radius: 999px;
   color: var(--ui-muted);
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--ui-ink) 8%, transparent);
   font-size: 10px;
   font-weight: var(--fw-700);
@@ -634,7 +657,11 @@ const ariaLabel = computed(() => {
 /* 深色：深灰卡面，类型色只在顶部渐变、描边和类型标签上 */
 .dark .plot {
   --soil-tint: #9aa3ad;
+  border-color: var(--ui-surface-soft);
+
   border-color: color-mix(in srgb, var(--soil-tint) 28%, transparent);
+  background: linear-gradient(180deg, rgb(29, 34, 40) 0%, #1a1f25 70%);
+
   background: linear-gradient(180deg, color-mix(in srgb, var(--soil-tint) 12%, #1d2228) 0%, #1a1f25 70%);
   box-shadow: none;
 }
@@ -657,6 +684,8 @@ const ariaLabel = computed(() => {
 .dark .plot__soil,
 .dark .plot__joint {
   color: var(--soil-tint);
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--soil-tint) 15%, transparent);
 }
 .dark .plot__joint {

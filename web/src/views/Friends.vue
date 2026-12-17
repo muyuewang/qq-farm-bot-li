@@ -1527,6 +1527,8 @@ async function handleBatchAddKnownFriendGids() {
 }
 
 .friend-card.is-expanded {
+  border-color: var(--ui-border);
+
   border-color: color-mix(in srgb, var(--ui-primary) 32%, var(--ui-border));
 }
 
@@ -1541,10 +1543,14 @@ async function handleBatchAddKnownFriendGids() {
 }
 
 .friend-row:hover {
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--ui-surface-soft) 60%, transparent);
 }
 
 .friend-row:focus-visible {
+  outline: 2px solid var(--ui-primary);
+
   outline: 2px solid color-mix(in srgb, var(--ui-primary) 55%, transparent);
   outline-offset: -2px;
 }
@@ -1707,6 +1713,8 @@ async function handleBatchAddKnownFriendGids() {
 .friend-lands {
   padding: 16px;
   border-top: 1px solid var(--ui-border);
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--ui-surface-soft) 55%, transparent);
 }
 

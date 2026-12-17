@@ -984,6 +984,8 @@ const ranchFeedStages = [
   padding: 9px 11px;
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-strong);
+
   background: color-mix(in srgb, var(--ui-surface-strong) 58%, transparent);
 }
 
@@ -1001,14 +1003,20 @@ const ranchFeedStages = [
   gap: 12px;
   padding: 12px;
   border-radius: 8px;
+  background: var(--ui-surface-strong);
+
   background: color-mix(in srgb, var(--ui-surface-strong) 62%, transparent);
 }
 
 .automation-subpanel--green {
+  background: var(--ui-primary-soft);
+
   background: color-mix(in srgb, var(--ui-primary-soft) 70%, transparent);
 }
 
 .automation-subpanel--blue {
+  background: var(--ui-blue-soft);
+
   background: color-mix(in srgb, var(--ui-blue-soft) 55%, transparent);
 }
 
@@ -1065,6 +1073,8 @@ const ranchFeedStages = [
   padding: 12px;
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--ui-surface-soft) 78%, transparent);
 }
 
@@ -1173,10 +1183,14 @@ const ranchFeedStages = [
 }
 
 .travel-whitelist__row:not(.travel-whitelist__row--head):hover {
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--ui-primary-soft) 45%, transparent);
 }
 
 .travel-whitelist__row.is-picked {
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--ui-primary-soft) 28%, transparent);
 }
 

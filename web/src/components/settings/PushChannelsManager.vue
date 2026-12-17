@@ -656,6 +656,8 @@ function handleClearChannel() {
   padding: 10px 12px;
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-strong);
+
   background: color-mix(in srgb, var(--ui-surface-strong) 58%, transparent);
 }
 
@@ -670,16 +672,22 @@ function handleClearChannel() {
 }
 
 .push-channel-badge--active {
+  background: var(--ui-primary-soft);
+
   background: color-mix(in srgb, var(--ui-primary) 14%, transparent);
   color: var(--ui-primary);
 }
 
 .push-channel-badge--idle {
+  background: rgba(217, 119, 6, 0.14);
+
   background: color-mix(in srgb, #d97706 14%, transparent);
   color: #b45309;
 }
 
 .push-channel-badge--empty {
+  background: var(--ui-surface-strong);
+
   background: color-mix(in srgb, var(--ui-surface-strong) 75%, transparent);
   color: var(--ui-muted);
 }
@@ -697,6 +705,8 @@ function handleClearChannel() {
   padding: 9px 12px;
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-strong);
+
   background: color-mix(in srgb, var(--ui-surface-strong) 54%, transparent);
 }
 
@@ -757,6 +767,8 @@ function handleClearChannel() {
   color: var(--ui-muted);
   font-size: 12px;
   text-align: center;
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--ui-surface-strong) 36%, transparent);
   transition:
     border-color 0.15s ease,

@@ -653,7 +653,11 @@ watch(currentAccountId, () => {
 }
 
 .muge-item.is-ready {
+  border-color: var(--ui-border);
+
   border-color: color-mix(in srgb, var(--ui-primary) 45%, var(--ui-border));
+  background: var(--ui-primary-soft);
+
   background: color-mix(in srgb, var(--ui-primary-soft) 60%, var(--ui-surface));
 }
 
@@ -862,6 +866,8 @@ details:not([open]) > .muge-section__head > i {
 }
 
 .muge-option:hover:not(:disabled) {
+  border-color: var(--ui-border);
+
   border-color: color-mix(in srgb, var(--ui-primary) 40%, var(--ui-border));
   background: var(--ui-surface-soft);
 }

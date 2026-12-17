@@ -137,14 +137,14 @@ function formatGiftProgress(gift: any) {
       <div
         v-if="!hasDailyData"
         class="rounded-xl p-6 text-center text-sm"
-        style="background: color-mix(in srgb, var(--theme-bg, #fff) 90%, var(--theme-primary, #3b82f6)); color: var(--theme-text, #6b7280); opacity: 0.7"
+        style="background: var(--theme-bg, #fff); background: color-mix(in srgb, var(--theme-bg, #fff) 90%, var(--theme-primary, #3b82f6)); color: var(--theme-text, #6b7280); opacity: 0.7"
       >
         {{ emptyText }}
       </div>
       <div
         v-else-if="!gifts.length"
         class="rounded-xl p-6 text-center text-sm"
-        style="background: color-mix(in srgb, var(--theme-bg, #fff) 90%, var(--theme-primary, #3b82f6)); color: var(--theme-text, #6b7280); opacity: 0.7"
+        style="background: var(--theme-bg, #fff); background: color-mix(in srgb, var(--theme-bg, #fff) 90%, var(--theme-primary, #3b82f6)); color: var(--theme-text, #6b7280); opacity: 0.7"
       >
         {{ emptyText }}
       </div>

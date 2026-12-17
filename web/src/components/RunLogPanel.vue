@@ -484,7 +484,8 @@ function formatLogTime(timeStr: string) {
   .run-log-filters__buttons { grid-column: auto; }
 }
 .run-log-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; font-size: 12px; }
-.run-log-chip { border-radius: 9999px; padding: 3px 9px; font-size: 12px; background: color-mix(in srgb, var(--ui-primary) 12%, transparent); color: var(--ui-primary); }
+.run-log-chip { border-radius: 9999px; padding: 3px 9px; font-size: 12px; background: var(--ui-primary-soft);
+ background: color-mix(in srgb, var(--ui-primary) 12%, transparent); color: var(--ui-primary); }
 .run-log-chip-clear { margin-left: 4px; font-size: 12px; color: var(--ui-primary); }
 .run-log-scroll { min-height: 0; height: 100%; overflow-y: auto; padding: 6px; border-radius: var(--ui-radius-control); background: var(--ui-surface-soft); font-size: 13px; line-height: 1.55; }
 .run-log-list { position: relative; min-height: 0; }
@@ -498,16 +499,20 @@ function formatLogTime(timeStr: string) {
 .log-row__event::after { margin-left: 6px; color: var(--ui-subtle); content: '·'; }
 .log-row__repeat { display: inline-block; margin-left: 8px; padding: 0 6px; border-radius: 999px; background: var(--ui-surface-strong); color: var(--ui-muted); font-size: 11px; white-space: nowrap; cursor: pointer; }
 .log-row__repeat:hover { color: var(--ui-primary); }
-.run-log-expanded { margin: 0 8px 6px 40px; padding: 6px 8px; border-radius: 6px; background: color-mix(in srgb, var(--ui-surface-strong) 60%, transparent); }
+.run-log-expanded { margin: 0 8px 6px 40px; padding: 6px 8px; border-radius: 6px; background: var(--ui-surface-strong);
+ background: color-mix(in srgb, var(--ui-surface-strong) 60%, transparent); }
 .run-log-expanded__row { display: flex; gap: 10px; padding: 2px 0; font-size: 12px; }
 .run-log-expanded__path { color: var(--ui-muted); white-space: nowrap; }
 .log-row--success { border-left-color: var(--ui-primary); }
 .log-row--success.log-row--ranch { border-left-color: var(--ui-violet); }
-.log-row--warn { border-left-color: var(--ui-warning); background: color-mix(in srgb, var(--ui-warning-soft) 70%, transparent); }
+.log-row--warn { border-left-color: var(--ui-warning); background: var(--ui-warning-soft);
+ background: color-mix(in srgb, var(--ui-warning-soft) 70%, transparent); }
 .log-row--warn .log-row__tag { color: var(--ui-warning); }
-.log-row--error { border-left-color: var(--ui-danger); background: color-mix(in srgb, var(--ui-danger-soft) 80%, transparent); }
+.log-row--error { border-left-color: var(--ui-danger); background: var(--ui-danger-soft);
+ background: color-mix(in srgb, var(--ui-danger-soft) 80%, transparent); }
 .log-row--error .log-row__tag, .log-row--error .log-row__msg { color: var(--ui-danger); }
-.run-log-to-latest { position: absolute; right: 16px; bottom: 14px; display: flex; align-items: center; gap: 4px; padding: 5px 12px; border-radius: 999px; font-size: 12px; color: var(--ui-ink); background: color-mix(in srgb, var(--ui-surface-strong) 82%, transparent); border: 1px solid var(--ui-border); backdrop-filter: blur(4px); }
+.run-log-to-latest { position: absolute; right: 16px; bottom: 14px; display: flex; align-items: center; gap: 4px; padding: 5px 12px; border-radius: 999px; font-size: 12px; color: var(--ui-ink); background: var(--ui-surface-strong);
+ background: color-mix(in srgb, var(--ui-surface-strong) 82%, transparent); border: 1px solid var(--ui-border); backdrop-filter: blur(4px); }
 .run-log-to-latest:hover { background: var(--ui-surface-strong); }
 @media (max-width: 640px) {
   .log-row { grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; }

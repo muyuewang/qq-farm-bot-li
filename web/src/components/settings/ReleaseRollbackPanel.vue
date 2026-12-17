@@ -660,11 +660,17 @@ defineExpose({
 }
 
 .release-item--active {
+  border-color: var(--ui-border);
+
   border-color: color-mix(in srgb, var(--ui-primary) 38%, var(--ui-border));
+  background: var(--ui-primary-soft);
+
   background: color-mix(in srgb, var(--ui-primary-soft) 60%, var(--ui-surface-soft));
 }
 
 .release-item--selected {
+  border-color: var(--ui-border);
+
   border-color: color-mix(in srgb, var(--ui-danger) 30%, var(--ui-border));
 }
 
@@ -685,6 +691,8 @@ defineExpose({
   height: 8px;
   border-radius: 999px;
   background: var(--ui-primary);
+  box-shadow: 0 0 0 3px var(--ui-primary-soft);
+
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-primary) 18%, transparent);
 }
 
@@ -732,6 +740,8 @@ defineExpose({
 }
 
 .release-badge--active {
+  background: var(--ui-primary-soft);
+
   background: color-mix(in srgb, var(--ui-primary) 14%, transparent);
   color: var(--ui-primary);
 }

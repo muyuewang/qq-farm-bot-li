@@ -283,6 +283,8 @@ function facilityMeter(f: any) {
   align-items: center;
   gap: 4px 8px;
   padding: 10px 14px;
+  border: 1px solid var(--ui-surface-soft);
+
   border: 1px solid color-mix(in srgb, var(--ui-warning) 30%, transparent);
   border-radius: var(--ui-radius-control);
   color: var(--ui-warning);

@@ -870,11 +870,15 @@ onMounted(() => {
 }
 
 .cf-badge--muted {
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--ui-muted) 14%, transparent);
   color: var(--ui-muted);
 }
 
 .cf-badge--warn {
+  background: var(--ui-warning-soft);
+
   background: color-mix(in srgb, var(--ui-warning) 16%, transparent);
   color: var(--ui-warning);
 }
@@ -902,6 +906,8 @@ onMounted(() => {
 }
 
 .cf-friend:hover {
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--cf-pink) 5%, transparent);
 }
 
@@ -1043,6 +1049,8 @@ onMounted(() => {
   height: 8px;
   overflow: hidden;
   border-radius: 999px;
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--cf-pink) 13%, transparent);
   box-shadow: inset 0 1px 2px rgba(120, 60, 60, 0.1);
 }
@@ -1055,6 +1063,8 @@ onMounted(() => {
   overflow: hidden;
   border-radius: 999px;
   background: linear-gradient(90deg, var(--cf-peach), var(--cf-pink) 58%, var(--cf-pink-deep));
+  box-shadow: 0 0 8px var(--ui-surface-soft);
+
   box-shadow: 0 0 8px color-mix(in srgb, var(--cf-pink) 45%, transparent);
   transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -1082,6 +1092,12 @@ onMounted(() => {
   border-radius: 10px;
   background: linear-gradient(
     180deg,
+    var(--ui-surface-soft),
+    var(--ui-surface-soft)
+  );
+
+  background: linear-gradient(
+    180deg,
     color-mix(in srgb, var(--cf-pink) 5%, transparent),
     color-mix(in srgb, var(--cf-peach) 5%, transparent)
   );
@@ -1098,6 +1114,8 @@ onMounted(() => {
 }
 
 .cf-stat + .cf-stat {
+  border-left: 1px solid var(--ui-border);
+
   border-left: 1px solid color-mix(in srgb, var(--ui-border) 70%, transparent);
 }
 
@@ -1138,6 +1156,8 @@ onMounted(() => {
   align-items: center;
   gap: 10px;
   padding: 9px 2px;
+  border-top: 1px solid var(--ui-border);
+
   border-top: 1px solid color-mix(in srgb, var(--ui-border) 70%, transparent);
 }
 
@@ -1177,6 +1197,8 @@ onMounted(() => {
 .cf-level {
   padding: 0 6px;
   border-radius: 6px;
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--ui-muted) 14%, transparent);
   color: var(--ui-muted);
   font-size: 11px;
@@ -1186,6 +1208,8 @@ onMounted(() => {
 /* 关系等级：奶油胶囊 + 粉字，和「玩家 Lv.」的灰胶囊区分开。 */
 .cf-level--relation {
   padding: 1px 8px;
+  border: 1px solid var(--ui-surface-soft);
+
   border: 1px solid color-mix(in srgb, var(--cf-peach) 46%, transparent);
   border-radius: 999px;
   background: linear-gradient(180deg, var(--ui-surface-solid, #fff), var(--cf-cream));
@@ -1200,8 +1224,12 @@ onMounted(() => {
   --cf-tag: var(--cf-pink);
   --cf-tag-ink: var(--cf-pink-deep);
   padding: 1px 7px;
+  border: 1px solid var(--ui-surface-soft);
+
   border: 1px solid color-mix(in srgb, var(--cf-tag) 26%, transparent);
   border-radius: 999px;
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--cf-tag) 12%, transparent);
   color: var(--cf-tag-ink);
   font-size: 11px;
@@ -1277,11 +1305,15 @@ onMounted(() => {
 }
 
 .cf-relation-option:hover {
+  border-color: var(--ui-surface-soft);
+
   border-color: color-mix(in srgb, var(--cf-pink) 42%, transparent);
 }
 
 .cf-relation-option.is-active {
   border-color: var(--cf-pink);
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--cf-pink) 8%, transparent);
   box-shadow: 0 2px 8px var(--cf-glow);
 }

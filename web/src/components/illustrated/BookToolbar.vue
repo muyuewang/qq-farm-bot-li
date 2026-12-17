@@ -95,6 +95,8 @@ const query = defineModel<string>('query', { default: '' })
 
 .book-toolbar__search:focus-within {
   border-color: var(--ui-primary);
+  box-shadow: 0 0 0 3px var(--ui-primary-soft);
+
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-primary) 14%, transparent);
 }
 

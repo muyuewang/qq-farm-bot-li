@@ -100,6 +100,8 @@ function claimPass() {
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  background: var(--ui-bg-soft);
+
   background: color-mix(in srgb, var(--ui-bg-soft) 62%, var(--ui-surface-solid));
 }
 .chuanshu__head {

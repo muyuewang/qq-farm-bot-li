@@ -224,6 +224,8 @@ onMounted(fetchGameVersion)
   inset: 8% 7%;
   border: 1px solid rgba(67, 141, 99, 0.08);
   border-radius: 36px;
+  background: var(--ui-surface-soft);
+
   background: color-mix(in srgb, var(--ui-surface-strong) 22%, transparent);
   content: '';
 }
@@ -235,6 +237,8 @@ onMounted(fetchGameVersion)
   padding: 30px;
   border: 1px solid var(--ui-border);
   border-radius: 18px;
+  background: var(--ui-bg);
+
   background: color-mix(in srgb, var(--ui-bg) 82%, transparent);
   box-shadow:
     0 28px 76px rgba(55, 75, 61, 0.16),
@@ -307,6 +311,8 @@ onMounted(fetchGameVersion)
   border-color: var(--ui-border);
   border-radius: 10px;
   color: var(--ui-ink);
+  background: var(--ui-surface-strong);
+
   background: color-mix(in srgb, var(--ui-surface-strong) 70%, transparent);
 }
 

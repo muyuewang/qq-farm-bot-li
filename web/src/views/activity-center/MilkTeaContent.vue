@@ -842,6 +842,8 @@ p {
 }
 
 .tea-pick:hover {
+  border-color: var(--ui-border);
+
   border-color: color-mix(in srgb, var(--ui-primary) 40%, var(--ui-border));
 }
 
@@ -1567,6 +1569,8 @@ p {
 }
 
 .tea-row.is-next {
+  border-color: var(--ui-border);
+
   border-color: color-mix(in srgb, var(--ui-primary) 40%, var(--ui-border));
   background: var(--ui-primary-soft);
 }
@@ -1661,6 +1665,8 @@ p {
 }
 
 .tea-fruit.is-checked {
+  border-color: var(--ui-border);
+
   border-color: color-mix(in srgb, var(--ui-primary) 40%, var(--ui-border));
   background: var(--ui-primary-soft);
 }

@@ -42,6 +42,8 @@ const items = computed(() => MOBILE_ITEMS.flatMap(([name, shortLabel]) => {
   padding: 7px 8px;
   border: 1px solid rgba(58, 86, 68, 0.12);
   border-radius: 24px;
+  background: var(--ui-bg);
+
   background: color-mix(in srgb, var(--ui-bg) 84%, transparent);
   box-shadow:
     0 16px 42px rgba(55, 75, 61, 0.16),

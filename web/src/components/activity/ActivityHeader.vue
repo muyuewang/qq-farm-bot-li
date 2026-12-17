@@ -109,6 +109,8 @@ const meta = computed(() => {
   padding: env(safe-area-inset-top) 22px 0 18px;
   border-bottom: 1px solid var(--ui-border);
   color: var(--ui-ink);
+  background: var(--ui-bg);
+
   background: color-mix(in srgb, var(--ui-bg) 84%, transparent);
   -webkit-backdrop-filter: blur(20px) saturate(135%);
   backdrop-filter: blur(20px) saturate(135%);
