@@ -602,6 +602,9 @@ const ranchFeedStages = [
         <div class="automation-setting-item">
           <BaseSwitch v-model="settings.automation.travel_auto_activate_collection" label="自动激活收集到的文创藏品" />
         </div>
+        <div class="automation-setting-item">
+          <BaseSwitch v-model="settings.automation.travel_auto_claim_collection_score" label="自动领取藏品评分奖励" />
+        </div>
       </div>
 
       <div v-if="settings.automation.travel_auto_enabled" class="automation-subpanel">
@@ -739,7 +742,7 @@ const ranchFeedStages = [
             食物优先选已解锁的高等级：库存为 0 时按上面允许使用的货币买 1 份，买完重读状态确认库存才出发；货币不在允许列表里就往下找下一份食物。玩具只从有库存的里挑，全没库存就不带玩具出发。领取、出发、购买都串行执行，笔间隔 800ms，整轮和其它自动任务共用同一把锁。
           </p>
           <p>
-            图鉴进度奖励达标就自动领取（已领档位不会重复领）；文创藏品收集到后自动激活（只点亮到 1 星，后续升星仍需手动确认材料）。这两项每 30 分钟检查一次，避免频繁读取卡册 / 藏品列表触发网关限流；也可以在「个人 → 宠物 → 旅行 → 旅行纪念」里手动领取和激活。
+            图鉴进度奖励达标就自动领取（已领档位不会重复领）；文创藏品收集到后自动激活（只点亮到 1 星，后续升星仍需手动确认材料）；藏品总评分达标后自动领取对应档位的评分奖励（一次打包领取所有达标档）。这三项每 30 分钟检查一次，避免频繁读取卡册 / 藏品列表触发网关限流；也可以在「个人 → 宠物 → 旅行 → 旅行纪念」里手动领取和激活。
           </p>
         </details>
       </div>
