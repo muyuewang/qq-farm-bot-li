@@ -714,10 +714,12 @@ function stars(count: number) {
                 <dt>当前星级</dt>
                 <dd>{{ pickedCollection.starLevel || 1 }} / {{ pickedCollection.maxStarLevel || 5 }}</dd>
               </div>
-              <div v-if="pickedCollection.nextStarCosts?.length">
-                <dt>{{ pickedCollection.activated ? '升星材料' : '激活材料' }}</dt>
+              <div v-if="pickedCollection.nextStarCosts?.length" class="sview__rows-cost">
+                <dt>{{ pickedCollection.activated ? '升至下一星需要' : '激活需要' }}</dt>
                 <dd class="sview__costs">
-                  <span v-for="cost in pickedCollection.nextStarCosts" :key="cost.itemId">{{ cost.name }} ×{{ cost.count }}</span>
+                  <span v-for="cost in pickedCollection.nextStarCosts" :key="cost.itemId">
+                    <img v-if="cost.image" :src="cost.image" alt="">{{ cost.name }}<b>×{{ Number(cost.count).toLocaleString() }}</b>
+                  </span>
                 </dd>
               </div>
             </dl>
@@ -1503,10 +1505,31 @@ function stars(count: number) {
   color: #fff;
   background: var(--ui-primary);
 }
+/* 升星材料：与图鉴藏品详情「升至下一星需要」保持一致的官方图标胶囊标签 */
 .sview__costs {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: 6px;
+}
+.sview__costs > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px 4px 6px;
+  border-radius: 999px;
+  color: var(--ui-muted);
+  background: var(--ui-surface-solid);
+  font-size: 12px;
+}
+.sview__costs b {
+  color: var(--ui-ink);
+  font-weight: var(--fw-600);
+  font-variant-numeric: tabular-nums;
+}
+.sview__costs img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
 }
 .sview__actions {
   display: flex;
@@ -1586,6 +1609,15 @@ function stars(count: number) {
   margin: 0;
   font-size: 12px;
   color: var(--ui-ink);
+}
+/* 升星材料标题较长，单独占一行避免被 60px 的 dt 挤成两行 */
+.sview__rows-cost {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.sview__rows-cost dt {
+  width: auto;
 }
 @keyframes sview-fade {
   from { opacity: 0; }
