@@ -5,7 +5,7 @@ import illustratedConfig from '../../gameConfig/Illustrated.json';
 export {};
 
 const { inScene, rpc } = require('./transport');
-const { animalMap, mutationMap, itemDto, quantity, sumItems, signature, error } = require('./model');
+const { animalMap, mutationMap, itemMap, itemDto, quantity, sumItems, signature, error } = require('./model');
 const illustratedSort = new Map(illustratedConfig.map(row => [row.param, row.sort]));
 const giantProducts = new Map<number, number>();
 for (const [animalId, mutation] of mutationMap) {
@@ -56,6 +56,73 @@ async function readNormalBook(): Promise<any> {
     return normal;
 }
 
+const SHINE_COLORS: Record<number, string> = { 1: '黄金', 2: '紫晶', 3: '蓝晶', 4: '白晶', 5: '黑晶' };
+const SHINE_TIERS: Record<number, string> = { 1: '微光', 2: '流光', 3: '耀光', 4: '璀璨', 5: '极曜' };
+const BOOK_BUFF_NAMES: Record<number, string> = {
+    2001: '金券加成', 2002: '牧场经验加成', 2003: '生长时间缩减',
+    2004: '产物数量', 2005: '变异概率', 2006: '节省10%罐头', 2007: '偷取产物翻倍',
+};
+
+function bookBuffDto(raw: any): any {
+    const attrId = Number(raw?.attr_id || 0);
+    return { attrId, name: BOOK_BUFF_NAMES[attrId] || `属性${attrId}`, percent: Number(raw?.attr_value || 0) / 100 };
+}
+
+async function readShinyBook(): Promise<any> {
+    const shiny = await rpc('book', { type: 102 });
+    if (shiny.type !== 102) throw error('RANCH_RESPONSE_MISMATCH', '闪耀图鉴类型不匹配');
+    return shiny;
+}
+
+function shinyAnimalDto(entry: any): any {
+    const item = itemDto({ id: entry.fruit_id, count: 1 });
+    const animalCfg = animalByProduct.get(Number(entry.fruit_id));
+    const shineCubId = Number(animalCfg?.shine_item_id || 0);
+    const rawColors = Array.isArray(entry.shine?.colors) ? entry.shine.colors : [];
+    const colors = [1, 2, 3, 4, 5].map((colorId: number) => {
+        const found = rawColors.find((row: any) => Number(row.color) === colorId);
+        const count = Number(found?.count || 0);
+        const tier = Number(found?.tier || 0);
+        return {
+            colorId,
+            colorName: SHINE_COLORS[colorId],
+            collected: count > 0,
+            count,
+            score: Number(found?.score || 0),
+            tier,
+            tierName: tier ? (SHINE_TIERS[tier] || '') : '',
+        };
+    });
+    return {
+        ...item,
+        id: Number(entry.fruit_id),
+        rarity: entry.rarity,
+        layer: Number(entry.layer || itemMap.get(shineCubId)?.layer || 0),
+        unlocked: Boolean(entry.unlocked),
+        progress: Number(entry.progress || 0),
+        isNew: Boolean(entry.shine?.is_new),
+        description: String(itemMap.get(Number(entry.fruit_id))?.desc || ''),
+        collectedColors: colors.filter((color: any) => color.collected).length,
+        colors,
+        hasShine: Boolean(entry.shine) && colors.some((color: any) => color.collected),
+    };
+}
+
+function buildShinyBook(shiny: any): any {
+    const list = Array.isArray(shiny.list) ? shiny.list : [];
+    return {
+        totalProgress: Number(shiny.total_progress || 0),
+        nextProgress: Number(shiny.next_level_progress || 0),
+        currentLevel: Number(shiny.current_level || 0),
+        canClaim: Boolean(shiny.has_claimable_reward),
+        hasClaimed: Boolean(shiny.has_claimed_reward),
+        rewards: (shiny.total_rewards || []).map(itemDto),
+        buffs: (shiny.buff_effects || []).map(bookBuffDto),
+        nextBuff: shiny.next_buff_effect ? bookBuffDto(shiny.next_buff_effect) : null,
+        animals: list.filter((entry: any) => entry.shine).map(shinyAnimalDto).sort((a: any, b: any) => (illustratedSort.get(a.id) ?? a.id) - (illustratedSort.get(b.id) ?? b.id)),
+    };
+}
+
 function weightLevelDto(level: any) {
     return { id: level.id, score: quantity(level.score_condition), claimed: level.claimed,
         canClaim: level.can_claim && !level.claimed, rewards: level.rewards.map(itemDto) };
@@ -70,6 +137,7 @@ async function getBook(): Promise<any> {
             canClaim: claim.count > 0, rewards: claim.count ? claim.rewards : normal.total_rewards.map(itemDto) },
         giant: { score: quantity(weight.total_score), calculationMode: weight.calc_mode,
             levels: weight.levels.map(weightLevelDto) },
+        shiny: buildShinyBook(await readShinyBook()),
         animals: [...normal.list].sort((a: any, b: any) => (illustratedSort.get(a.fruit_id) ?? a.fruit_id) - (illustratedSort.get(b.fruit_id) ?? b.fruit_id)).map((entry: any) => {
             const item = itemDto({ id: entry.fruit_id, count: 1 });
             const giantId = giantProducts.get(item.id);
@@ -130,9 +198,24 @@ async function prepareNormalClaim(book?: any): Promise<any> {
         rewards: sumItems(levels.flatMap((level: any) => level.rewards)) };
 }
 
+async function prepareShinyClaim(book?: any): Promise<any> {
+    const shiny = book || await readShinyBook();
+    if (!shiny.has_claimable_reward) return { kind: 'shiny', ids: [], count: 0, rewards: [] };
+    let levels: any[] = [];
+    try {
+        const reply = await rpc('bookLevels', { type: 102 });
+        levels = (reply.level_list || []).filter((level: any) => level.can_claim && !level.claimed)
+            .sort((a: any, b: any) => a.level - b.level);
+    } catch {}
+    if (!levels.length) return { kind: 'shiny', ids: [], count: 1, rewards: (shiny.total_rewards || []).map(itemDto) };
+    return { kind: 'shiny', ids: levels.map((level: any) => level.level), count: levels.length,
+        rewards: sumItems(levels.flatMap((level: any) => level.rewards)) };
+}
+
 async function prepareBookClaim(kind: string): Promise<any> {
     if (kind === 'normal') return prepareNormalClaim();
-    if (kind !== 'giant') throw error('INVALID_ARGUMENT', '请选择普通或巨大图鉴');
+    if (kind === 'shiny') return prepareShinyClaim();
+    if (kind !== 'giant') throw error('INVALID_ARGUMENT', '请选择普通、巨大或闪耀图鉴');
     const weight = await rpc('weightBook');
     const levels = (weight.levels as any[]).map(weightLevelDto).filter(level => level.canClaim);
     return { kind, ids: levels.map(level => level.id), count: levels.length,
@@ -163,6 +246,31 @@ async function claimBook(plan: any): Promise<{ rewards: any[]; completed: number
             const { level_list } = await rpc('bookLevels', { type: 101 }).catch(unconfirmed);
             const claimed = new Set(level_list.filter((level: any) => level.claimed).map((level: any) => level.level));
             if (!plan.ids.every((id: number) => claimed.has(id))) throw error('RANCH_RESULT_UNKNOWN', '图鉴等级尚未确认已领取，请刷新核对');
+        }
+        return { rewards, completed };
+    }
+    if (plan.kind === 'shiny') {
+        const reply = await rpc('claimBook', { type: 102 }, true);
+        const ids: number[] = reply.claimed_level_ids || [];
+        const completed = ids.length;
+        const rewards = reply.total_rewards || [];
+        const knownLevels = plan.ids.length > 0;
+        if (!completed || new Set(ids).size !== completed || ids.some((id: number) => id <= 0)
+            || !rewards.length || rewards.some((item: any) => BigInt(quantity(item.id)) <= 0n || BigInt(quantity(item.count)) <= 0n)
+            || (knownLevels && completed !== plan.count)
+            || ((knownLevels || completed === 1) && signature(rewards) !== signature(plan.rewards))) {
+            throw error('RANCH_RESULT_UNKNOWN', '闪耀图鉴领奖数量或奖励不匹配，请刷新核对');
+        }
+        const after = await readShinyBook().catch((cause: Error) => {
+            throw error('RANCH_RESULT_UNKNOWN', `闪耀图鉴奖励已提交，未能读取领取后的状态：${cause.message}`);
+        });
+        if (after.has_claimable_reward) {
+            if (!knownLevels) throw error('RANCH_RESULT_UNKNOWN', '闪耀图鉴仍有可领奖励，请刷新核对');
+            const replyLevels = await rpc('bookLevels', { type: 102 }).catch((cause: Error) => {
+                throw error('RANCH_RESULT_UNKNOWN', `闪耀图鉴奖励已提交，未能读取等级状态：${cause.message}`);
+            });
+            const claimed = new Set((replyLevels.level_list || []).filter((level: any) => level.claimed).map((level: any) => level.level));
+            if (!plan.ids.every((id: number) => claimed.has(id))) throw error('RANCH_RESULT_UNKNOWN', '闪耀图鉴等级尚未确认已领取，请刷新核对');
         }
         return { rewards, completed };
     }

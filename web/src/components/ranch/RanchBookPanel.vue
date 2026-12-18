@@ -16,7 +16,7 @@ import { useAccountStore } from '@/stores/account'
 import { useRanchStore } from '@/stores/ranch'
 import { useToastStore } from '@/stores/toast'
 
-const props = defineProps<{ kind: 'normal' | 'giant' }>()
+const props = defineProps<{ kind: 'normal' | 'giant' | 'shiny' }>()
 const { currentAccountId } = storeToRefs(useAccountStore())
 const { state, loading } = storeToRefs(useRanchStore())
 const { refresh } = useRanchLoader('illustrated')
@@ -24,14 +24,29 @@ const { disabled, request } = useRanchActions()
 const toast = useToastStore()
 
 const isGiant = computed(() => props.kind === 'giant')
+const isShiny = computed(() => props.kind === 'shiny')
 const book = computed(() => state.value?.book || null)
+const shinyBook = computed<any>(() => book.value?.shiny || null)
 const animals = computed<any[]>(() => {
+  if (isShiny.value)
+    return shinyBook.value?.animals || []
   const entries = book.value?.animals || []
   return isGiant.value ? entries.flatMap((entry: any) => entry.giantItem ? [{ ...entry, ...entry.giantItem }] : []) : entries
 })
 const hasUnreadGiant = computed(() => book.value?.animals.some((entry: any) => entry.giantItem && entry.giant?.isNew))
-const owned = (entry: any) => isGiant.value ? !!entry.giant?.unlocked : !!entry.unlocked
+const owned = (entry: any) => {
+  if (isShiny.value)
+    return !!entry.hasShine
+  return isGiant.value ? !!entry.giant?.unlocked : !!entry.unlocked
+}
 const ownedCount = computed(() => animals.value.filter(owned).length)
+const selectedShiny = ref<any>(null)
+const shinyOpen = computed({
+  get: () => !!selectedShiny.value,
+  set: (value: boolean) => { if (!value) selectedShiny.value = null },
+})
+const layerName = (entry: any) => entry.layer ? `${entry.layer}品` : ''
+const shinyTileName = (entry: any) => [layerName(entry), entry.name].filter(Boolean).join(' ')
 
 const filter = ref('all')
 const query = ref('')
@@ -62,10 +77,24 @@ const visible = computed(() => animals.value.filter((entry) => {
 /** 普通图鉴：按收集进度升级；巨大图鉴：按体重总分逐档领奖。 */
 const levels = computed<any[]>(() => book.value?.giant?.levels || [])
 const nextLevel = computed(() => levels.value.find(level => !level.claimed && !level.canClaim) || null)
-const claimable = computed(() => isGiant.value ? levels.value.some(level => level.canClaim) : !!book.value?.normal?.canClaim)
+const claimable = computed(() => isShiny.value ? !!shinyBook.value?.canClaim : isGiant.value ? levels.value.some(level => level.canClaim) : !!book.value?.normal?.canClaim)
 const overview = computed(() => {
   if (!book.value)
     return null
+  if (isShiny.value) {
+    const shiny = shinyBook.value
+    if (!shiny)
+      return null
+    const score = Number(shiny.totalProgress) || 0
+    const next = Number(shiny.nextProgress) || 0
+    return {
+      badge: formatCount(score),
+      badgeLabel: '总分',
+      progressText: next ? `${formatCount(score)} / ${formatCount(next)}` : formatCount(score),
+      percent: next ? Math.min(100, score / next * 100) : 100,
+      hint: claimable.value ? '有可领取的图鉴奖励' : next > score ? `距下一档还差 ${next - score} 分` : '已达到最高等级',
+    }
+  }
   if (isGiant.value) {
     const score = Number(book.value.giant.score) || 0
     const target = Number(nextLevel.value?.score) || 0
@@ -90,6 +119,8 @@ const overview = computed(() => {
 })
 
 function tileMeta(entry: any) {
+  if (isShiny.value)
+    return entry.hasShine ? `已点亮 ${entry.collectedColors}/5 色` : '未收集'
   if (!isGiant.value)
     return entry.unlocked ? '已收集' : '未收集'
   if (!entry.giant?.unlocked)
@@ -144,11 +175,11 @@ async function scrollToNext() {
     <RanchGate @retry="refresh">
       <template v-if="book && overview">
         <BookOverview
-          :title="isGiant ? '巨大图鉴' : '动物图鉴'"
-          :icon="isGiant ? 'i-carbon-gem' : 'i-carbon-pet-image-o'"
+          :title="isShiny ? '闪耀图鉴' : isGiant ? '巨大图鉴' : '动物图鉴'"
+          :icon="isShiny ? 'i-carbon-star' : isGiant ? 'i-carbon-gem' : 'i-carbon-pet-image-o'"
           :badge-value="overview.badge"
           :badge-label="overview.badgeLabel"
-          :caption="`已收集 ${ownedCount} / ${animals.length}`"
+          :caption="isShiny ? `已点亮 ${ownedCount} / ${animals.length}` : `已收集 ${ownedCount} / ${animals.length}`"
           :progress-text="overview.progressText"
           :percent="overview.percent"
           :hint="overview.hint"
@@ -169,7 +200,17 @@ async function scrollToNext() {
               </template>
             </NButton>
           </template>
-          <template v-if="isGiant && book.mutations?.length">
+          <template v-if="isShiny">
+            <template v-if="shinyBook?.buffs?.length">
+              <span class="book-chip-label">图鉴加成</span>
+              <span v-for="buff in shinyBook.buffs" :key="buff.attrId" class="book-chip">{{ buff.name }} +{{ buff.percent }}%</span>
+            </template>
+            <template v-if="shinyBook?.canClaim && shinyBook?.rewards?.length">
+              <span class="book-chip-label">可领取</span>
+              <span v-for="reward in shinyBook.rewards" :key="reward.id" class="book-chip">{{ reward.name }} ×{{ formatCount(reward.count) }}</span>
+            </template>
+          </template>
+          <template v-else-if="isGiant && book.mutations?.length">
             <span class="book-chip-label">出现规则</span>
             <span v-for="mutation in book.mutations" :key="mutation.type" class="book-chip">{{ mutation.name }} · {{ mutation.description }} · 基础概率 {{ mutation.baseProbabilityPercent }}%</span>
           </template>
@@ -179,17 +220,21 @@ async function scrollToNext() {
           </template>
         </BookOverview>
 
-        <BookToolbar v-model:filter="filter" v-model:query="query" :filters="filters" :label="`${isGiant ? '巨大图鉴' : '动物图鉴'}筛选`" placeholder="搜索动物" />
+        <BookToolbar v-model:filter="filter" v-model:query="query" :filters="filters" :label="`${isShiny ? '闪耀图鉴' : isGiant ? '巨大图鉴' : '动物图鉴'}筛选`" placeholder="搜索动物" />
 
-        <BookSection v-if="visible.length" :title="isGiant ? '巨大动物' : '全部动物'" :count="`${ownedCount} / ${animals.length}`" :accent="isGiant ? 'var(--ui-warning)' : undefined">
+        <BookSection v-if="visible.length" :title="isShiny ? '闪耀动物' : isGiant ? '巨大动物' : '全部动物'" :count="`${ownedCount} / ${animals.length}`" :accent="isGiant ? 'var(--ui-warning)' : undefined">
           <BookTile
             v-for="entry in visible"
             :key="entry.id"
-            :name="entry.name"
+            :name="isShiny ? shinyTileName(entry) : entry.name"
             :image="entry.image"
             :state="owned(entry) ? 'owned' : 'missing'"
             :meta="tileMeta(entry)"
             :meta-tone="isGiant && owned(entry) ? 'warning' : 'muted'"
+            :fresh="isShiny && !!entry.isNew"
+            :interactive="isShiny"
+            :label="isShiny ? `查看${shinyTileName(entry)}成色详情` : undefined"
+            @select="selectedShiny = entry"
           >
             <template v-if="isGiant && entry.giant?.isNew" #corner>
               <span class="book-new">新</span>
@@ -203,6 +248,29 @@ async function scrollToNext() {
           :description="animals.length ? '换个筛选或搜索词试试' : '饲养动物后会记录到图鉴'"
           :icon="animals.length ? 'i-carbon-search' : 'i-carbon-book'"
         />
+
+        <NModal v-model:show="shinyOpen">
+          <NCard v-if="selectedShiny" :title="`闪耀${selectedShiny.name}`" closable class="book-rewards-modal max-w-lg w-[calc(100vw-24px)]" @close="shinyOpen = false">
+            <div class="shiny-detail">
+              <div class="shiny-detail__head">
+                <img :src="selectedShiny.image" :alt="selectedShiny.name" loading="lazy">
+                <div>
+                  <strong>{{ shinyTileName(selectedShiny) }}</strong>
+                  <p>{{ selectedShiny.description || '牧场培育闪耀幼崽，成熟收获后触发闪耀变异。' }}</p>
+                </div>
+              </div>
+              <div class="shiny-colors">
+                <div v-for="color in selectedShiny.colors" :key="color.colorId" class="shiny-color" :class="{ 'is-collected': color.collected }">
+                  <span class="shiny-color__dot" :class="`is-color-${color.colorId}`" />
+                  <b>{{ color.colorName }}</b>
+                  <span v-if="color.collected">{{ color.tierName }} · 成色值 {{ color.score }}</span>
+                  <span v-else>未收集</span>
+                </div>
+              </div>
+              <p class="shiny-detail__tip">获取途径：前往动物培育所</p>
+            </div>
+          </NCard>
+        </NModal>
 
         <NModal v-model:show="detailsOpen" @after-enter="scrollToNext">
           <NCard title="巨大图鉴体重奖励" closable class="book-rewards-modal max-w-2xl w-[calc(100vw-24px)]" @close="detailsOpen = false">
@@ -350,6 +418,85 @@ async function scrollToNext() {
 .reward-row.is-claimable .reward-row__state {
   color: var(--ui-primary);
   font-weight: var(--fw-600);
+}
+
+
+.shiny-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.shiny-detail__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.shiny-detail__head img {
+  width: 64px;
+  height: 64px;
+  flex: none;
+  object-fit: contain;
+}
+
+.shiny-detail__head strong {
+  color: var(--ui-ink);
+  font-size: 15px;
+}
+
+.shiny-detail__head p {
+  margin: 4px 0 0;
+  color: var(--ui-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.shiny-colors {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shiny-color {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  color: var(--ui-subtle);
+  font-size: 12px;
+}
+
+.shiny-color.is-collected {
+  color: var(--ui-ink);
+  background: var(--ui-surface-soft);
+}
+
+.shiny-color b {
+  min-width: 36px;
+  font-weight: var(--fw-600);
+}
+
+.shiny-color__dot {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--ui-subtle);
+}
+
+.shiny-color__dot.is-color-1 { background: #e6b422; }
+.shiny-color__dot.is-color-2 { background: #9b6ad6; }
+.shiny-color__dot.is-color-3 { background: #4d9fe8; }
+.shiny-color__dot.is-color-4 { background: #d9dde4; }
+.shiny-color__dot.is-color-5 { background: #3a3d45; }
+
+.shiny-detail__tip {
+  margin: 0;
+  color: var(--ui-muted);
+  font-size: 12px;
 }
 
 @media (max-width: 520px) {

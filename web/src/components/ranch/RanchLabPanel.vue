@@ -27,6 +27,10 @@ function unlock() {
   if (labFacility.value)
     void request('activateFacility', { facilityId: labFacility.value.id })
 }
+
+function research(animal: any) {
+  void request('research', { animalId: animal.id })
+}
 </script>
 
 <template>
@@ -72,6 +76,10 @@ function unlock() {
             <strong>{{ lab?.remaining ?? 0 }}</strong>
           </div>
           <div class="lab-stat">
+            <span>松果次数 / 点券次数</span>
+            <strong>{{ lab?.freeRemaining ?? 0 }}/{{ lab?.freeTotal ?? 0 }} · {{ lab?.paidRemaining ?? 0 }}/{{ lab?.paidTotal ?? 0 }}</strong>
+          </div>
+          <div class="lab-stat">
             <span>培育次数重置时间</span>
             <strong>{{ resetText }}</strong>
           </div>
@@ -94,11 +102,22 @@ function unlock() {
                 </div>
               </div>
               <p>{{ animal.description }}</p>
+              <div class="lab-animal__foot">
+                <div v-if="animal.costItems?.length" class="lab-animal__cost">
+                  <span v-for="cost in animal.costItems" :key="cost.id">
+                    <img :src="cost.image" :alt="cost.name" loading="lazy">{{ cost.name }} ×{{ cost.count }}
+                  </span>
+                </div>
+                <span v-else class="lab-note">本周次数已用完</span>
+                <NButton type="primary" size="small" :disabled="disabled || !(lab?.remaining > 0)" @click="research(animal)">
+                  培育
+                </NButton>
+              </div>
             </article>
           </div>
         </section>
 
-        <p class="lab-footnote">当前面板仅展示培育所状态与可培育动物，实际培育操作请在游戏内完成。</p>
+        <p class="lab-footnote">培育获得的闪耀幼崽会进入仓库；放养后成熟收获时触发闪耀变异，可在牧场「装扮」中放置获得光环加成。</p>
       </template>
     </RanchGate>
   </div>
@@ -274,6 +293,35 @@ function unlock() {
   margin-top: 2px;
   color: var(--ui-subtle);
   font-size: 12px;
+}
+
+.lab-animal__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: auto;
+}
+
+.lab-animal__cost {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  color: var(--ui-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lab-animal__cost span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.lab-animal__cost img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
 }
 
 .lab-animal p {
