@@ -93,11 +93,11 @@ function harness({ state, settleError } = {}) {
     };
 }
 
-test('琼酿换万金自动化开关默认开启，配置归一化与定时参数正确', () => {
+test('琼酿换万金自动化开关默认关闭，配置归一化与定时参数正确', () => {
     assert.deepEqual([...QINGMEI_AUTOMATION_KEYS], ['qingmei_auto_claim_seed', 'qingmei_auto_brew_sell']);
     for (const key of QINGMEI_AUTOMATION_KEYS) {
         assert.equal(ALLOWED_AUTOMATION_KEYS.has(key), true, `${key} 应在白名单里`);
-        assert.equal(DEFAULT_ACCOUNT_CONFIG.automation[key], true, `${key} 默认开`);
+        assert.equal(DEFAULT_ACCOUNT_CONFIG.automation[key], false, `${key} 默认关闭，需手动开启`);
     }
     const saved = normalizeAccountConfig({
         automation: { qingmei_auto_claim_seed: false, qingmei_auto_brew_sell: 'yes' },
