@@ -574,7 +574,7 @@ const ranchFeedStages = [
       :data-nav="nav ? '琼酿换万金' : undefined"
       title="琼酿换万金"
       subtitle="每天自动领取黑布林种子；有黑布林时自动完成三轮酿造并分享出售"
-      icon="i-carbon-wine"
+      icon="i-carbon-chemistry"
       tone="green"
     >
       <div class="automation-grid automation-grid--wide">
