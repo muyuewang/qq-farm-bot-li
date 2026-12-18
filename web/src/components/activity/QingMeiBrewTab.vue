@@ -76,15 +76,15 @@ function itemCount(uid: string) {
   <div class="qingmei-page">
     <header class="qingmei-hero">
       <span class="qingmei-kicker">限时酿造</span>
-      <h1>{{ activity?.name || '青酿换万金' }}</h1>
-      <p>投入青梅，逐轮查看报价，在合适的时机出售。</p>
+      <h1>{{ activity?.name || '琼酿换万金' }}</h1>
+      <p>投入黑布林，逐轮查看报价，在合适的时机出售紫琼酿。</p>
     </header>
 
     <section v-if="activity" class="qingmei-panel balance-panel">
       <div class="ingredient">
-        <img v-if="activity.ingredient.image" :src="activity.ingredient.image" alt="青梅">
+        <img v-if="activity.ingredient.image" :src="activity.ingredient.image" alt="黑布林">
         <div>
-          <span>可用青梅</span>
+          <span>可用黑布林</span>
           <strong>{{ activity.balanceKnown ? activity.balance : '--' }}</strong>
         </div>
       </div>
@@ -94,7 +94,7 @@ function itemCount(uid: string) {
         :disabled="busy || activity.dailySeed?.claimed"
         @click="emit('claimSeed')"
       >
-        {{ activity.dailySeed?.claimed ? '今日已领取' : '领取今日青梅种子' }}
+        {{ activity.dailySeed?.claimed ? '今日已领取' : '领取今日黑布林种子' }}
       </button>
     </section>
 
@@ -117,7 +117,7 @@ function itemCount(uid: string) {
           <div v-for="item in ingredients" :key="item.key" class="ingredient-choice" :class="{ selected: selectedUids.has(item.uid) }">
             <button type="button" class="ingredient-toggle" :disabled="busy" :aria-pressed="selectedUids.has(item.uid)" @click="toggleIngredient(item.uid)">
               <img v-if="item.image" :src="item.image" alt="">
-              <span><strong>{{ item.name || '青梅果实' }}</strong><small>UID {{ item.uid }} · 背包拥有 x{{ item.count }}<template v-if="mutantTypeLabel(item)"> · 变异 {{ mutantTypeLabel(item) }}</template></small></span>
+              <span><strong>{{ item.name || '黑布林' }}</strong><small>UID {{ item.uid }} · 背包拥有 x{{ item.count }}<template v-if="mutantTypeLabel(item)"> · 变异 {{ mutantTypeLabel(item) }}</template></small></span>
               <span class="selection-mark"><span v-if="selectedUids.has(item.uid)" class="i-carbon-checkmark" /></span>
             </button>
             <div class="count-control">
@@ -168,7 +168,7 @@ function itemCount(uid: string) {
           </button>
         </div>
         <p v-if="quotes.length === 0" class="first-quote-hint">
-          青梅已投入，点击继续酿造生成首轮报价。
+          黑布林已投入，点击继续酿造生成首轮报价。
         </p>
       </template>
     </section>
@@ -181,7 +181,7 @@ function itemCount(uid: string) {
     </section>
 
     <div v-else-if="!activity" class="qingmei-empty">
-      当前账号暂未发现青酿活动
+      当前账号暂未发现琼酿换万金活动
     </div>
   </div>
 </template>

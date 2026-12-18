@@ -28,11 +28,11 @@ function refreshActivity() {
   <ActivityShell theme="day">
     <div class="activity-center">
       <ActivityHeader
-        :title="qingMei?.title || '青梅换万金'"
+        :title="qingMei?.title || '琼酿换万金'"
         :remaining="remainingText"
         :balance="qingMei?.balanceKnown ? (qingMei.balance || '0') : '--'"
         :currency-image="qingMei?.ingredient.image"
-        :currency-name="qingMei?.ingredient.name || '青梅'"
+        :currency-name="qingMei?.ingredient.name || '黑布林'"
         :loading="loading"
         show-refresh
         @back="emit('back')"
@@ -42,7 +42,7 @@ function refreshActivity() {
         <strong>请先选择账号</strong><span>活动数据按当前账号加载</span>
       </div>
       <div v-else-if="loading && !qingMei" class="activity-state detail-state">
-        <div class="activity-spinner" /><strong>正在加载青梅活动</strong>
+        <div class="activity-spinner" /><strong>正在加载琼酿换万金活动</strong>
       </div>
       <template v-else>
         <div v-if="error || actionError || notice" class="activity-message" :class="{ success: notice && !error && !actionError }" role="status">

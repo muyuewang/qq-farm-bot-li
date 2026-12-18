@@ -53,7 +53,7 @@ function inferGameplayKey(activity: ActivityDirectoryItemDto): ActivityGameplayK
     return 'weather'
   if (['2026081800', '2026081801', '2026081802'].some(id => activityIds.has(id)))
     return 'qixi'
-  if (['2026081200', '2026081201', '2026081202'].some(id => activityIds.has(id)))
+  if (['2026081200', '2026081201', '2026081202', '2026121700', '2026121701', '2026121702'].some(id => activityIds.has(id)))
     return 'qingmei'
   if (['2026090900', '2026090901'].some(id => activityIds.has(id)))
     return 'charity'
@@ -69,7 +69,7 @@ function inferGameplayKey(activity: ActivityDirectoryItemDto): ActivityGameplayK
     return 'weather'
   if (name.includes('鹊桥寄情'))
     return 'qixi'
-  if (name.includes('青梅') || name.includes('青酿'))
+  if (name.includes('青梅') || name.includes('青酿') || name.includes('琼酿') || name.includes('黑布林'))
     return 'qingmei'
   if (name.includes('公益小红花'))
     return 'charity'
