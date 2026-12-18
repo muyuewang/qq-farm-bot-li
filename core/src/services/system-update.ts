@@ -88,6 +88,7 @@ function createUpdateError(message: string, statusCode = 400, code = 'SYSTEM_UPD
 }
 
 function defaultExecGit(cwd: string, args: string[]): Promise<string> {
+    const timeout = Number(process.env.QQ_FARM_GIT_EXEC_TIMEOUT_MS) || 120000;
     return new Promise((resolve, reject) => {
         execFile('git', args, {
             cwd,
@@ -96,7 +97,7 @@ function defaultExecGit(cwd: string, args: string[]): Promise<string> {
                 GIT_TERMINAL_PROMPT: '0',
                 LC_ALL: 'C',
             },
-            timeout: 25000,
+            timeout: Number.isFinite(timeout) && timeout > 0 ? timeout : 120000,
             maxBuffer: 2 * 1024 * 1024,
             windowsHide: true,
         }, (err: any, stdout: string, stderr: string) => {
@@ -108,6 +109,42 @@ function defaultExecGit(cwd: string, args: string[]): Promise<string> {
             reject(Object.assign(new Error(detail), { code: err.code || 'GIT_EXEC_FAILED' }));
         });
     });
+}
+
+function loadGithubProxyHelper(): any | null {
+    try {
+        // 运行目录是仓库 checkout 时可直接复用 tools 下的镜像配置；独立可执行文件里没有该文件，退回直连。
+        return require('../../../tools/github-proxy.cjs');
+    } catch {
+        return null;
+    }
+}
+
+async function execGitNetworkWithGithubProxy(
+    execGitFn: (cwd: string, args: string[]) => Promise<string>,
+    cwd: string,
+    remote: string,
+    args: string[],
+): Promise<string> {
+    const helper = loadGithubProxyHelper();
+    let remoteUrl = '';
+    try {
+        remoteUrl = (await execGitFn(cwd, ['remote', 'get-url', remote])).trim();
+    } catch {
+        remoteUrl = '';
+    }
+    const attempts = helper
+        ? helper.githubFetchAttempts(remoteUrl, process.env)
+        : [{ proxy: '', args: [] }];
+    let lastError: any = null;
+    for (const attempt of attempts) {
+        try {
+            return await execGitFn(cwd, [...(attempt.args || []), ...args]);
+        } catch (err) {
+            lastError = err;
+        }
+    }
+    throw lastError || new Error('Git 网络请求失败');
 }
 
 function resolveSourceRepoRoot(appRoot: string, explicitRoot?: string | null): string | null {
@@ -551,7 +588,7 @@ function createSystemUpdateService(options: SystemUpdateServiceOptions = {}) {
             throw createUpdateError('当前分支未关联远程跟踪分支，或处于游离 HEAD 状态', 400, 'NO_UPSTREAM');
         }
         try {
-            await execGit(envInfo.repoRoot, ['fetch', '--prune', repo.remote]);
+            await execGitNetworkWithGithubProxy(execGit, envInfo.repoRoot, repo.remote, ['fetch', '--prune', repo.remote]);
             lastCheckedAt = now();
             lastCheckError = '';
         } catch (err: any) {
@@ -589,7 +626,7 @@ function createSystemUpdateService(options: SystemUpdateServiceOptions = {}) {
 
         const fromCommit = repo.shortCommit;
         try {
-            await execGit(envInfo.repoRoot, ['pull', '--ff-only', repo.remote, repo.remoteBranch]);
+            await execGitNetworkWithGithubProxy(execGit, envInfo.repoRoot, repo.remote, ['pull', '--ff-only', repo.remote, repo.remoteBranch]);
             lastPulledAt = now();
         } catch (err: any) {
             throw createUpdateError(`拉取代码失败：${err?.message || 'git pull 执行失败'}`, 400, 'GIT_PULL_FAILED');

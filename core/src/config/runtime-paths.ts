@@ -6,8 +6,48 @@ const isPackaged: boolean = !!(process as any).pkg;
 
 function getResourceRoot(): string {
     const parent = path.join(__dirname, '..');
-    // 编译和打包后仍从 src 读取协议、配置和 WASM 等静态资源。
-    if (path.basename(parent) === 'dist') return path.join(parent, '..', 'src');
+    // 编译和打包后默认从 src 读取协议、配置和 WASM 等静态资源；
+    // dist 分支的预构建产物会在 core/dist/resources 里带一份同步好的运行时资源，
+    // 部署机只更新 dist 产物、源码目录较旧时优先用这份，避免新版本配置/seeds 缺失。
+    if (path.basename(parent) === 'dist') {
+        const srcRoot = path.join(parent, '..', 'src');
+        const bundledRoot = path.join(parent, 'resources');
+        const bundledConfig = path.join(bundledRoot, 'gameConfig', 'ItemInfo.json');
+        if (fs.existsSync(bundledConfig)) {
+            if (process.env.QQ_FARM_PREBUILT === '1') return bundledRoot;
+            const srcConfig = path.join(srcRoot, 'gameConfig', 'ItemInfo.json');
+            if (!fs.existsSync(srcConfig)) return bundledRoot;
+            const markers = [
+                'gameConfig/ItemInfo.json',
+                'gameConfig/Plant.json',
+                'proto/activitypb.proto',
+                'proto/sharepb.proto',
+                'utils/tsdk.wasm',
+                'utils/tsdk-wx.wasm',
+            ];
+            let bundledUsable = true;
+            let sawMarker = false;
+            for (const marker of markers) {
+                const bundledFile = path.join(bundledRoot, marker);
+                const srcFile = path.join(srcRoot, marker);
+                if (!fs.existsSync(bundledFile)) {
+                    bundledUsable = false;
+                    break;
+                }
+                if (fs.existsSync(srcFile)) {
+                    sawMarker = true;
+                    const bundledMtime = fs.statSync(bundledFile).mtimeMs;
+                    const srcMtime = fs.statSync(srcFile).mtimeMs;
+                    if (srcMtime > bundledMtime + 1000) {
+                        bundledUsable = false;
+                        break;
+                    }
+                }
+            }
+            if (bundledUsable && sawMarker) return bundledRoot;
+        }
+        return srcRoot;
+    }
     return parent;
 }
 

@@ -8,21 +8,55 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { githubFetchAttempts } = require('./github-proxy.cjs');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const DIST_BRANCH = process.env.QQ_FARM_DIST_BRANCH || 'dist';
 const ARTIFACT_PATHS = ['core/dist', 'web/dist', 'core/client.js', 'packages/session-contract/dist'];
+// 从 core/src 复制到 core/dist/resources 的运行时静态资源：预构建部署只拉 dist 产物时，
+// 配置表 / 协议 / WASM 也会跟着更新，不再依赖部署机源码分支是否最新。
+const RUNTIME_RESOURCE_DIRS = [
+    { from: 'core/src/gameConfig', to: 'core/dist/resources/gameConfig' },
+    { from: 'core/src/proto', to: 'core/dist/resources/proto' },
+];
+const RUNTIME_RESOURCE_FILES = [
+    { from: 'core/src/utils/tsdk.wasm', to: 'core/dist/resources/utils/tsdk.wasm' },
+    { from: 'core/src/utils/tsdk-wx.wasm', to: 'core/dist/resources/utils/tsdk-wx.wasm' },
+];
 // 发布后必须存在的最小产物集合（与 start --prebuilt 的校验口径保持一致）。
 const REQUIRED_PREBUILT = [
     'web/dist/index.html',
     'web/dist/version.json',
     'core/client.js',
     'core/dist/runtime/runtime-engine.js',
+    'core/dist/resources/gameConfig/ItemInfo.json',
+    'core/dist/resources/gameConfig/Plant.json',
+    'core/dist/resources/proto/activitypb.proto',
+    'core/dist/resources/utils/tsdk.wasm',
+    'core/dist/resources/utils/tsdk-wx.wasm',
     'packages/session-contract/dist/index.js',
 ];
 
 function toGitPath(filePath) {
     return filePath.replace(/\\/g, '/');
+}
+
+function stageRuntimeResources(root = REPO_ROOT) {
+    for (const entry of RUNTIME_RESOURCE_DIRS) {
+        const source = path.join(root, entry.from);
+        const target = path.join(root, entry.to);
+        if (!fs.existsSync(source)) throw new Error(`缺少运行时静态资源目录：${entry.from}`);
+        fs.rmSync(target, { recursive: true, force: true });
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.cpSync(source, target, { recursive: true });
+    }
+    for (const entry of RUNTIME_RESOURCE_FILES) {
+        const source = path.join(root, entry.from);
+        const target = path.join(root, entry.to);
+        if (!fs.existsSync(source)) throw new Error(`缺少运行时静态资源文件：${entry.from}`);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.copyFileSync(source, target);
+    }
 }
 
 function git(args, options = {}) {
@@ -31,11 +65,14 @@ function git(args, options = {}) {
         env: { ...process.env, ...(options.env || {}) },
         encoding: 'utf8',
         stdio: options.inherit ? 'inherit' : ['ignore', 'pipe', 'pipe'],
+        timeout: options.timeoutMs,
+        killSignal: 'SIGKILL',
         windowsHide: true,
     });
     if (result.error) throw result.error;
     if (result.status !== 0) {
-        const detail = (result.stderr || result.stdout || '').trim().split(/\r?\n/).slice(-8).join('\n');
+        const detail = (result.stderr || result.stdout || '').trim().split(/\r?\n/).slice(-8).join('\n')
+            || (result.signal ? `被信号 ${result.signal} 终止${options.timeoutMs ? `（超时 ${options.timeoutMs}ms）` : ''}` : '');
         throw new Error(`git ${args.join(' ')} 失败${detail ? `：\n${detail}` : ''}`);
     }
     return options.inherit ? '' : (result.stdout || '').trim();
@@ -117,6 +154,34 @@ function validateArtifacts(root = REPO_ROOT) {
     if (!version || !version.buildId) throw new Error('web/dist/version.json 缺少 buildId');
 }
 
+function fetchRemoteWithGithubProxy(root, remote, refspec, log = () => {}) {
+    let remoteUrl = '';
+    try {
+        remoteUrl = git(['remote', 'get-url', remote], { cwd: root });
+    } catch {
+        remoteUrl = '';
+    }
+    const attempts = githubFetchAttempts(remoteUrl);
+    const parsedTimeout = Number(process.env.QQ_FARM_GITHUB_ATTEMPT_TIMEOUT_MS);
+    const attemptTimeoutMs = Number.isFinite(parsedTimeout) && parsedTimeout > 0 ? Math.round(parsedTimeout) : 120000;
+    let lastError = null;
+    for (let i = 0; i < attempts.length; i++) {
+        const attempt = attempts[i];
+        try {
+            git([...attempt.args, 'fetch', '--force', remote, refspec], { cwd: root, timeoutMs: attemptTimeoutMs });
+            if (attempt.proxy) log(`GitHub 拉取使用国内代理：${attempt.proxy}`);
+            return;
+        } catch (err) {
+            lastError = err;
+            if (i < attempts.length - 1) {
+                const label = attempt.proxy || '直连 GitHub';
+                log(`${label} 拉取失败，尝试下一个地址…`);
+            }
+        }
+    }
+    throw lastError || new Error('git fetch 失败');
+}
+
 /**
  * 把远端 dist 分支的单个 commit 解包到工作区产物目录（不修改源码分支的 index/工作树跟踪状态）。
  */
@@ -125,7 +190,7 @@ function pullDist(options = {}) {
     const branch = options.branch || DIST_BRANCH;
     const log = options.log || (() => {});
     log(`拉取 ${branch} 分支产物…`);
-    git(['fetch', '--force', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`], { cwd: root });
+    fetchRemoteWithGithubProxy(root, 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`, log);
     const commit = git(['rev-parse', `refs/remotes/origin/${branch}`], { cwd: root });
     const message = git(['log', '-1', '--format=%B', commit], { cwd: root });
     const meta = parseDistMeta(message);
@@ -183,6 +248,8 @@ function publishDist(options = {}) {
         if (res.error) throw res.error;
         if (res.status !== 0) throw new Error(`构建失败（退出码 ${res.status}）`);
     }
+    stageRuntimeResources(root);
+    log('已打包运行时静态资源（gameConfig / proto / tsdk.wasm）。');
     validateArtifacts(root);
     log('产物校验通过（无残留文件、入口资源完整）。');
 
@@ -213,9 +280,11 @@ module.exports = {
     DIST_BRANCH,
     ARTIFACT_PATHS,
     REQUIRED_PREBUILT,
+    stageRuntimeResources,
     hasRequiredPrebuilt,
     missingPrebuilt,
     parseDistMeta,
+    fetchRemoteWithGithubProxy,
     pullDist,
     publishDist,
     validateArtifacts,

@@ -16,12 +16,47 @@ LOCK=${LOCK:-/run/qq-farm-bot-update.lock}
 UPSTREAM_BRANCH=${UPSTREAM_BRANCH:-master}
 MAX_LINES=${MAX_LINES:-12}
 AUTO_APPLY=${AUTO_APPLY:-0}
+# GitHub 国内代理：fetch 依次尝试这些前缀，全部失败再回退直连。设为 off 关闭。
+GITHUB_PROXIES=${QQ_FARM_GITHUB_PROXIES:-${QQ_FARM_GITHUB_PROXY:-https://gh-proxy.org/,https://ghfast.top/,https://gh-proxy.com/,https://ghproxy.net/}}
+GITHUB_PROXY_TIMEOUT=${QQ_FARM_GITHUB_PROXY_TIMEOUT:-15}
 
 mkdir -p "$STATE"
 exec 9>"$LOCK"
 flock -n 9 || exit 0
 
 log() { printf '%s %s\n' "$(date -Is)" "$*" >>"$LOG"; }
+
+fetch_upstream() {
+    local remote_url prefix old_base=""
+    remote_url=$(git remote get-url origin 2>/dev/null || true)
+    if [[ "$remote_url" == https://github.com/* ]]; then
+        old_base="https://github.com/"
+    elif [[ "$remote_url" =~ ^https?://[^/]+/(https://github\.com/.+)$ ]]; then
+        old_base="${remote_url%%https://github.com/*}https://github.com/"
+    fi
+    if [ -n "$old_base" ] && ! [[ "$GITHUB_PROXIES" =~ ^(off|0|false|no|none|direct)$ ]]; then
+        local IFS=','
+        for prefix in $GITHUB_PROXIES; do
+            prefix="${prefix// /}"
+            prefix="${prefix%/}/"
+            [ -n "$prefix" ] || continue
+            if git -c http.lowSpeedLimit=1000 -c "http.lowSpeedTime=$GITHUB_PROXY_TIMEOUT" \
+                -c "url.${prefix}https://github.com/.insteadOf=${old_base}" \
+                fetch --quiet origin "$UPSTREAM_BRANCH" >>"$LOG" 2>&1; then
+                return 0
+            fi
+            log "github proxy ${prefix} fetch failed, trying next"
+        done
+    fi
+    if [ -n "$old_base" ] && [ "$old_base" != "https://github.com/" ]; then
+        git -c http.lowSpeedLimit=1000 -c "http.lowSpeedTime=$GITHUB_PROXY_TIMEOUT" \
+            -c "url.https://github.com/.insteadOf=${old_base}" \
+            fetch --quiet origin "$UPSTREAM_BRANCH" >>"$LOG" 2>&1
+    else
+        git -c http.lowSpeedLimit=1000 -c "http.lowSpeedTime=$GITHUB_PROXY_TIMEOUT" \
+            fetch --quiet origin "$UPSTREAM_BRANCH" >>"$LOG" 2>&1
+    fi
+}
 
 notify() {
     [ -f "$NOTIFY" ] || return 0
@@ -39,7 +74,7 @@ if [ "${1:-}" = "--test-notify" ]; then
 fi
 
 cd "$REPO"
-if ! git fetch --quiet origin "$UPSTREAM_BRANCH" >>"$LOG" 2>&1; then
+if ! fetch_upstream; then
     log "git fetch failed, skip this round"
     exit 1
 fi

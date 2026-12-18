@@ -87,6 +87,28 @@ test('删掉覆盖层后回落内置表', () => {
     assert.equal(gameConfig.getGameConfigStats().buffs, bundledBuffCount);
 });
 
+test('旧 ItemInfo / Plant 覆盖层不会遮蔽内置表新增的黑布林种子', () => {
+    const bundledItems = JSON.parse(fs.readFileSync(runtimePaths.getResourcePath('gameConfig', 'ItemInfo.json'), 'utf8'));
+    const bundledPlants = JSON.parse(fs.readFileSync(runtimePaths.getResourcePath('gameConfig', 'Plant.json'), 'utf8'));
+    const oldItems = bundledItems.filter(item => item.id !== 20017 && item.id !== 40017).slice(0, 5);
+    oldItems[0] = { ...oldItems[0], name: '覆盖层名称测试' };
+    const overrideId = oldItems[0].id;
+    const oldPlants = bundledPlants.filter(plant => plant.id !== 1020017 && plant.seed_id !== 20017).slice(0, 5);
+    const itemOverlay = writeOverlay('ItemInfo.json', JSON.stringify(oldItems));
+    const plantOverlay = writeOverlay('Plant.json', JSON.stringify(oldPlants));
+
+    gameConfig.loadConfigs();
+    const seed = gameConfig.getItemById(20017);
+    assert.equal(seed && seed.name, '黑布林种子', '覆盖层缺少的新种子应从内置表补回');
+    assert.ok(gameConfig.getPlantBySeedId(20017), '覆盖层缺少的新作物应从内置表补回');
+    assert.equal(gameConfig.getItemById(overrideId).name, '覆盖层名称测试', '覆盖层已有条目仍可按 id 更新');
+
+    fs.rmSync(itemOverlay, { force: true });
+    fs.rmSync(plantOverlay, { force: true });
+    gameConfig.loadConfigs();
+    assert.notEqual(gameConfig.getItemById(overrideId).name, '覆盖层名称测试');
+});
+
 test('清理临时数据目录', () => {
     fs.rmSync(dataDir, { recursive: true, force: true });
     assert.equal(fs.existsSync(dataDir), false);

@@ -72,8 +72,31 @@ systemctl enable --now qq-farm-bot-update.timer \
 | `HEALTH_WAIT_SECONDS` | `150` | 重启后等待健康检查的时长 |
 | `MAX_LINES` | `12` | 通知里最多列出的提交数 |
 | `NOTIFY_GROUP` | `qq-farm-bot` | Bark 通知分组 |
+| `QQ_FARM_GITHUB_PROXIES` | `https://gh-proxy.org/,https://ghfast.top/,https://gh-proxy.com/,https://ghproxy.net/` | 拉取 GitHub 时依次尝试的国内镜像前缀，逗号分隔；设为 `off` 关闭代理 |
+| `QQ_FARM_GITHUB_PROXY` | 空 | 单个镜像前缀（`QQ_FARM_GITHUB_PROXIES` 的简化写法，优先级更低） |
+| `QQ_FARM_GITHUB_PROXY_TIMEOUT` | `15` | 单个镜像低速或探测超时秒数 |
+| `QQ_FARM_GITHUB_ATTEMPT_TIMEOUT_MS` | `120000` | `dist` 分支单次镜像拉取的兜底超时（毫秒） |
+| `QQ_FARM_GIT_EXEC_TIMEOUT_MS` | `120000` | 面板单次 Git 网络命令的兜底超时（毫秒） |
 
 数据卷路径不同的部署，除了设置 `DATA`，还要同步修改 `qq-farm-bot-update-agent.path` 里的两个 `PathExists=`。
+
+## 国内 GitHub 代理
+
+服务器直连 `github.com` 慢或超时时，下列入口会自动按顺序尝试国内 GitHub 镜像，全部失败后再回退直连，只影响拉取，不改变推送地址：
+
+- 面板「检查更新 / 一键更新」里的 `git fetch`、`git pull`
+- `node tools/pull-dist.cjs` 和 `tools/dist-sync.cjs` 拉取 `dist` 分支
+- 宿主机更新器 `tools/updater/update-check.sh`、`update-apply.sh`
+
+默认镜像为 `https://gh-proxy.org/`、`https://ghfast.top/`、`https://gh-proxy.com/`、`https://ghproxy.net/`，可用上面的环境变量替换。设置 `QQ_FARM_GITHUB_PROXY=off` 可恢复纯直连。更新器脚本若已复制到 `/opt/qq-farm-bot-ops`，更新仓库代码后需按「安装」步骤重新复制一次脚本。
+
+如果还需要让服务器上的普通 `git pull` / 手工拉取也走代理，在仓库目录执行一次：
+
+```bash
+bash tools/setup-github-proxy.sh
+```
+
+脚本会探测当前可用的镜像，把 `origin` 的拉取地址设为镜像地址，推送地址保留 GitHub 直连；镜像失效时代码和更新脚本仍会自动切换其它镜像或直连。需要指定目录时可传仓库路径，或通过 `QQ_FARM_GITHUB_PROXIES=...` 自定义镜像列表。
 
 ## 通知
 

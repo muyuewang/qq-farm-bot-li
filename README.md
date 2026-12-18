@@ -391,6 +391,7 @@ qq-farm-bot/
 | `pnpm build` | 构建前端和后端，复用本机已编译的文件 |
 | `node tools/publish-dist.cjs` | 全量构建并发布产物到独立 `dist` 分支（要求源码工作区干净） |
 | `node tools/pull-dist.cjs` | 从 `dist` 分支同步构建产物到本地工作区（低内存/部署机用） |
+| `bash tools/setup-github-proxy.sh` | 为当前仓库配置国内 GitHub 镜像拉取，自动探测可用镜像，不影响推送地址 |
 | `pnpm package:release` | 构建四个平台的独立二进制文件 |
 | `pnpm -C core test` | 编译 Core 并运行抓包协议、活动和请求并发测试 |
 
