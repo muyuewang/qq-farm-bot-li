@@ -152,3 +152,28 @@ test('琼酿换万金领种子使用 2026121701 / grant_id=5，出售使用分�
     assert.equal(settled.settlement.totalGold, '85');
     assert.equal(settled.rewards[0].itemId, '1005');
 });
+
+test('种子领取状态只认当前账号服务端回包，不保留进程内已领取缓存', async () => {
+    const h = createHarness();
+    h.pushReply({
+        data: {
+            qingmei_daily_seed: {
+                claimed: true,
+                grant: { grant_id: '5', item: { item_id: '20017', count: '24' } },
+            },
+        },
+        rewards: [{ item_id: '20017', count: '24' }],
+    });
+    await h.service.claimQingMeiDailySeed();
+
+    // 同一个服务实例后续查询到另一个账号/未领取账号：field_22=0 时必须显示可领取。
+    h.pushReply({
+        data: {
+            activity: { activity_id: '2026121702', field_21: '24', field_22: '0' },
+            qingmei_brew: {},
+        },
+    });
+    const next = await h.service.getCurrentQingMeiActivity();
+    assert.equal(next.dailySeed.claimed, false);
+    assert.equal(next.actions.claimSeed.enabled, true);
+});

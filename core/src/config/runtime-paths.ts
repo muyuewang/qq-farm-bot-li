@@ -21,6 +21,7 @@ function getResourceRoot(): string {
                 'gameConfig/ItemInfo.json',
                 'gameConfig/Plant.json',
                 'proto/activitypb.proto',
+                'proto/ranchlabpb.proto',
                 'proto/sharepb.proto',
                 'utils/tsdk.wasm',
                 'utils/tsdk-wx.wasm',

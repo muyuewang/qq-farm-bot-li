@@ -9,7 +9,6 @@ function createQingMeiActivityService(deps: any) {
         getBagItems,
         getMutantEffectsByIds,
         getActivityWindows,
-        getSystemDateKey,
         reportActivityShare,
         int64String,
         int64Number,
@@ -42,7 +41,6 @@ function createQingMeiActivityService(deps: any) {
     const QINGMEI_SHARE_SCENE = 216;
     const QINGMEI_SHARED_SETTLEMENT_MODE = 2;
     const QINGMEI_DAILY_ALREADY_CLAIMED_CODE = 1034014;
-    let qingMeiSeedClaimedDateKey = '';
 
     async function operateQingMei(requestType: any, payload: any, expectedErrorCodes: number[] = []): Promise<any> {
         const body = Buffer.from(requestType.encode(requestType.create(payload)).finish());
@@ -100,9 +98,9 @@ function createQingMeiActivityService(deps: any) {
         const quotePrices = (Array.isArray(brew.quote_prices) ? brew.quote_prices : []).map(int64String);
         const quoteTotals = (Array.isArray(brew.quote_totals) ? brew.quote_totals : []).map(int64String);
         const rules = textContent(activity?.extra);
-        // 实机 2026-12-18：主活动 field_21=24（每日种子数），领取后 field_22=1。
-        const dailySeedClaimed = qingMeiSeedClaimedDateKey === getSystemDateKey()
-            || !!dailySeed?.claimed
+        // 每日种子领取状态只认当前账号的服务端回包，不能用进程内日期缓存，
+        // 否则多账号/切号场景下会把一个账号的领取状态带到另一个账号。
+        const dailySeedClaimed = !!dailySeed?.claimed
             || int64Number(activity?.field_22) === 1;
         const rewardItemId = int64String(brew.reward_item_id) === '0' ? QINGMEI_REWARD_ITEM_ID : int64String(brew.reward_item_id);
         return {
@@ -185,7 +183,6 @@ function createQingMeiActivityService(deps: any) {
                 }
                 alreadyClaimed = true;
             }
-            qingMeiSeedClaimedDateKey = getSystemDateKey();
             return {
                 rewards: (Array.isArray(reply?.rewards) ? reply.rewards : []).map(itemDto),
                 message: alreadyClaimed ? '今日黑布林种子已经领取，无需重复领取' : '黑布林种子领取成功',

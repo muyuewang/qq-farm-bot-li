@@ -12,6 +12,8 @@ const ROUTES: Record<string, [string, string, string, string?]> = {
     buildings: ['homesteadpb.HomesteadService', 'GetBuildingList', 'RanchGetBuildingList'],
     facility: ['homesteadpb.HomesteadService', 'GetFacilityDetail', 'RanchGetFacilityDetail'],
     activateShed: ['homesteadpb.HomesteadService', 'ActivateFacility', 'RanchActivateFacility'],
+    activateFacility: ['homesteadpb.HomesteadService', 'ActivateFacility', 'RanchActivateFacility'],
+    lab: ['ranchlabpb.RanchLabService', 'GetLabInfo', 'RanchGetLabInfo'],
     upgrade: ['homesteadpb.HomesteadService', 'UpgradeBuilding', 'RanchUpgradeBuilding'],
     speedUpUpgrade: ['homesteadpb.HomesteadService', 'SpeedUpBuildingUpgrade', 'RanchSpeedUpBuildingUpgrade'],
     completeUpgrade: ['homesteadpb.HomesteadService', 'CompleteBuildingUpgrade', 'RanchCompleteBuildingUpgrade'],

@@ -18,6 +18,8 @@ const hourglass = computed(() => Number(state.value?.hourglassSeconds) || 0)
 const grassTarget = ref<any>(null)
 
 function kind(f: any) {
+  if (Number(f.moduleType) === 10)
+    return { icon: 'i-carbon-chemistry', label: '培育' }
   return f.feed ? { icon: 'i-carbon-wheat', label: '饲料' } : f.ranch ? { icon: 'i-carbon-home', label: '饲养' } : { icon: 'i-carbon-building', label: '设施' }
 }
 function meter(f: any) {
@@ -107,7 +109,7 @@ function submitGrass(count: number) {
           </p>
 
           <footer v-if="f.canActivate" class="facility__foot">
-            <NButton size="small" type="primary" :disabled="disabled" @click="request('activateShed', { facilityId: f.id })">
+            <NButton size="small" type="primary" :disabled="disabled" @click="request(Number(f.moduleType) === 10 ? 'activateFacility' : 'activateShed', { facilityId: f.id })">
               解锁
             </NButton>
           </footer>

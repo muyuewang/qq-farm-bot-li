@@ -77,6 +77,8 @@ watch(currentAccountId, () => {
   selectedActivity.value = null
   if (props.space === 'farm')
     activityStore.refresh(accountId())
+  else
+    activityStore.reset()
 }, { flush: 'post' })
 
 watch([notice, actionError], ([successMessage, failureMessage]) => {

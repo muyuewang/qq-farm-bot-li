@@ -164,18 +164,12 @@ message ClearNewCardsReply {
 }
 
 // ——— 图鉴进度奖励（CardBookService.ClaimBookProgressReward）———
-// 2026-12-15 抓包（gate-obt 15:06/15:08）：点「四川图鉴进度」的 5 种档（点券 200）后发出。
-// 请求体 4B 是 TSDK 加密（两次连接密文都是 e9f85060），用 cryptoWasm.decryptBuffer 还原为：
-//   08 00 10 01  → 第 1 档时字节如此（field1=0 或 1 服务端都当第 1 档）
-// 回包是明文 26B：{items:[{id:1002, count:200, ...}], album:{book:1, claimed:[1]}}
-// claimed 存的是**档位序号**，不是门槛 5。
-// 【2026-12-16 修正】此前解读 field1 固定 0、field2=档位序号是错的：实测第 2 档
-// 正确字节是 08 02 10 01（field1=档位序号、field2=1）；旧字节 08 00 10 02 回 1000020。
+// 2026-12-18 最新抓包（3333.har）：进度 12/40 时点第 2 档，官方客户端请求体解密后
+// 仍是 `08 00 10 01`（field1=0、field2=1），回包 album.claimed=[1,2]。
+// 服务端按当前可领进度发放下一档，field1 不是档位序号；claimed 存的是档位序号列表。
 // proto3 编码会省略默认值，所以请求体在 travel.ts 里按字节拼。
 message ClaimBookProgressRewardRequest {
-    // 【2026-12-16 修正】field1 是档位序号、field2 固定 1，不是"field1 固定 0"。
-    // tier=1 时两种解读字节恰好都是 08001001；tier>=2 按旧解读会回 1000020。
-    int64 tier = 1;     // 档位序号 1..5（对应门槛 5/10/20/30/40）
+    int64 field_1 = 1;  // 抓包固定 0
     int32 field_2 = 2;  // 抓包固定 1
 }
 

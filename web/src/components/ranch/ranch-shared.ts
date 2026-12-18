@@ -193,8 +193,8 @@ export function useRanchClock() {
   return { serverNow, remainingSeconds }
 }
 
-/** 设施固定顺序：窝（6）、棚（7）、牧草机（8）。服务器返回顺序不固定，列表统一按此排列。 */
-const FACILITY_ORDER: Record<number, number> = { 6: 0, 7: 1, 8: 2 }
+/** 设施固定顺序：窝（6）、棚（7）、牧草机（8）、动物培育所（10）。服务器返回顺序不固定，列表统一按此排列。 */
+const FACILITY_ORDER: Record<number, number> = { 6: 0, 7: 1, 8: 2, 10: 3 }
 export function sortFacilities<T extends { moduleType?: number | string, id?: number | string }>(list: T[]): T[] {
   return [...list].sort((a, b) => (FACILITY_ORDER[Number(a.moduleType)] ?? 9) - (FACILITY_ORDER[Number(b.moduleType)] ?? 9)
     || String(a.id ?? '').localeCompare(String(b.id ?? ''), undefined, { numeric: true }))
