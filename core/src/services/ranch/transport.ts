@@ -96,9 +96,36 @@ function inScene(run: (cells: any) => Promise<any>): Promise<any> {
                     // 调用方取消后仍在原队列任务中恢复场景。
                     await runWithSendContext({ check: () => null, onSent: () => {} }, () => network.loginGameScene(previous));
                 } catch (error: any) {
-                    logWarn('牧场', `恢复场景 ${previous} 失败：${error.message}`, { module: 'ranch', event: 'ranch_scene_restore' });
-                    network.invalidateGameScene('牧场操作结束后场景恢复未确认，需要重新登录');
-                    if (result) Object.assign(result, { sceneRestored: false, refreshRequired: true, notice: '场景恢复未确认，账号需重新登录；请刷新核对操作结果' });
+                    /**
+                     * 恢复场景失败不要直接杀掉整条连接。
+                     *
+                     * 旧实现一失败就调 invalidateGameScene() 强制断线重登，而恢复场景用的是
+                     * PlayerSceneLogin —— 恰恰是网关最容易被挤掉、也最容易超时的一个请求。
+                     * 于是形成死循环：网关一拥挤 → PlayerSceneLogin 超时 → 强制断线 → 重连后
+                     * 又立刻堆上一批后台请求 → 再次拥挤 → 再次超时掉线。
+                     * 实测这条链把账号掐掉 30 次（source=game_scene_unknown），
+                     * 且期间整条连接只收推送不回包（in(回包=0,推送=2)），
+                     * 表现就是「别的模块偶发超时、宠物旅行一直进不去」——
+                     * 因为 GetTravelInfo 排在被挤爆的队列里，永远等不到回包。
+                     *
+                     * 现在改成：先重试一次（给拥塞的网关一次机会），
+                     * 仍失败只标记「需要刷新核对」，把连接留着给其它模块继续用。
+                     */
+                    let restored = false;
+                    let lastError: any = error;
+                    for (let attempt = 0; attempt < 2 && !restored; attempt++) {
+                        try {
+                            await runWithSendContext({ check: () => null, onSent: () => {} }, () => network.loginGameScene(previous));
+                            restored = true;
+                        } catch (retryError: any) {
+                            lastError = retryError;
+                            logWarn('牧场', `恢复场景 ${previous} 重试仍失败：${retryError.message}`, { module: 'ranch', event: 'ranch_scene_restore_retry' });
+                        }
+                    }
+                    if (!restored) {
+                        logWarn('牧场', `恢复场景 ${previous} 失败：${lastError?.message || lastError}`, { module: 'ranch', event: 'ranch_scene_restore' });
+                        if (result) Object.assign(result, { sceneRestored: false, refreshRequired: true, notice: '场景恢复未确认，请刷新页面核对操作结果' });
+                    }
                 }
             }
         }
