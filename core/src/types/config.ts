@@ -100,6 +100,12 @@ export interface AutomationConfig extends RanchAutomationConfig {
   travel_auto_invite: boolean;
   /** 自动接受同游邀请：只接受白名单里的好友，自己已在旅行中时不接受 */
   travel_auto_accept_invite: boolean;
+  /** 宠物看护自动化：剩余时长低于目标时自动补狗粮（背包优先，不足时按允许的币种买） */
+  pet_auto_feed: boolean;
+  /** 目标看护时长（天，1~30，默认 3）：低于该值才补，不会一路堆到 30 天上限 */
+  pet_auto_feed_target_days: number;
+  /** 允许用点券(1002)买狗粮；默认关，关闭时只认金币(1001)，钻石永不自动花 */
+  pet_auto_feed_use_coupon: boolean;
   /** 自动邀请白名单（好友 uid；空列表=一个都不邀请，不是「全部」） */
   travel_auto_invite_uids: string[];
   /** 自动接受白名单（好友 uid；空列表=一个都不接受） */

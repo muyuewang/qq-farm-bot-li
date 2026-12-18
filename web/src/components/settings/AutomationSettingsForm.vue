@@ -751,6 +751,50 @@ const ranchFeedStages = [
       </p>
     </SettingsSection>
 
+    <!-- ==================== 常驻玩法：宠物看护自动化 ==================== -->
+    <SettingsSection
+      v-if="!inRanch"
+      id="auto-pet-care"
+      :data-nav="nav ? '宠物看护自动化' : undefined"
+      title="宠物看护自动化"
+      subtitle="看护剩余时长不足时自动补狗粮：背包优先，不足时按允许的币种买 1 份；点券开关打开时组合包会一次全喂完"
+      icon="i-fa-solid-paw"
+      tone="green"
+    >
+      <div class="automation-grid automation-grid--wide">
+        <div class="automation-setting-item">
+          <BaseSwitch v-model="settings.automation.pet_auto_feed" label="看护不足时自动买狗粮并喂食" />
+        </div>
+        <div class="automation-setting-item">
+          <BaseSwitch v-model="settings.automation.pet_auto_feed_use_coupon" label="允许用点券购买狗粮" />
+        </div>
+      </div>
+      <div v-if="settings.automation.pet_auto_feed" class="automation-subpanel">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <BaseInput
+            v-model.number="settings.automation.pet_auto_feed_target_days"
+            label="目标看护时长 (天)"
+            type="number"
+            min="1"
+            max="30"
+            step="1"
+          />
+        </div>
+        <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
+          默认只使用金币购买狗粮。打开「允许用点券购买狗粮」后才会花点券(1002)，同档次优先点券；点券买的是 1/3/5 天组合包（共 9 天），触发时会把背包里可用狗粮一次全部喂完（不按缺口截断，仍受 30 天上限约束）。钻石与币种未确认的商品一律不买，余额不足直接跳过。没有上场犬只时不喂食。
+        </p>
+      </div>
+      <details class="automation-notes">
+        <summary>运行细节与花费限制</summary>
+        <p>
+          30 分钟检查一轮，首跑在连接就绪后约 4 分钟，与其它自动任务共用同一把锁。看护剩余时长低于目标天数才动作：先用背包里已有的狗粮，不超 30 天上限；背包没有可用狗粮时，才从商城 / 宠物店找白名单币种（默认只有金币，可开点券）的狗粮买 1 份，买完重读背包确认库存再喂食。点券开关打开时，买到 / 背包里的狗粮（1 天 + 3 天 + 5 天 = 9 天）会一次全部喂完；关闭时仍按缺口只挑一份喂。一轮最多买 1 份，失败只记日志，下一轮再说。
+        </p>
+        <p>
+          目标时长是触发阈值而不是充值量：默认 3 天，低于才动作；开启点券开关后一次组合包全用完约 +9 天，之后等剩余降到低于 3 天再补下一包，不会堆到 30 天上限。喂食走官方狗盆的 DogService.AddFood，与手动在「个人 → 宠物 → 看护」里选狗粮是同一个接口。
+        </p>
+      </details>
+    </SettingsSection>
+
     <!-- ==================== 农场：密友自动化 ==================== -->
     <SettingsSection
       v-if="!inRanch"
