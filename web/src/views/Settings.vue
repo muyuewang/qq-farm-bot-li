@@ -1153,8 +1153,8 @@ function syncLocalAutomationSettings() {
         solar_calendar_claim_events: true,
         solar_calendar_claim_seasons: true,
         solar_calendar_answer_quiz: true,
-        qingmei_auto_claim_seed: false,
-        qingmei_auto_brew_sell: false,
+        qingmei_auto_claim_seed: true,
+        qingmei_auto_brew_sell: true,
       }
     }
     else {
@@ -1193,8 +1193,8 @@ function syncLocalAutomationSettings() {
         solar_calendar_claim_events: true,
         solar_calendar_claim_seasons: true,
         solar_calendar_answer_quiz: true,
-        qingmei_auto_claim_seed: false,
-        qingmei_auto_brew_sell: false,
+        qingmei_auto_claim_seed: true,
+        qingmei_auto_brew_sell: true,
       }
       localAutomationSettings.value.automation = {
         ...defaults,

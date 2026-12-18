@@ -60,6 +60,16 @@ function createQingMeiActivityService(deps: any) {
         });
     }
 
+    // 每日种子领取状态挂在日种子活动 2026121701 的 data.qingmei_daily_seed.claimed，
+    // 不能拿主活动 2026121702 的 activity.field_22 判断（该字段不是今日领取标记，
+    // 会导致未领取账号也一直显示“已领取”、按钮不可点）。
+    async function queryQingMeiDailySeedReply(): Promise<any> {
+        return operateQingMei(types.QueryActivityRequest, {
+            activity_id: QINGMEI_DAILY_ACTIVITY_ID,
+            operate_type: QUERY_QINGMEI_OPERATE_TYPE,
+        });
+    }
+
     function qingMeiIngredients(bagReply: any): any[] {
         return getBagItems(bagReply)
             .filter((item: any) => int64Number(item?.id) === QINGMEI_ITEM_ID && BigInt(int64String(item?.count)) > 0n)
@@ -87,21 +97,20 @@ function createQingMeiActivityService(deps: any) {
             .toString();
     }
 
-    function qingMeiDto(reply: any, ingredients: any[] | null = null, rewardBalance: string | null = null) {
+    function qingMeiDto(reply: any, ingredients: any[] | null = null, rewardBalance: string | null = null, dailySeedOverride: any = null) {
         const activity = reply?.data?.activity;
         const brew = reply?.data?.qingmei_brew || {};
         const quote = reply?.qingmei_quote || reply?.data?.qingmei_quote || null;
-        const dailySeed = reply?.data?.qingmei_daily_seed || null;
+        const dailySeed = dailySeedOverride || reply?.data?.qingmei_daily_seed || null;
         const currentRound = int64Number(brew.current_round);
         const started = int64Number(brew.base_gold) > 0;
         const maxRounds = Math.max(1, int64Number(brew.max_rounds) || 3);
         const quotePrices = (Array.isArray(brew.quote_prices) ? brew.quote_prices : []).map(int64String);
         const quoteTotals = (Array.isArray(brew.quote_totals) ? brew.quote_totals : []).map(int64String);
         const rules = textContent(activity?.extra);
-        // 每日种子领取状态只认当前账号的服务端回包，不能用进程内日期缓存，
-        // 否则多账号/切号场景下会把一个账号的领取状态带到另一个账号。
-        const dailySeedClaimed = !!dailySeed?.claimed
-            || int64Number(activity?.field_22) === 1;
+        // 每日种子领取状态只认日种子活动 2026121701 的 qingmei_daily_seed.claimed，
+        // 不再读取主活动 field_22，也不使用进程内日期缓存。
+        const dailySeedClaimed = !!dailySeed?.claimed;
         const rewardItemId = int64String(brew.reward_item_id) === '0' ? QINGMEI_REWARD_ITEM_ID : int64String(brew.reward_item_id);
         return {
             activityId: int64String(activity?.activity_id) === '0' ? QINGMEI_BREW_ACTIVITY_ID : int64String(activity?.activity_id),
@@ -157,6 +166,15 @@ function createQingMeiActivityService(deps: any) {
         if (!qingMeiWindow) return null;
 
         const reply = await queryQingMeiReply();
+        let dailySeed = reply?.data?.qingmei_daily_seed || null;
+        if (!dailySeed) {
+            try {
+                const dailyReply = await queryQingMeiDailySeedReply();
+                dailySeed = dailyReply?.data?.qingmei_daily_seed || null;
+            } catch {
+                // 日种子查询失败时按未领取展示；手动点击仍由服务端 1034014 兜底校验。
+            }
+        }
         let ingredients: any[] | null = null;
         let rewardBalance: string | null = null;
         try {
@@ -164,7 +182,7 @@ function createQingMeiActivityService(deps: any) {
             ingredients = qingMeiIngredients(bagReply);
             rewardBalance = bagItemBalance(bagReply, QINGMEI_REWARD_ITEM_ID);
         } catch {}
-        return qingMeiDto(reply, ingredients, rewardBalance);
+        return qingMeiDto(reply, ingredients, rewardBalance, dailySeed);
     }
 
     async function claimQingMeiDailySeed() {

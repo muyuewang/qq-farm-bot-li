@@ -101,6 +101,15 @@ test('琼酿换万金读取 2026121702 状态并识别已领取种子', async ()
         },
         qingmei_quote: { round: 1, unit_price: '11000', total_gold: '44' },
     });
+    h.pushReply({
+        data: {
+            activity: { activity_id: '2026121701', name: Buffer.from('琼酿换万金', 'utf8') },
+            qingmei_daily_seed: {
+                claimed: true,
+                grant: { grant_id: '5', item: { item_id: '20017', count: '24' } },
+            },
+        },
+    });
 
     const snapshot = await h.service.getCurrentQingMeiActivity();
     assert.equal(snapshot.activityId, '2026121702');
@@ -117,6 +126,7 @@ test('琼酿换万金读取 2026121702 状态并识别已领取种子', async ()
     assert.equal(snapshot.actions.continue.enabled, true);
     assert.equal(h.calls[0].service, 'gamepb.activitypb.ActivityService');
     assert.deepEqual(h.calls[0].body, { activity_id: '2026121702', operate_type: 7 });
+    assert.deepEqual(h.calls[1].body, { activity_id: '2026121701', operate_type: 7 });
 });
 
 test('琼酿换万金领种子使用 2026121701 / grant_id=5，出售使用分享 32/216 与 1.5 倍模式', async () => {
@@ -153,7 +163,7 @@ test('琼酿换万金领种子使用 2026121701 / grant_id=5，出售使用分�
     assert.equal(settled.rewards[0].itemId, '1005');
 });
 
-test('种子领取状态只认当前账号服务端回包，不保留进程内已领取缓存', async () => {
+test('种子领取状态只认日种子活动回包，不读取主活动 field_22', async () => {
     const h = createHarness();
     h.pushReply({
         data: {
@@ -166,11 +176,18 @@ test('种子领取状态只认当前账号服务端回包，不保留进程内�
     });
     await h.service.claimQingMeiDailySeed();
 
-    // 同一个服务实例后续查询到另一个账号/未领取账号：field_22=0 时必须显示可领取。
+    // 主活动 2026121702 的 field_22=1 不代表今日种子已领取；
+    // 必须以日种子活动 2026121701 的 qingmei_daily_seed.claimed=false 为准。
     h.pushReply({
         data: {
-            activity: { activity_id: '2026121702', field_21: '24', field_22: '0' },
+            activity: { activity_id: '2026121702', field_21: '24', field_22: '1' },
             qingmei_brew: {},
+        },
+    });
+    h.pushReply({
+        data: {
+            activity: { activity_id: '2026121701' },
+            qingmei_daily_seed: { claimed: false, grant: { grant_id: '5', item: { item_id: '20017', count: '24' } } },
         },
     });
     const next = await h.service.getCurrentQingMeiActivity();
