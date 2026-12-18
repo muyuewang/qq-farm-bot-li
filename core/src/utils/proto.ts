@@ -86,13 +86,16 @@ async function loadProto(): Promise<void> {
     // 宠物旅行（字段号由抓包反解，见 docs/travel-protocols.md）
     for (const name of [
         'TravelData',
+        'GetTravelInfoRequest',
         'GetTravelInfoReply',
         'GetTravelRedDotReply',
+        'ClaimInitialItemRequest',
         'ClaimInitialItemReply',
         'GetMapRequest',
         'GetMapReply',
         'GetDiariesRequest',
         'GetDiariesReply',
+        'ListSentInvitesRequest',
         'ListSentInvitesReply',
         'ListReceivedInvitesReply',
         'TravelReceivedInvite',

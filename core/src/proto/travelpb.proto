@@ -189,6 +189,8 @@ message TravelField1 {
     int64 exp = 2;
 }
 
+message GetTravelInfoRequest {}
+
 message GetTravelInfoReply {
     TravelData data = 1;
 }
@@ -217,6 +219,8 @@ message ClaimSettleRequest {}
 message ClaimSettleReply {
     TravelData data = 1;
 }
+
+message ClaimInitialItemRequest {}
 
 message ClaimInitialItemReply {
     TravelData data = 1;
@@ -302,6 +306,8 @@ message TravelInvite {
     int64 end_time = 4;
     int64 state = 5;   // 实测 1=可邀请 / 3=好友旅行中 / 6=已同行
 }
+
+message ListSentInvitesRequest {}
 
 message ListSentInvitesReply {
     repeated TravelInvite invites = 1;
