@@ -4,8 +4,8 @@
  "bundleVersion": "d60b9",
  "notes": "作物 6 阶段官方贴图来源清单；由 tools/generate-plant-phase-sources.js 生成，sha256 取自本地已校验文件。",
  "stats": {
-  "crops": 264,
-  "resolved": 1457,
+  "crops": 265,
+  "resolved": 1463,
   "unresolved": 81,
   "missingLocal": 46
  },
@@ -3937,6 +3937,54 @@
    "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/55/55c47228-75eb-4224-ae2e-60407f24067a.0dcfb.png",
    "sha256": "f1dbb5a131c19e9953015e691849ca082d971d70fd2a358bf079159637aba355",
    "bytes": 22703
+  },
+  {
+   "asset": "Crop_17",
+   "phase": 1,
+   "file": "Crop_17/1.png",
+   "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/9e/9e9e8461-9bf0-4894-b914-219ee3098f22.36882.png",
+   "sha256": "b07c74b134426636d4bbecb6e88c6e246134e9ccb434bb31aedb67b6dee7c174",
+   "bytes": 40608
+  },
+  {
+   "asset": "Crop_17",
+   "phase": 2,
+   "file": "Crop_17/2.png",
+   "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/84/84d2b4ca-113c-49fa-bd2a-4e5340a8e796.757d7.png",
+   "sha256": "d19a0fccf1a6a81a0075a66cd3939aee6972be2ddae4b0eb1ccf4afd6054f4ce",
+   "bytes": 3334
+  },
+  {
+   "asset": "Crop_17",
+   "phase": 3,
+   "file": "Crop_17/3.png",
+   "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/0e/0e26a60d-f573-4122-982f-d59227b9fca9.20993.png",
+   "sha256": "551af85dfd12f766e90d4668ccfea5f3a3276ec3f00e51d9b73e5cabca35ef63",
+   "bytes": 7866
+  },
+  {
+   "asset": "Crop_17",
+   "phase": 4,
+   "file": "Crop_17/4.png",
+   "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/99/99728f95-250b-483c-b01e-dec0c9c441f1.89564.png",
+   "sha256": "0bc97ec18d9dc9487f534127be8165946b1d791e8e5dc20555391a5c1fe1eefb",
+   "bytes": 15993
+  },
+  {
+   "asset": "Crop_17",
+   "phase": 5,
+   "file": "Crop_17/5.png",
+   "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/82/82fcbb15-7ffd-41b3-889f-bed1d94ac934.ce64c.png",
+   "sha256": "12ac17b6f31b4914999a64c73ec7b4494df036bc86c9c6e5bd29f3320f8cf7b2",
+   "bytes": 22894
+  },
+  {
+   "asset": "Crop_17",
+   "phase": 6,
+   "file": "Crop_17/6.png",
+   "sourceUrl": "https://cdn-resource.nqf.qq.com/release/remote/plant/native/2b/2b5ddc83-5dab-4628-ab2f-b03d73e521fe.e4ae0.png",
+   "sha256": "97d545e23de9b0730180b127d0cd730bb4e4fe2123583b6d3a61dfd0fcd21b43",
+   "bytes": 26704
   },
   {
    "asset": "Crop_18",

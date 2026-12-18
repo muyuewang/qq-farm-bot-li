@@ -4,6 +4,7 @@
     "name": "鸡",
     "husbandry_type": "窝",
     "cub_item_id": 60001,
+    "shine_item_id": null,
     "infant_sec": 4,
     "grow_sec": 4,
     "mature_sec": 8,
@@ -14,6 +15,9 @@
     "produce_exp": 0,
     "harvest_exp": 1,
     "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": null,
     "stage_scale": "1:1;2:1;3:0.92;4:0.92;fuhua:0.92",
     "product_item": {
       "id": 2060001,
@@ -22,6 +26,10 @@
     "byproduct_item": {
       "id": 1060001,
       "count": 5
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
     }
   },
   {
@@ -29,6 +37,7 @@
     "name": "鸭",
     "husbandry_type": "窝",
     "cub_item_id": 60002,
+    "shine_item_id": 67002,
     "infant_sec": 3600,
     "grow_sec": 3600,
     "mature_sec": 7200,
@@ -39,6 +48,9 @@
     "produce_exp": 180,
     "harvest_exp": 360,
     "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1;2",
     "stage_scale": "1:1;2:0.91;3:0.89;4:0.89;fuhua:0.89",
     "product_item": {
       "id": 2060002,
@@ -47,6 +59,10 @@
     "byproduct_item": {
       "id": 1060002,
       "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
     }
   },
   {
@@ -54,6 +70,7 @@
     "name": "鹅",
     "husbandry_type": "窝",
     "cub_item_id": 60003,
+    "shine_item_id": 67003,
     "infant_sec": 7200,
     "grow_sec": 7200,
     "mature_sec": 14400,
@@ -64,6 +81,9 @@
     "produce_exp": 420,
     "harvest_exp": 840,
     "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1;2",
     "stage_scale": "1:1;2:1;3:1;4:1;fuhua:1",
     "product_item": {
       "id": 2060003,
@@ -72,6 +92,10 @@
     "byproduct_item": {
       "id": 1060003,
       "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
     }
   },
   {
@@ -79,6 +103,7 @@
     "name": "兔子",
     "husbandry_type": "窝",
     "cub_item_id": 60004,
+    "shine_item_id": 67004,
     "infant_sec": 10800,
     "grow_sec": 10800,
     "mature_sec": 21600,
@@ -89,6 +114,9 @@
     "produce_exp": 630,
     "harvest_exp": 1260,
     "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1;2",
     "stage_scale": "1:1;2:0.9;3:0.91;4:0.91;fuhua:0.91",
     "product_item": {
       "id": 2060004,
@@ -97,6 +125,10 @@
     "byproduct_item": {
       "id": 1060004,
       "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
     }
   },
   {
@@ -104,6 +136,7 @@
     "name": "火鸡",
     "husbandry_type": "窝",
     "cub_item_id": 60005,
+    "shine_item_id": 67005,
     "infant_sec": 12000,
     "grow_sec": 12000,
     "mature_sec": 24000,
@@ -114,6 +147,9 @@
     "produce_exp": 850,
     "harvest_exp": 1700,
     "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1;2",
     "stage_scale": "1:1;2:1;3:1;4:1;fuhua:1",
     "product_item": {
       "id": 2060005,
@@ -122,6 +158,10 @@
     "byproduct_item": {
       "id": 1060005,
       "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
     }
   },
   {
@@ -129,6 +169,7 @@
     "name": "天竺鼠",
     "husbandry_type": "窝",
     "cub_item_id": 60006,
+    "shine_item_id": null,
     "infant_sec": 14400,
     "grow_sec": 14400,
     "mature_sec": 28800,
@@ -139,6 +180,9 @@
     "produce_exp": 1020,
     "harvest_exp": 2040,
     "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
     "stage_scale": "1:1;2:0.86;3:0.85;4:0.86;fuhua:0.85",
     "product_item": {
       "id": 2060006,
@@ -147,6 +191,10 @@
     "byproduct_item": {
       "id": 1060006,
       "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
     }
   },
   {
@@ -154,6 +202,7 @@
     "name": "乌龟",
     "husbandry_type": "窝",
     "cub_item_id": 60007,
+    "shine_item_id": null,
     "infant_sec": 14400,
     "grow_sec": 14400,
     "mature_sec": 28800,
@@ -164,6 +213,9 @@
     "produce_exp": 1200,
     "harvest_exp": 2400,
     "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
     "stage_scale": "1:1;2:0.95;3:0.9;4:0.9;fuhua:0.9",
     "product_item": {
       "id": 2060007,
@@ -172,6 +224,10 @@
     "byproduct_item": {
       "id": 1060007,
       "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
     }
   },
   {
@@ -179,6 +235,7 @@
     "name": "松鼠",
     "husbandry_type": "窝",
     "cub_item_id": 60008,
+    "shine_item_id": null,
     "infant_sec": 21600,
     "grow_sec": 21600,
     "mature_sec": 43200,
@@ -189,6 +246,9 @@
     "produce_exp": 1800,
     "harvest_exp": 3600,
     "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
     "stage_scale": "1:1;2:1;3:0.93;4:0.93;fuhua:0.93",
     "product_item": {
       "id": 2060008,
@@ -197,6 +257,10 @@
     "byproduct_item": {
       "id": 1060008,
       "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
     }
   },
   {
@@ -204,6 +268,7 @@
     "name": "刺猬",
     "husbandry_type": "窝",
     "cub_item_id": 60009,
+    "shine_item_id": null,
     "infant_sec": 14400,
     "grow_sec": 14400,
     "mature_sec": 28800,
@@ -214,6 +279,9 @@
     "produce_exp": 1440,
     "harvest_exp": 2880,
     "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
     "stage_scale": "1:1;2:0.96;3:0.94;4:0.96;fuhua:0.94",
     "product_item": {
       "id": 2060009,
@@ -222,6 +290,10 @@
     "byproduct_item": {
       "id": 1060009,
       "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
     }
   },
   {
@@ -229,6 +301,7 @@
     "name": "鼹鼠",
     "husbandry_type": "窝",
     "cub_item_id": 60010,
+    "shine_item_id": null,
     "infant_sec": 21600,
     "grow_sec": 21600,
     "mature_sec": 43200,
@@ -239,6 +312,9 @@
     "produce_exp": 2160,
     "harvest_exp": 4320,
     "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
     "stage_scale": "1:0.9;2:0.9;3:0.9;4:0.9;fuhua:0.9",
     "product_item": {
       "id": 2060010,
@@ -247,6 +323,10 @@
     "byproduct_item": {
       "id": 1060010,
       "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
     }
   },
   {
@@ -254,6 +334,7 @@
     "name": "考拉",
     "husbandry_type": "窝",
     "cub_item_id": 60011,
+    "shine_item_id": null,
     "infant_sec": 14400,
     "grow_sec": 14400,
     "mature_sec": 28800,
@@ -264,6 +345,9 @@
     "produce_exp": 1560,
     "harvest_exp": 3120,
     "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
     "stage_scale": "1:1;2:0.95;3:0.9;4:0.9;fuhua:0.9",
     "product_item": {
       "id": 2060011,
@@ -272,6 +356,10 @@
     "byproduct_item": {
       "id": 1060011,
       "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
     }
   },
   {
@@ -279,6 +367,7 @@
     "name": "狐狸",
     "husbandry_type": "窝",
     "cub_item_id": 60012,
+    "shine_item_id": null,
     "infant_sec": 21600,
     "grow_sec": 21600,
     "mature_sec": 43200,
@@ -289,6 +378,9 @@
     "produce_exp": 2340,
     "harvest_exp": 4680,
     "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
     "stage_scale": "1:1;2:1;3:1;4:1;fuhua:1",
     "product_item": {
       "id": 2060012,
@@ -297,6 +389,10 @@
     "byproduct_item": {
       "id": 1060012,
       "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
     }
   },
   {
@@ -304,6 +400,7 @@
     "name": "豪猪",
     "husbandry_type": "窝",
     "cub_item_id": 60013,
+    "shine_item_id": null,
     "infant_sec": 14400,
     "grow_sec": 14400,
     "mature_sec": 28800,
@@ -314,6 +411,9 @@
     "produce_exp": 1740,
     "harvest_exp": 3480,
     "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
     "stage_scale": "1:1;2:1;3:0.91;4:0.91;fuhua:0.91",
     "product_item": {
       "id": 2060013,
@@ -322,6 +422,10 @@
     "byproduct_item": {
       "id": 1060013,
       "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
     }
   },
   {
@@ -329,6 +433,7 @@
     "name": "龙猫",
     "husbandry_type": "窝",
     "cub_item_id": 60014,
+    "shine_item_id": null,
     "infant_sec": 21600,
     "grow_sec": 21600,
     "mature_sec": 43200,
@@ -339,6 +444,9 @@
     "produce_exp": 2610,
     "harvest_exp": 5220,
     "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
     "stage_scale": "1:1;2:0.95;3:0.89;4:0.89;fuhua:0.89",
     "product_item": {
       "id": 2060014,
@@ -347,6 +455,10 @@
     "byproduct_item": {
       "id": 1060014,
       "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
     }
   },
   {
@@ -354,6 +466,7 @@
     "name": "孔雀",
     "husbandry_type": "窝",
     "cub_item_id": 60015,
+    "shine_item_id": null,
     "infant_sec": 14400,
     "grow_sec": 14400,
     "mature_sec": 28800,
@@ -364,6 +477,9 @@
     "produce_exp": 1920,
     "harvest_exp": 3840,
     "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
     "stage_scale": "1:1;2:1;3:0.9;4:0.9;fuhua:0.9",
     "product_item": {
       "id": 2060015,
@@ -372,6 +488,10 @@
     "byproduct_item": {
       "id": 1060015,
       "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
     }
   },
   {
@@ -379,6 +499,7 @@
     "name": "貂",
     "husbandry_type": "窝",
     "cub_item_id": 60016,
+    "shine_item_id": null,
     "infant_sec": 21600,
     "grow_sec": 21600,
     "mature_sec": 43200,
@@ -389,6 +510,9 @@
     "produce_exp": 2880,
     "harvest_exp": 5760,
     "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
     "stage_scale": "1:1;2:1;3:1;4:1;fuhua:1",
     "product_item": {
       "id": 2060016,
@@ -397,6 +521,142 @@
     "byproduct_item": {
       "id": 1060016,
       "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
+    }
+  },
+  {
+    "id": 60017,
+    "name": "小熊猫",
+    "husbandry_type": "窝",
+    "cub_item_id": 60017,
+    "shine_item_id": null,
+    "infant_sec": 14400,
+    "grow_sec": 14400,
+    "mature_sec": 28800,
+    "product_round_sec": 28800,
+    "product_drop_sec": 1,
+    "max_produce_count": 2,
+    "grass_sec_per_item": 1107,
+    "produce_exp": 2280,
+    "harvest_exp": 4560,
+    "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
+    "stage_scale": "1:1;2:1;3:1;4:1;fuhua:1",
+    "product_item": {
+      "id": 2060017,
+      "count": 1
+    },
+    "byproduct_item": {
+      "id": 1060017,
+      "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
+    }
+  },
+  {
+    "id": 60018,
+    "name": "穿山甲",
+    "husbandry_type": "窝",
+    "cub_item_id": 60018,
+    "shine_item_id": null,
+    "infant_sec": 21600,
+    "grow_sec": 21600,
+    "mature_sec": 43200,
+    "product_round_sec": 43200,
+    "product_drop_sec": 1,
+    "max_produce_count": 2,
+    "grass_sec_per_item": 1107,
+    "produce_exp": 3420,
+    "harvest_exp": 6840,
+    "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
+    "stage_scale": "1:1;2:1;3:1;4:1;fuhua:1",
+    "product_item": {
+      "id": 2060018,
+      "count": 1
+    },
+    "byproduct_item": {
+      "id": 1060018,
+      "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
+    }
+  },
+  {
+    "id": 60019,
+    "name": "雉鸡",
+    "husbandry_type": "窝",
+    "cub_item_id": 60019,
+    "shine_item_id": null,
+    "infant_sec": 14400,
+    "grow_sec": 14400,
+    "mature_sec": 28800,
+    "product_round_sec": 28800,
+    "product_drop_sec": 1,
+    "max_produce_count": 2,
+    "grass_sec_per_item": 960,
+    "produce_exp": 2760,
+    "harvest_exp": 5520,
+    "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
+    "stage_scale": "1:1;2:1;3:1;4:1;fuhua:1",
+    "product_item": {
+      "id": 2060019,
+      "count": 1
+    },
+    "byproduct_item": {
+      "id": 1060019,
+      "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
+    }
+  },
+  {
+    "id": 60020,
+    "name": "安哥拉兔",
+    "husbandry_type": "窝",
+    "cub_item_id": 60020,
+    "shine_item_id": null,
+    "infant_sec": 21600,
+    "grow_sec": 21600,
+    "mature_sec": 43200,
+    "product_round_sec": 43200,
+    "product_drop_sec": 1,
+    "max_produce_count": 2,
+    "grass_sec_per_item": 960,
+    "produce_exp": 4140,
+    "harvest_exp": 8280,
+    "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
+    "stage_scale": "1:1;2:1;3:1;4:1;fuhua:1",
+    "product_item": {
+      "id": 2060020,
+      "count": 1
+    },
+    "byproduct_item": {
+      "id": 1060020,
+      "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
     }
   },
   {
@@ -404,6 +664,7 @@
     "name": "羊",
     "husbandry_type": "棚",
     "cub_item_id": 70001,
+    "shine_item_id": null,
     "infant_sec": 12000,
     "grow_sec": 12000,
     "mature_sec": 24000,
@@ -414,6 +675,9 @@
     "produce_exp": 850,
     "harvest_exp": 1700,
     "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
     "stage_scale": "1:1;2:1;3:0.95;4:0.95;fuhua:0.95",
     "product_item": {
       "id": 2070001,
@@ -422,6 +686,10 @@
     "byproduct_item": {
       "id": 1070001,
       "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
     }
   },
   {
@@ -429,6 +697,7 @@
     "name": "牛",
     "husbandry_type": "棚",
     "cub_item_id": 70002,
+    "shine_item_id": null,
     "infant_sec": 21600,
     "grow_sec": 21600,
     "mature_sec": 43200,
@@ -439,6 +708,9 @@
     "produce_exp": 1530,
     "harvest_exp": 3060,
     "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
     "stage_scale": "1:1;2:1;3:0.88;4:0.88;fuhua:0.88",
     "product_item": {
       "id": 2070002,
@@ -447,6 +719,10 @@
     "byproduct_item": {
       "id": 1070002,
       "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
     }
   },
   {
@@ -454,6 +730,7 @@
     "name": "驴",
     "husbandry_type": "棚",
     "cub_item_id": 70003,
+    "shine_item_id": null,
     "infant_sec": 14400,
     "grow_sec": 14400,
     "mature_sec": 28800,
@@ -464,6 +741,9 @@
     "produce_exp": 1200,
     "harvest_exp": 2400,
     "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
     "stage_scale": "1:1;2:1;3:1;4:1;fuhua:1",
     "product_item": {
       "id": 2070003,
@@ -472,6 +752,10 @@
     "byproduct_item": {
       "id": 1070003,
       "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
     }
   },
   {
@@ -479,6 +763,7 @@
     "name": "迷你猪",
     "husbandry_type": "棚",
     "cub_item_id": 70004,
+    "shine_item_id": null,
     "infant_sec": 21600,
     "grow_sec": 21600,
     "mature_sec": 43200,
@@ -489,6 +774,9 @@
     "produce_exp": 1800,
     "harvest_exp": 3600,
     "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
     "stage_scale": "1:1;2:1;3:0.85;4:0.85;fuhua:0.85",
     "product_item": {
       "id": 2070004,
@@ -497,6 +785,10 @@
     "byproduct_item": {
       "id": 1070004,
       "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
     }
   },
   {
@@ -504,6 +796,7 @@
     "name": "马",
     "husbandry_type": "棚",
     "cub_item_id": 70005,
+    "shine_item_id": null,
     "infant_sec": 14400,
     "grow_sec": 14400,
     "mature_sec": 28800,
@@ -514,6 +807,9 @@
     "produce_exp": 1440,
     "harvest_exp": 2880,
     "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
     "stage_scale": "1:1;2:0.95;3:0.89;4:0.89;fuhua:0.89",
     "product_item": {
       "id": 2070005,
@@ -522,6 +818,10 @@
     "byproduct_item": {
       "id": 1070005,
       "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
     }
   },
   {
@@ -529,6 +829,7 @@
     "name": "水牛",
     "husbandry_type": "棚",
     "cub_item_id": 70006,
+    "shine_item_id": null,
     "infant_sec": 21600,
     "grow_sec": 21600,
     "mature_sec": 43200,
@@ -539,6 +840,9 @@
     "produce_exp": 2160,
     "harvest_exp": 4320,
     "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
     "stage_scale": "1:1;2:1;3:0.88;4:0.88;fuhua:0.88",
     "product_item": {
       "id": 2070006,
@@ -547,6 +851,10 @@
     "byproduct_item": {
       "id": 1070006,
       "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
     }
   },
   {
@@ -554,6 +862,7 @@
     "name": "骆驼",
     "husbandry_type": "棚",
     "cub_item_id": 70007,
+    "shine_item_id": null,
     "infant_sec": 14400,
     "grow_sec": 14400,
     "mature_sec": 28800,
@@ -564,6 +873,9 @@
     "produce_exp": 1560,
     "harvest_exp": 3120,
     "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
     "stage_scale": "1:1;2:1;3:0.88;4:0.88;fuhua:0.88",
     "product_item": {
       "id": 2070007,
@@ -572,6 +884,10 @@
     "byproduct_item": {
       "id": 1070007,
       "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
     }
   },
   {
@@ -579,6 +895,7 @@
     "name": "牦牛",
     "husbandry_type": "棚",
     "cub_item_id": 70008,
+    "shine_item_id": null,
     "infant_sec": 21600,
     "grow_sec": 21600,
     "mature_sec": 43200,
@@ -589,6 +906,9 @@
     "produce_exp": 2340,
     "harvest_exp": 4680,
     "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
     "stage_scale": "1:1;2:1;3:0.83;4:0.83;fuhua:0.83",
     "product_item": {
       "id": 2070008,
@@ -597,6 +917,10 @@
     "byproduct_item": {
       "id": 1070008,
       "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
     }
   },
   {
@@ -604,6 +928,7 @@
     "name": "鸵鸟",
     "husbandry_type": "棚",
     "cub_item_id": 70009,
+    "shine_item_id": null,
     "infant_sec": 14400,
     "grow_sec": 14400,
     "mature_sec": 28800,
@@ -614,6 +939,9 @@
     "produce_exp": 1740,
     "harvest_exp": 3480,
     "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
     "stage_scale": "1:1;2:1;3:1;4:1;fuhua:1",
     "product_item": {
       "id": 2070009,
@@ -622,6 +950,10 @@
     "byproduct_item": {
       "id": 1070009,
       "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
     }
   },
   {
@@ -629,6 +961,7 @@
     "name": "梅花鹿",
     "husbandry_type": "棚",
     "cub_item_id": 70010,
+    "shine_item_id": null,
     "infant_sec": 21600,
     "grow_sec": 21600,
     "mature_sec": 43200,
@@ -639,6 +972,9 @@
     "produce_exp": 2610,
     "harvest_exp": 5220,
     "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
     "stage_scale": "1:1;2:1;3:1;4:1;fuhua:1",
     "product_item": {
       "id": 2070010,
@@ -647,6 +983,10 @@
     "byproduct_item": {
       "id": 1070010,
       "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
     }
   },
   {
@@ -654,6 +994,7 @@
     "name": "浣熊",
     "husbandry_type": "棚",
     "cub_item_id": 70011,
+    "shine_item_id": null,
     "infant_sec": 14400,
     "grow_sec": 14400,
     "mature_sec": 28800,
@@ -664,6 +1005,9 @@
     "produce_exp": 1920,
     "harvest_exp": 3840,
     "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
     "stage_scale": "1:1;2:1;3:1;4:1;fuhua:1",
     "product_item": {
       "id": 2070011,
@@ -672,6 +1016,10 @@
     "byproduct_item": {
       "id": 1070011,
       "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
     }
   },
   {
@@ -679,6 +1027,7 @@
     "name": "羊驼",
     "husbandry_type": "棚",
     "cub_item_id": 70012,
+    "shine_item_id": null,
     "infant_sec": 21600,
     "grow_sec": 21600,
     "mature_sec": 43200,
@@ -689,6 +1038,9 @@
     "produce_exp": 2880,
     "harvest_exp": 5760,
     "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
     "stage_scale": "1:1;2:0.9;3:0.9;4:0.9;fuhua:0.9",
     "product_item": {
       "id": 2070012,
@@ -697,6 +1049,142 @@
     "byproduct_item": {
       "id": 1070012,
       "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
+    }
+  },
+  {
+    "id": 70013,
+    "name": "袋鼠",
+    "husbandry_type": "棚",
+    "cub_item_id": 70013,
+    "shine_item_id": null,
+    "infant_sec": 14400,
+    "grow_sec": 14400,
+    "mature_sec": 28800,
+    "product_round_sec": 28800,
+    "product_drop_sec": 1,
+    "max_produce_count": 2,
+    "grass_sec_per_item": 1107,
+    "produce_exp": 2280,
+    "harvest_exp": 4560,
+    "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
+    "stage_scale": "1:1;2:1;3:1;4:1;fuhua:1",
+    "product_item": {
+      "id": 2070013,
+      "count": 1
+    },
+    "byproduct_item": {
+      "id": 1070013,
+      "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
+    }
+  },
+  {
+    "id": 70014,
+    "name": "猴子",
+    "husbandry_type": "棚",
+    "cub_item_id": 70014,
+    "shine_item_id": null,
+    "infant_sec": 21600,
+    "grow_sec": 21600,
+    "mature_sec": 43200,
+    "product_round_sec": 43200,
+    "product_drop_sec": 1,
+    "max_produce_count": 2,
+    "grass_sec_per_item": 1107,
+    "produce_exp": 3420,
+    "harvest_exp": 6840,
+    "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
+    "stage_scale": "1:1;2:1;3:1;4:1;fuhua:1",
+    "product_item": {
+      "id": 2070014,
+      "count": 1
+    },
+    "byproduct_item": {
+      "id": 1070014,
+      "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
+    }
+  },
+  {
+    "id": 70015,
+    "name": "长颈鹿",
+    "husbandry_type": "棚",
+    "cub_item_id": 70015,
+    "shine_item_id": null,
+    "infant_sec": 14400,
+    "grow_sec": 14400,
+    "mature_sec": 28800,
+    "product_round_sec": 28800,
+    "product_drop_sec": 1,
+    "max_produce_count": 2,
+    "grass_sec_per_item": 960,
+    "produce_exp": 2760,
+    "harvest_exp": 5520,
+    "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
+    "stage_scale": "1:1;2:1;3:1;4:1;fuhua:1",
+    "product_item": {
+      "id": 2070015,
+      "count": 1
+    },
+    "byproduct_item": {
+      "id": 1070015,
+      "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
+    }
+  },
+  {
+    "id": 70016,
+    "name": "羚羊",
+    "husbandry_type": "棚",
+    "cub_item_id": 70016,
+    "shine_item_id": null,
+    "infant_sec": 21600,
+    "grow_sec": 21600,
+    "mature_sec": 43200,
+    "product_round_sec": 43200,
+    "product_drop_sec": 1,
+    "max_produce_count": 2,
+    "grass_sec_per_item": 960,
+    "produce_exp": 4140,
+    "harvest_exp": 8280,
+    "enable_flag": true,
+    "camera_move_ratio": 3,
+    "camera_zoom": 2.78,
+    "mutation_types": "1",
+    "stage_scale": "1:1;2:1;3:1;4:1;fuhua:1",
+    "product_item": {
+      "id": 2070016,
+      "count": 1
+    },
+    "byproduct_item": {
+      "id": 1070016,
+      "count": 30
+    },
+    "zoom_offset": {
+      "x": 0,
+      "y": 0
     }
   }
 ]

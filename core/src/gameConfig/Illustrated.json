@@ -2700,6 +2700,15 @@
     "sort": 20043
   },
   {
+    "id": 4001701,
+    "type": "普通果实",
+    "hide": 0,
+    "illustrated_type": "普通图鉴",
+    "param": 40017,
+    "show_guarantee": null,
+    "sort": 20044
+  },
+  {
     "id": 1041435001,
     "type": "黄金果实",
     "hide": 0,
@@ -3166,5 +3175,77 @@
     "param": 2070012,
     "show_guarantee": null,
     "sort": 1000028
+  },
+  {
+    "id": 2060017,
+    "type": "牧场主产物",
+    "hide": 0,
+    "illustrated_type": "牧场图鉴",
+    "param": 2060017,
+    "show_guarantee": null,
+    "sort": 1000029
+  },
+  {
+    "id": 2060018,
+    "type": "牧场主产物",
+    "hide": 0,
+    "illustrated_type": "牧场图鉴",
+    "param": 2060018,
+    "show_guarantee": null,
+    "sort": 1000030
+  },
+  {
+    "id": 2070013,
+    "type": "牧场主产物",
+    "hide": 0,
+    "illustrated_type": "牧场图鉴",
+    "param": 2070013,
+    "show_guarantee": null,
+    "sort": 1000031
+  },
+  {
+    "id": 2070014,
+    "type": "牧场主产物",
+    "hide": 0,
+    "illustrated_type": "牧场图鉴",
+    "param": 2070014,
+    "show_guarantee": null,
+    "sort": 1000032
+  },
+  {
+    "id": 2060019,
+    "type": "牧场主产物",
+    "hide": 0,
+    "illustrated_type": "牧场图鉴",
+    "param": 2060019,
+    "show_guarantee": null,
+    "sort": 1000033
+  },
+  {
+    "id": 2060020,
+    "type": "牧场主产物",
+    "hide": 0,
+    "illustrated_type": "牧场图鉴",
+    "param": 2060020,
+    "show_guarantee": null,
+    "sort": 1000034
+  },
+  {
+    "id": 2070015,
+    "type": "牧场主产物",
+    "hide": 0,
+    "illustrated_type": "牧场图鉴",
+    "param": 2070015,
+    "show_guarantee": null,
+    "sort": 1000035
+  },
+  {
+    "id": 2070016,
+    "type": "牧场主产物",
+    "hide": 0,
+    "illustrated_type": "牧场图鉴",
+    "param": 2070016,
+    "show_guarantee": null,
+    "sort": 1000036
   }
 ]
