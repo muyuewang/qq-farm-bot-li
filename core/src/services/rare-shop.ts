@@ -6,7 +6,9 @@ export {};
  * - ShopService.RefreshShopInfo({ shop_id: 8 }) 读当前 4 格货架；
  * - IaaService.RequestAd / ReportAd：看广告刷新链路。服务端以广告平台回执判定「已观看」，
  *   纯协议客户端无法真实播放，该入口暂不可用（refreshWithAd 直接返回友好提示）；
- * - ShopService.RefreshShopBuy({ shop_id: 8, source: 1, index, count }) 购买。
+ * - ShopService.RefreshShopBuy({ shop_id: 8, source: 货架 status, index, count }) 购买。
+ *   status/source：1=普通货架，2=看广告刷新后的货架（2026-12-18 微信抓包，
+ *   看广告推送 source=2 后 RefreshShopInfo.status=2，购买请求 source 必须同为 2，否则参数错误）。
  *
  * 所有写操作串行，避免并发请求撞上同一份货架状态。
  */
@@ -27,6 +29,11 @@ function serialize<T>(operation: () => Promise<T>): Promise<T> {
     const result = operationTail.then(operation, operation);
     operationTail = result.then(() => undefined, () => undefined);
     return result;
+}
+
+function resolveBuySource(shop: any): number {
+    const status = Math.max(0, Number(shop?.status) || 0);
+    return status || BUY_SOURCE;
 }
 
 function businessError(code: string, message: string): Error {
@@ -147,7 +154,7 @@ async function buySlot(indexInput: unknown, countInput: unknown, expected?: any)
 
         const body = types.RefreshShopBuyRequest.encode(types.RefreshShopBuyRequest.create({
             shop_id: toLong(RARE_SHOP_ID),
-            source: toLong(BUY_SOURCE),
+            source: toLong(resolveBuySource(before)),
             index: toLong(index),
             count: toLong(count),
         })).finish();
@@ -181,6 +188,7 @@ module.exports = {
     GOLD_ITEM_ID: 1001,
     DIAMOND_ITEM_ID: 1004,
     BUY_SOURCE,
+    resolveBuySource,
     decodeShop,
     getShopInfo,
     requestAd,
