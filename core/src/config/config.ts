@@ -56,9 +56,9 @@ interface RuntimeConfig extends SystemConfig {
 // bundleVers mainscene 84dc0 / plant 36523 / mcRes d668e / delayRes 683ca).
 const DEFAULT_CLIENT_VERSION = '1.18.2.24_20261218';
 const DEFAULT_CLIENT_VERSION_UPDATED_AT = 1797577200000;
-// 微信端沿用上一版 1.18.1.20_20261210（95 包），本轮未更新微信小程序包。
-const DEFAULT_WX_CLIENT_VERSION = '1.18.1.20_20261210';
-const DEFAULT_WX_CLIENT_VERSION_UPDATED_AT = 1797156300000;
+// 2026-12-18: 微信端更新到 1.18.2.25_20261218（微信 97 包，bundleVers mainscene 75c03 / plant 36523 / mcRes a679a / resources b146f）。
+const DEFAULT_WX_CLIENT_VERSION = '1.18.2.25_20261218';
+const DEFAULT_WX_CLIENT_VERSION_UPDATED_AT = 1797604560000;
 const DEFAULT_TIME_ZONE = 'Asia/Shanghai';
 
 function resolveClientVersion(savedVersion: unknown, savedUpdatedAt: unknown, platform = 'qq'): { clientVersion: string; clientVersionUpdatedAt: number } {

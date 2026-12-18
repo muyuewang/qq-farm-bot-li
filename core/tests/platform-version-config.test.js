@@ -134,9 +134,9 @@ test('parallel QQ and WeChat workers select their own protocol, App ID and WASM'
     // 断言钉死两端各自的构建，避免以后误把某一端换成另一端的 wasm。
     assert.notEqual(result[0].build.file, result[1].build.file);
     assert.equal(result[0].build.version, 'v3.9.0.1797539261');
-    assert.equal(result[1].build.version, 'v3.9.0.1797074874');
+    assert.equal(result[1].build.version, 'v3.9.0.1797585237');
     assert.equal(result[0].build.sha256, '788149d355a1e16252cc38e6f1cbad2af1a8b2ea56aa43288348d2138e66a60a');
-    assert.equal(result[1].build.sha256, '0032b0db35e643ba3bd1c14484f0161a0cc5c177a5b9e40ec9f49cae2d5e89c4');
+    assert.equal(result[1].build.sha256, '8d7225d9b66fdd46287ff033f21e07ce3f7c7b41b72c71d0c23321548e204d92');
 });
 
 test('saving or resetting connection settings never restarts live QQ or WeChat accounts', () => {
