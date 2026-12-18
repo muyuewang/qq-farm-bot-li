@@ -558,6 +558,8 @@ export interface QingMeiActivityDto {
   ingredients: QingMeiIngredientDto[]
   balance: string | null
   balanceKnown: boolean
+  rewardBalance: string | null
+  rewardBalanceKnown: boolean
   baseGold: string
   basePrice: string
   guaranteedPrice: string
@@ -1405,6 +1407,8 @@ function normalizeQingMei(value: unknown): QingMeiActivityDto | null {  if (!isR
     }),
     balance: raw.balance === null || raw.balance === undefined ? null : text(raw.balance),
     balanceKnown: bool(raw.balanceKnown),
+    rewardBalance: raw.rewardBalance === null || raw.rewardBalance === undefined ? null : text(raw.rewardBalance),
+    rewardBalanceKnown: bool(raw.rewardBalanceKnown),
     baseGold: text(raw.baseGold),
     basePrice: text(raw.basePrice),
     guaranteedPrice: text(raw.guaranteedPrice),

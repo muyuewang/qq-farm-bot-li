@@ -82,7 +82,14 @@ function createQingMeiActivityService(deps: any) {
             });
     }
 
-    function qingMeiDto(reply: any, ingredients: any[] | null = null) {
+    function bagItemBalance(bagReply: any, itemId: number): string {
+        return getBagItems(bagReply)
+            .filter((item: any) => int64Number(item?.id) === itemId && BigInt(int64String(item?.count)) > 0n)
+            .reduce((sum: bigint, item: any) => sum + BigInt(int64String(item?.count)), 0n)
+            .toString();
+    }
+
+    function qingMeiDto(reply: any, ingredients: any[] | null = null, rewardBalance: string | null = null) {
         const activity = reply?.data?.activity;
         const brew = reply?.data?.qingmei_brew || {};
         const quote = reply?.qingmei_quote || reply?.data?.qingmei_quote || null;
@@ -113,6 +120,8 @@ function createQingMeiActivityService(deps: any) {
             basePrice: int64String(brew.base_price),
             guaranteedPrice: int64String(brew.guaranteed_price),
             rewardItem: itemDto({ item_id: rewardItemId, count: '0' }),
+            rewardBalance: rewardBalance === null ? null : rewardBalance,
+            rewardBalanceKnown: rewardBalance !== null,
             currentRound,
             started,
             maxRounds,
@@ -152,10 +161,13 @@ function createQingMeiActivityService(deps: any) {
 
         const reply = await queryQingMeiReply();
         let ingredients: any[] | null = null;
+        let rewardBalance: string | null = null;
         try {
-            ingredients = qingMeiIngredients(await getBag());
+            const bagReply = await getBag();
+            ingredients = qingMeiIngredients(bagReply);
+            rewardBalance = bagItemBalance(bagReply, QINGMEI_REWARD_ITEM_ID);
         } catch {}
-        return qingMeiDto(reply, ingredients);
+        return qingMeiDto(reply, ingredients, rewardBalance);
     }
 
     async function claimQingMeiDailySeed() {

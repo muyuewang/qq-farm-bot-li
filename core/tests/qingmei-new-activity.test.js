@@ -41,7 +41,10 @@ function createHarness(overrides = {}) {
             }
         },
         getBag: async () => ({
-            items: [{ id: 40017, uid: '1227', count: 40, mutant_types: [] }],
+            items: [
+                { id: 40017, uid: '1227', count: 40, mutant_types: [] },
+                { id: 1005, count: 85 },
+            ],
         }),
         getBagItems: reply => reply.items || [],
         getMutantEffectsByIds: () => [],
@@ -105,6 +108,8 @@ test('琼酿换万金读取 2026121702 状态并识别已领取种子', async ()
     assert.equal(snapshot.name, '琼酿换万金');
     assert.equal(snapshot.ingredient.itemId, '40017');
     assert.equal(snapshot.rewardItem.itemId, '1005');
+    assert.equal(snapshot.rewardBalance, '85');
+    assert.equal(snapshot.rewardBalanceKnown, true);
     assert.equal(snapshot.dailySeed.claimed, true);
     assert.equal(snapshot.dailySeed.grantId, '5');
     assert.equal(snapshot.dailySeed.reward.itemId, '20017');
