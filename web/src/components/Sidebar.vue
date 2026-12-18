@@ -17,6 +17,7 @@ import { getPlatformClass, getPlatformLabel, useAccountStore } from '@/stores/ac
 import { useAppStore } from '@/stores/app'
 import { useAppUpdateStore } from '@/stores/app-update'
 import { useStatusStore } from '@/stores/status'
+import { useToastStore } from '@/stores/toast'
 import { useUserStore } from '@/stores/user'
 
 const accountStore = useAccountStore()
@@ -24,6 +25,7 @@ const statusStore = useStatusStore()
 const appStore = useAppStore()
 const appUpdateStore = useAppUpdateStore()
 const userStore = useUserStore()
+const toast = useToastStore()
 const route = useRoute()
 const router = useRouter()
 const isDesktop = useMediaQuery('(min-width: 1024px)')
@@ -388,14 +390,18 @@ async function handleLogout() {
 
 async function copyToken() {
   const tokenValue = userStore.token
-  if (!tokenValue)
+  if (!tokenValue) {
+    toast.warning('当前未登录，没有可复制的 Token')
     return
+  }
 
   try {
     await copyText(tokenValue)
+    toast.success('Token 已复制')
   }
   catch (e) {
     console.error('复制失败', e)
+    toast.error('复制失败，请手动选中 Token 后按 Ctrl+C')
   }
 }
 </script>
