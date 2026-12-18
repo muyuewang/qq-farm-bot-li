@@ -562,7 +562,6 @@ export interface QingMeiActivityDto {
   rewardBalanceKnown: boolean
   baseGold: string
   basePrice: string
-  guaranteedPrice: string
   currentRound: number
   started: boolean
   maxRounds: number
@@ -1411,7 +1410,6 @@ function normalizeQingMei(value: unknown): QingMeiActivityDto | null {  if (!isR
     rewardBalanceKnown: bool(raw.rewardBalanceKnown),
     baseGold: text(raw.baseGold),
     basePrice: text(raw.basePrice),
-    guaranteedPrice: text(raw.guaranteedPrice),
     currentRound: finiteNumber(raw.currentRound) || 0,
     started: bool(raw.started),
     maxRounds: finiteNumber(raw.maxRounds) || 3,

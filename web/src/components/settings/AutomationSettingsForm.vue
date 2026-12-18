@@ -567,6 +567,32 @@ const ranchFeedStages = [
       </details>
     </SettingsSection>
 
+    <!-- ==================== 活动：琼酿换万金 ==================== -->
+    <SettingsSection
+      v-if="!inRanch"
+      id="auto-qingmei"
+      :data-nav="nav ? '琼酿换万金' : undefined"
+      title="琼酿换万金"
+      subtitle="每天自动领取黑布林种子；有黑布林时自动完成三轮酿造并分享出售"
+      icon="i-carbon-wine"
+      tone="green"
+    >
+      <div class="automation-grid automation-grid--wide">
+        <div class="automation-setting-item">
+          <BaseSwitch v-model="settings.automation.qingmei_auto_claim_seed" label="每天自动领取黑布林种子" />
+        </div>
+        <div class="automation-setting-item">
+          <BaseSwitch v-model="settings.automation.qingmei_auto_brew_sell" label="自动三轮酿造并在分享后出售" />
+        </div>
+      </div>
+      <details class="automation-notes">
+        <summary>运行细节</summary>
+        <p>
+          10 分钟检查一次；黑布林种子按天领取，领过不会重复发请求。有黑布林时自动全选投入，逐轮酿造至第 3 轮后执行分享并以 1.5 倍奖励出售；若上次中途中断，会从当前轮次继续完成。
+        </p>
+      </details>
+    </SettingsSection>
+
     <!-- ==================== 常驻玩法：宠物旅行自动化 ==================== -->
     <SettingsSection
       v-if="!inRanch"

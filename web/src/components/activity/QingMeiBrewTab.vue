@@ -132,7 +132,6 @@ function itemCount(uid: string) {
           <span>本轮酿造</span>
           <strong>{{ activity.currentRound ? `第 ${activity.currentRound}/${activity.maxRounds} 轮` : '尚未开始' }}</strong>
         </div>
-        <span class="base-price">保底单价 {{ activity.guaranteedPrice || activity.basePrice || '0' }}</span>
       </div>
 
       <div v-if="!activity.started" class="brew-setup">
@@ -388,13 +387,6 @@ function itemCount(uid: string) {
 .section-heading strong {
   margin-top: 2px;
   font-size: 18px;
-}
-.base-price {
-  padding: 4px 7px;
-  border-radius: 4px;
-  color: #8d633f !important;
-  background: #fff8df;
-  border: 1px solid #ead9ad;
 }
 .brew-setup {
   display: grid;

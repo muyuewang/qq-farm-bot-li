@@ -80,6 +80,8 @@ export interface AutomationConfig {
   solar_calendar_claim_events?: boolean
   solar_calendar_claim_seasons?: boolean
   solar_calendar_answer_quiz?: boolean
+  qingmei_auto_claim_seed?: boolean
+  qingmei_auto_brew_sell?: boolean
   close_friend_auto_enabled?: boolean
   close_friend_auto_interval_minutes?: number
   close_friend_auto_gids?: string[]

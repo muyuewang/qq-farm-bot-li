@@ -23,6 +23,7 @@ const { createScheduler, getSchedulerRegistrySnapshot } = require('../services/s
 const { checkDailyShareStatus, getShareDailyState } = require('../services/share');
 const { refreshActivityWindows } = require('../services/activity-windows');
 const { createSolarCalendarAutomation, isSolarCalendarAutomationEnabled, SOLAR_CALENDAR_CHECK_INTERVAL_MS } = require('../services/solar-calendar-auto');
+const { createQingMeiAutomation, isQingMeiAutomationEnabled, QINGMEI_CHECK_INTERVAL_MS } = require('../services/qingmei-auto');
 const { isRareShopAutomationEnabled } = require('../services/rare-shop-auto');
 const { startCloseFriendTimer } = require('../services/close-friend-auto');
 const { startTravelTimer } = require('../services/travel-auto');
@@ -61,6 +62,8 @@ const SOLAR_CALENDAR_CHECK_PHASE_MS = 19 * 60 * 1000;
 const MYSTERY_SHOP_CHECK_PHASE_MS = 37 * 60 * 1000;
 // 稀有商店 30 分钟一轮，相位取 7 分钟，避开节令(19)/神秘商人(37)。
 const RARE_SHOP_CHECK_PHASE_MS = 7 * 60 * 1000;
+// 琼酿换万金 10 分钟一轮，相位取 46 分钟，避开节令(19)/神秘商人(37)/稀有商店(7)/旅行(3) 的到期时刻。
+const QINGMEI_CHECK_PHASE_MS = 46 * 60 * 1000;
 
 if (parentPort && workerData && workerData.accountId && !process.env.FARM_ACCOUNT_ID) {
     process.env.FARM_ACCOUNT_ID = String(workerData.accountId);
@@ -644,6 +647,7 @@ function startBusinessLoops(): void {
     startMysteryShopTimer();
     startRareShopTimer();
     startSolarCalendarTimer();
+    startQingMeiTimer();
     startCloseFriendTimer(workerScheduler, () => loginReady);
     startTravelTimer(workerScheduler, () => loginReady);
     startPetCareTimer(workerScheduler, () => loginReady);
@@ -717,6 +721,62 @@ function startSolarCalendarTimer(): void {
     workerScheduler.setIntervalTask('solar_calendar_interval', SOLAR_CALENDAR_CHECK_INTERVAL_MS, () => {
         runExclusiveAutomationTask('solar_calendar', runSolarCalendarTick).catch(() => null);
     }, { phaseMs: SOLAR_CALENDAR_CHECK_PHASE_MS });
+}
+
+let qingMeiAutomation: any = null;
+
+async function runQingMeiTick(): Promise<void> {
+    if (!loginReady) return;
+    const automation = getAutomation() || {};
+    if (!isQingMeiAutomationEnabled(automation)) return;
+    if (!qingMeiAutomation) {
+        const {
+            getCurrentQingMeiActivity,
+            claimQingMeiDailySeed,
+            startQingMeiBrew,
+            continueQingMeiBrew,
+            settleQingMeiBrew,
+        } = require('../services/activity-center');
+        const { getServerTimeSec } = require('../utils/utils');
+        qingMeiAutomation = createQingMeiAutomation({
+            getActivity: getCurrentQingMeiActivity,
+            claimSeed: claimQingMeiDailySeed,
+            startBrew: (ingredients: Array<{ uid: string, count: number }>) => startQingMeiBrew(ingredients),
+            continueBrew: continueQingMeiBrew,
+            settleBrew: settleQingMeiBrew,
+            getServerTimeSec,
+            log,
+        });
+    }
+    try {
+        await qingMeiAutomation.runQingMeiAutomation({
+            claimSeed: automation.qingmei_auto_claim_seed === true,
+            brewSell: automation.qingmei_auto_brew_sell === true,
+        });
+    } catch (e: any) {
+        log('活动', `琼酿换万金自动任务失败: ${e.message}`, {
+            module: 'activity',
+            event: '琼酿换万金自动',
+            result: 'error',
+        });
+    }
+}
+
+function stopQingMeiTimer(): void {
+    workerScheduler.clear('qingmei_initial');
+    workerScheduler.clear('qingmei_interval');
+}
+
+function startQingMeiTimer(): void {
+    stopQingMeiTimer();
+    if (!loginReady || !isQingMeiAutomationEnabled(getAutomation())) return;
+    // 首跑 260s，避开登录后节令/旅行/宠物等首轮同步。
+    workerScheduler.setTimeoutTask('qingmei_initial', 260000, () => {
+        runExclusiveAutomationTask('qingmei', runQingMeiTick).catch(() => null);
+    });
+    workerScheduler.setIntervalTask('qingmei_interval', QINGMEI_CHECK_INTERVAL_MS, () => {
+        runExclusiveAutomationTask('qingmei', runQingMeiTick).catch(() => null);
+    }, { phaseMs: QINGMEI_CHECK_PHASE_MS });
 }
 
 function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {
@@ -796,6 +856,7 @@ function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {
                 });
             }
             startSolarCalendarTimer();
+            startQingMeiTimer();
             startCloseFriendTimer(workerScheduler, () => loginReady);
             startTravelTimer(workerScheduler, () => loginReady);
             startPetCareTimer(workerScheduler, () => loginReady);

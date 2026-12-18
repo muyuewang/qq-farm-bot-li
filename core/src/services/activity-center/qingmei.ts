@@ -118,7 +118,6 @@ function createQingMeiActivityService(deps: any) {
             balanceKnown: ingredients !== null,
             baseGold: int64String(brew.base_gold),
             basePrice: int64String(brew.base_price),
-            guaranteedPrice: int64String(brew.guaranteed_price),
             rewardItem: itemDto({ item_id: rewardItemId, count: '0' }),
             rewardBalance: rewardBalance === null ? null : rewardBalance,
             rewardBalanceKnown: rewardBalance !== null,
