@@ -11,13 +11,16 @@ const hex = (value) => Buffer.from(String(value || ''), 'hex');
 
 const TYPE_NAMES = [
     'TravelData',
+    'GetTravelInfoRequest',
     'GetTravelInfoReply',
     'GetTravelRedDotReply',
+    'ClaimInitialItemRequest',
     'ClaimInitialItemReply',
     'GetMapRequest',
     'GetMapReply',
     'GetDiariesRequest',
     'GetDiariesReply',
+    'ListSentInvitesRequest',
     'ListSentInvitesReply',
     'ListReceivedInvitesReply',
     'PlaceItemRequest',
