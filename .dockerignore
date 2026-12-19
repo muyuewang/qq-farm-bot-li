@@ -1,5 +1,12 @@
+# .dockerignore 不做递归匹配：只写 node_modules / dist 只会排除仓库根目录的同名项，
+# 工作区各包（core/node_modules、packages/*/node_modules、packages/*/dist 等）仍会进入构建上下文，
+# 并在 COPY packages/session-contract ./packages/session-contract 时触发
+# "cannot copy to non-directory .../node_modules/@types/node"。
+# 因此这里同时给出 ** 通配形式。
 node_modules
+**/node_modules
 dist
+**/dist
 .git
 .gitignore
 *.md
