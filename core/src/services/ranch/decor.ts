@@ -77,6 +77,8 @@ function parsePanel(panel: any): any {
             configId: Number(slot?.slot_id || (2000 + colorId)),
             count: Math.max(0, Number(slot?.count || 0)),
             percent: Math.max(0, Number(slot?.total_value || 0)) / 100,
+            basePercent: Math.max(0, Number(slot?.base_value || 0)) / 100,
+            extraPercent: Math.max(0, Number(slot?.extra_value || 0)) / 100,
         };
     });
     return {

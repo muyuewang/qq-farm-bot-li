@@ -80,7 +80,7 @@ function isPendingLab(facility: any): boolean {
 }
 
 function canActivateFacility(facility: any, level: number): boolean {
-    return canActivateShed(facility, level) || isPendingLab(facility);
+    return canActivateShed(facility, level) || (level >= 26 && isPendingLab(facility));
 }
 
 function facilityDto(facility: any, level: number): any {

@@ -15,21 +15,75 @@ const labFacility = computed<any>(() => (state.value?.facilities || [])
   .find((facility: any) => Number(facility.moduleType) === 10))
 const lab = computed<any>(() => state.value?.lab || null)
 const animals = computed<any[]>(() => lab.value?.animals || [])
+const level = computed(() => Number(state.value?.level) || 0)
+const remaining = computed(() => Number(lab.value?.remaining) || 0)
+const freeLeft = computed(() => Number(lab.value?.freeRemaining ?? lab.value?.quota?.freeLeft) || 0)
+const paidLeft = computed(() => Number(lab.value?.paidRemaining ?? lab.value?.quota?.paidLeft) || 0)
+const freeLimit = computed(() => Number(lab.value?.freeTotal ?? lab.value?.quota?.freeLimit) || 0)
+const paidLimit = computed(() => Number(lab.value?.paidTotal ?? lab.value?.quota?.paidLimit) || 0)
+const nextPrice = computed(() => Number(lab.value?.paidPrice ?? lab.value?.quota?.nextPrice) || 0)
+const paidMode = computed(() => lab.value?.quota?.paid ?? (freeLeft.value <= 0 && paidLeft.value > 0))
+const resetAtMs = computed(() => Number(lab.value?.resetTimeMs ?? lab.value?.quota?.resetAtMs) || 0)
+const expired = computed(() => resetAtMs.value > 0 && resetAtMs.value <= Number(state.value?.serverTime || Date.now()))
+const requiredLevel = computed(() => Number(lab.value?.requiredLevel ?? 26))
+const canActivate = computed(() => Boolean(lab.value?.canActivate ?? labFacility.value?.canActivate))
+const refreshText = computed(() => {
+  const weekdays = lab.value?.quota?.refreshWeekdays
+  if (Array.isArray(weekdays) && weekdays.length)
+    return `每周${weekdays.map((day: number) => '日一二三四五六'[Number(day) % 7]).join('、周')}刷新`
+  return resetText.value === '--' ? '' : `${resetText.value} 刷新`
+})
 const resetText = computed(() => {
-  const time = Number(lab.value?.resetTimeMs) || 0
+  const time = resetAtMs.value
   if (!time)
     return '--'
   const date = new Date(time)
   return `${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
 })
 
+function balanceOf(id: number): bigint {
+  const row = (state.value?.currencies || []).find((currency: any) => Number(currency.id) === id)
+  try {
+    return BigInt(String(row?.count ?? '0'))
+  }
+  catch {
+    return 0n
+  }
+}
+
+function missingCost(animal: any): string {
+  for (const cost of animal.costItems || []) {
+    if (balanceOf(Number(cost.id)) < BigInt(String(cost.count ?? '0')))
+      return String(cost.name || `物品${cost.id}`)
+  }
+  return ''
+}
+
+function canResearch(animal: any): boolean {
+  if (!animal.available || expired.value || remaining.value <= 0 || !animal.costItems?.length)
+    return false
+  return !missingCost(animal)
+}
+
+function actionLabel(animal: any): string {
+  if (!animal.available)
+    return `${animal.requiredLevel || 1} 级解锁`
+  if (expired.value)
+    return '待刷新'
+  if (remaining.value <= 0 || !animal.costItems?.length)
+    return '次数用完'
+  const missing = missingCost(animal)
+  return missing ? `${missing}不足` : '培育'
+}
+
 function unlock() {
-  if (labFacility.value)
+  if (labFacility.value && canActivate.value)
     void request('activateFacility', { facilityId: labFacility.value.id })
 }
 
 function research(animal: any) {
-  void request('research', { animalId: animal.id })
+  if (canResearch(animal))
+    void request('research', { animalId: animal.id })
 }
 </script>
 
@@ -41,7 +95,13 @@ function research(animal: any) {
           <span class="lab-bar__icon" aria-hidden="true"><span class="i-carbon-chemistry" /></span>
           <div>
             <strong>{{ labFacility?.name || '动物培育所' }}</strong>
-            <small>消耗松果等材料研究闪耀幼崽</small>
+            <small v-if="lab?.active">
+              剩余 {{ remaining }}/{{ freeLimit + paidLimit }}
+              <template v-if="refreshText"> · {{ refreshText }}</template>
+            </small>
+            <small v-else>
+              牧场 {{ requiredLevel }} 级解锁
+            </small>
           </div>
         </div>
         <NButton circle quaternary size="small" title="刷新培育所" aria-label="刷新培育所" :loading="loading" @click="refresh">
@@ -62,28 +122,34 @@ function research(animal: any) {
         <div class="lab-unlock__info">
           <h3>{{ labFacility.name }}</h3>
           <p>{{ labFacility.description || '消耗松果等材料研究闪耀幼崽' }}</p>
-          <span v-if="!labFacility.canActivate" class="lab-note">当前状态暂不可解锁，请先在游戏内确认</span>
+          <span v-if="!canActivate" class="lab-note">
+            牧场 {{ requiredLevel }} 级解锁（当前 {{ level }} 级）
+          </span>
         </div>
-        <NButton type="primary" :disabled="disabled || !labFacility.canActivate" @click="unlock">
+        <NButton type="primary" :disabled="disabled || !canActivate" @click="unlock">
           解锁{{ labFacility.name }}
         </NButton>
       </section>
 
       <template v-else>
-        <div class="lab-stats">
-          <div class="lab-stat">
-            <span>剩余培育次数</span>
-            <strong>{{ lab?.remaining ?? 0 }}</strong>
+        <section class="lab-quota">
+          <div class="lab-quota__item">
+            <span>松果次数</span>
+            <strong>{{ freeLeft }}/{{ freeLimit }}</strong>
           </div>
-          <div class="lab-stat">
-            <span>松果次数 / 点券次数</span>
-            <strong>{{ lab?.freeRemaining ?? 0 }}/{{ lab?.freeTotal ?? 0 }} · {{ lab?.paidRemaining ?? 0 }}/{{ lab?.paidTotal ?? 0 }}</strong>
+          <div class="lab-quota__item">
+            <span>点券次数</span>
+            <strong>{{ paidLeft }}/{{ paidLimit }}</strong>
           </div>
-          <div class="lab-stat">
-            <span>培育次数重置时间</span>
+          <div class="lab-quota__item">
+            <span>当前档位</span>
+            <strong>{{ paidMode ? `点券 ${nextPrice}/次` : '松果免费' }}</strong>
+          </div>
+          <div class="lab-quota__item">
+            <span>下次刷新</span>
             <strong>{{ resetText }}</strong>
           </div>
-        </div>
+        </section>
 
         <section class="lab-section">
           <header class="lab-section__head">
@@ -93,24 +159,34 @@ function research(animal: any) {
             </div>
           </header>
           <div class="lab-animal-grid">
-            <article v-for="animal in animals" :key="animal.id" class="lab-animal">
+            <article v-for="animal in animals" :key="animal.id" class="lab-animal" :class="{ 'is-locked': !animal.available }">
               <div class="lab-animal__head">
-                <img :src="animal.image" :alt="animal.shineName">
+                <img :src="animal.cub?.image || animal.image" :alt="animal.cub?.name || animal.shineName">
                 <div class="min-w-0 flex-1">
                   <h3>{{ animal.name }} <small v-if="animal.layer">{{ animal.layer }}品</small></h3>
-                  <span>{{ animal.shineName }}</span>
+                  <span>{{ animal.cub?.name || animal.shineName }}</span>
                 </div>
               </div>
               <p>{{ animal.description }}</p>
+              <div class="lab-animal__meta">
+                <span>获得 {{ animal.cub?.name || animal.shineName }} ×1</span>
+                <span v-if="!animal.available" class="lab-animal__lock">牧场 {{ animal.requiredLevel }} 级解锁</span>
+              </div>
               <div class="lab-animal__foot">
                 <div v-if="animal.costItems?.length" class="lab-animal__cost">
-                  <span v-for="cost in animal.costItems" :key="cost.id">
+                  <span v-for="cost in animal.costItems" :key="cost.id" :class="{ 'is-short': balanceOf(Number(cost.id)) < BigInt(String(cost.count ?? '0')) }">
                     <img :src="cost.image" :alt="cost.name" loading="lazy">{{ cost.name }} ×{{ cost.count }}
                   </span>
                 </div>
                 <span v-else class="lab-note">本周次数已用完</span>
-                <NButton type="primary" size="small" :disabled="disabled || !(lab?.remaining > 0)" @click="research(animal)">
-                  培育
+                <NButton
+                  type="primary"
+                  size="small"
+                  block
+                  :disabled="disabled || !canResearch(animal)"
+                  @click="research(animal)"
+                >
+                  {{ actionLabel(animal) }}
                 </NButton>
               </div>
             </article>
@@ -198,13 +274,13 @@ function research(animal: any) {
   font-size: 12px;
 }
 
-.lab-stats {
+.lab-quota {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
   gap: 12px;
 }
 
-.lab-stat {
+.lab-quota__item {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -214,14 +290,14 @@ function research(animal: any) {
   background: var(--ui-surface);
 }
 
-.lab-stat span {
+.lab-quota__item span {
   color: var(--ui-subtle);
   font-size: 12px;
 }
 
-.lab-stat strong {
+.lab-quota__item strong {
   color: var(--ui-ink);
-  font-size: 20px;
+  font-size: 18px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -257,6 +333,10 @@ function research(animal: any) {
   border-radius: var(--ui-radius-card);
   background: var(--ui-surface);
   box-shadow: inset 0 1px 0 var(--glass-highlight), var(--ui-shadow-sm);
+}
+
+.lab-animal.is-locked {
+  opacity: 0.72;
 }
 
 .lab-animal__head {
@@ -295,10 +375,23 @@ function research(animal: any) {
   font-size: 12px;
 }
 
-.lab-animal__foot {
+.lab-animal__meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 4px 12px;
+  color: var(--ui-muted);
+  font-size: 12px;
+}
+
+.lab-animal__lock {
+  color: var(--ui-warning);
+}
+
+.lab-animal__foot {
+  display: flex;
+  flex-direction: column;
   gap: 10px;
   margin-top: auto;
 }
@@ -316,6 +409,10 @@ function research(animal: any) {
   display: inline-flex;
   align-items: center;
   gap: 3px;
+}
+
+.lab-animal__cost span.is-short {
+  color: var(--ui-danger, #d03050);
 }
 
 .lab-animal__cost img {

@@ -1,7 +1,9 @@
 export {};
 
 const { rpc } = require('./transport');
-const { animalMap, facilityMap, itemMap, itemDto, quantity, error } = require('./model');
+const { animalMap, facilityMap, itemMap, itemDto, quantity, error, levelInfo } = require('./model');
+const LAB_REQUIRED_LEVEL = 26;
+const LAB_REFRESH_WEEKDAYS = [1, 5];
 
 function normalizeTimeMs(value: any): number {
     const time = Number(value || 0);
@@ -57,41 +59,66 @@ function researchCostItems(animal: any, info: any): any[] {
     return items;
 }
 
-function labAnimals(info?: any): any[] {
+function labAnimals(info?: any, level = 0): any[] {
     return [...animalMap.values()]
         .filter((animal: any) => Number(animal?.shine_item_id) > 0)
         .map((animal: any) => {
             const shineId = Number(animal.shine_item_id);
             const shine = itemDto({ id: shineId, count: 1 });
             const layer = Number(itemMap.get(shineId)?.layer) || null;
+            const requiredLevel = Number(itemMap.get(shineId)?.level) || 1;
             return {
                 id: Number(animal.id),
+                animalId: Number(animal.id),
                 name: animal.name || `动物${animal.id}`,
                 shineItemId: shineId,
                 shineName: shine.name,
+                cub: shine,
                 layer,
                 image: shine.image,
                 description: `可培育出${shine.name}，${shine.name}必定发生闪耀变异。`,
+                requiredLevel,
+                available: level >= requiredLevel,
                 costItems: info ? researchCostItems(animal, info) : [],
             };
         });
+}
+
+function bagItemTotal(raw: any, id: number): number {
+    const items = [...(raw?.bag?.physical_items || []), ...(raw?.bag?.virtual_items || [])];
+    return items.filter((item: any) => Number(item.id) === id)
+        .reduce((sum: number, item: any) => sum + Number(quantity(item.count)), 0);
 }
 
 async function getLabInfo(raw: any): Promise<any> {
     const facility = labFacility(raw);
     const metadata = facilityMap.get(8001001);
     const active = !!facility && facility.state === 1;
+    const level = levelInfo(bagItemTotal(raw, 1102)).level;
     let info: any = parseLabInfo(null);
     if (active) {
         const reply = await rpc('lab', {});
         info = parseLabInfo(Array.isArray(reply?.info) ? reply.info[0] : null);
     }
+    const quota = {
+        refreshWeekdays: LAB_REFRESH_WEEKDAYS,
+        freeLeft: info.freeRemaining,
+        paidLeft: info.paidRemaining,
+        freeLimit: info.freeTotal,
+        paidLimit: info.paidTotal,
+        paid: info.freeRemaining <= 0 && info.paidRemaining > 0,
+        resetAtMs: info.resetTimeMs,
+        nextPrice: info.paidPrice,
+    };
     return {
         available: !!facility,
         active,
         facilityId: facility ? quantity(facility.instance_id) : '',
         facilityName: metadata?.name || '动物培育所',
         description: metadata?.description || '',
+        canActivate: !!facility && !active && facility.state === 3 && level >= LAB_REQUIRED_LEVEL,
+        requiredLevel: LAB_REQUIRED_LEVEL,
+        level,
         remaining: info.remaining,
         freeTotal: info.freeTotal,
         freeUsed: info.freeUsed,
@@ -102,7 +129,8 @@ async function getLabInfo(raw: any): Promise<any> {
         paidPrice: info.paidPrice,
         resetTimeMs: info.resetTimeMs,
         levelCode: info.levelCode,
-        animals: labAnimals(info),
+        quota,
+        animals: labAnimals(info, level),
     };
 }
 
@@ -132,4 +160,4 @@ async function prepareResearch(raw: any, animalIdInput: any): Promise<any> {
     };
 }
 
-module.exports = { getLabInfo, prepareResearch, parseLabInfo, labFacility };
+module.exports = { getLabInfo, prepareResearch, parseLabInfo, labFacility, labAnimals, researchCostItems, LAB_REQUIRED_LEVEL, LAB_REFRESH_WEEKDAYS };

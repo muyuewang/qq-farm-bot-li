@@ -25,6 +25,13 @@ function titleOf(entry: any) {
   return `${entry.colorName} · ${entry.tierName} ${entry.score}`
 }
 
+function buffTitle(buff: any) {
+  const parts = [buff.desc]
+  if (Number(buff.basePercent) > 0 || Number(buff.extraPercent) > 0)
+    parts.push(`基础 ${formatPercent(buff.basePercent)} / 额外 ${formatPercent(buff.extraPercent)}`)
+  return parts.filter(Boolean).join(' · ')
+}
+
 function place(entry: any) {
   if (!entry?.uid || full.value)
     return
@@ -70,11 +77,12 @@ function place(entry: any) {
                 :key="buff.colorId"
                 class="decor-chip"
                 :class="{ 'is-active': buff.count > 0 || buff.percent > 0 }"
-                :title="buff.desc"
+                :title="buffTitle(buff)"
               >
                 <b>{{ buff.colorName }}</b>
                 <span>{{ buff.buffName }}</span>
                 <em>{{ formatPercent(buff.percent) }}</em>
+                <small v-if="buff.count > 0">{{ buff.count }}/{{ decor.limit }}</small>
               </span>
             </div>
           </div>
@@ -257,6 +265,12 @@ function place(entry: any) {
 .decor-chip em {
   font-style: normal;
   font-weight: var(--fw-600);
+  font-variant-numeric: tabular-nums;
+}
+
+.decor-chip small {
+  color: var(--ui-subtle);
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 
