@@ -793,6 +793,37 @@ test('自动邀请同游：只请白名单里「可邀请且没在等响应」�
     );
 });
 
+test('自动邀请同游：单个好友失败不中断其余目标', async () => {
+    const sent = [
+        { uid: '1014343107', state: 1, pending: false, nickname: 'A' },
+        { uid: '1238250224', state: 1, pending: false, nickname: 'D' },
+        { uid: '1345678901', state: 1, pending: false, nickname: 'E' },
+    ];
+    const h = harness(travelingState({ invites: { inviteOpen: true, sent: [], received: [] } }), {
+        invites: () => ({ sent, received: [], degraded: false }),
+    });
+    // 第一个好友被服务端拒绝，后面的照常邀请（失败原因只对这个好友成立）
+    h.deps.sendTravelInvite = async (uid) => {
+        h.calls.push({ name: 'send-invite', value: { uid } });
+        if (uid === '1014343107') throw new Error('邀请未被服务端接受');
+        return { status: 57, inviteCode: '8fa0d807-5a6a-4d1d-96e5-396dd3e65950' };
+    };
+
+    const result = await runTravelAutomation({
+        ...ONLY_TRAVEL_FLAGS,
+        travel_auto_invite: true,
+        travel_auto_invite_uids: ['1014343107', '1238250224', '1345678901'],
+    }, h.deps);
+
+    assert.deepEqual(
+        h.calls.filter(call => call.name === 'send-invite').map(call => call.value.uid),
+        ['1014343107', '1238250224', '1345678901'],
+        '第一个失败后仍要继续邀请后面的白名单好友',
+    );
+    assert.equal(result.invited, 2, '只有真正发出的两次计入 invited');
+    assert.equal(result.errors, 1, '失败计一次异常');
+});
+
 test('本地补丁：窗口期内提前读同游名单，排在领信等步骤之前，后面直接复用快照', async () => {
     const h = harness(travelingState({
         invites: { inviteOpen: true, sent: [], received: [] },

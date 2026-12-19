@@ -590,11 +590,14 @@ async function runTravelAutomation(automation: any, deps: any): Promise<any> {
                 } else {
                     for (const row of targets.slice(0, MAX_INVITES_PER_TICK)) {
                         const result = await run(`邀请「${row.nickname || row.uid}」同游`, 'send-invite', () => sendTravelInvite(row.uid));
-                        if (!result) break;
-                        summary.invited++;
-                        tlog(`已邀请「${row.nickname || row.uid}」同游${result.note ? `（${result.note}）` : ''}`, 'success', {
-                            action: 'send-invite', uid: String(row.uid || ''),
-                        });
+                        if (result) {
+                            summary.invited++;
+                            tlog(`已邀请「${row.nickname || row.uid}」同游${result.note ? `（${result.note}）` : ''}`, 'success', {
+                                action: 'send-invite', uid: String(row.uid || ''),
+                            });
+                        }
+                        // 单个目标失败不中断其余目标：失败原因（好友状态、网关限流）只对这个好友成立，
+                        // 过去这里一次 break 就把后面的白名单好友全跳过了（2026-12-19 每轮只试了 1 个人）。
                         await pause(STEP_SPACER_MS);
                     }
                 }
