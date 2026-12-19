@@ -296,7 +296,8 @@ export const appstoreChannel: ScanChannel = {
             ctx.jar,
         );
         if (!outcome.ok || !outcome.value) {
-            throw new ChannelExchangeError('appstore', 'oauth_callback', `HTTP ${outcome.status}`);
+            // 带上网关业务码：-107 时 service 层会提示导入本机真实设备身份，而不是只报 HTTP 403。
+            throw new ChannelExchangeError('appstore', 'oauth_callback', `HTTP ${outcome.status}`, outcome.bizCode ?? null);
         }
         const { openid, accessToken, refreshToken, loginType, expiresIn } = outcome.value;
         const { loginBuffer, hostAppId } = await requestLoginBuffer({ openid, accessToken, refreshToken }, timeout);

@@ -15,6 +15,8 @@ export interface CallbackAttempt {
 export interface ProbeOutcome<T> {
     ok: boolean;
     status: number;
+    /** 网关回包里的数字业务码（如 -107 RC_NO_AUTH_ERR）；调用方据此给出可操作提示。 */
+    bizCode?: number | null;
     value?: T;
     attempt?: string;
 }
@@ -33,6 +35,7 @@ export async function probeCallback<T>(
     baseJar: CookieJar | null = null,
 ): Promise<ProbeOutcome<T>> {
     let failureStatus = 0;
+    let failureBizCode: number | null = null;
     for (const attempt of attempts) {
         // 每次尝试都从会话身份（.qq.com 设备 Cookie）出发；缺这套 Cookie 网关会直接 -107。
         const jar = baseJar ? baseJar.clone() : new CookieJar();
@@ -74,6 +77,7 @@ export async function probeCallback<T>(
         });
         if (value !== null) return { ok: true, status: res.status, value, attempt: attempt.name };
         if (!failureStatus) failureStatus = res.status;
+        if (bizCode !== null && failureBizCode === null) failureBizCode = bizCode;
     }
-    return { ok: false, status: failureStatus };
+    return { ok: false, status: failureStatus, bizCode: failureBizCode };
 }

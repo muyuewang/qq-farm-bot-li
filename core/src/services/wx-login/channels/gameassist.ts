@@ -210,7 +210,8 @@ export const gameassistChannel: ScanChannel = {
             ctx.jar,
         );
         if (!outcome.ok || !outcome.value) {
-            throw new ChannelExchangeError('gameassist', 'oauth_callback', `HTTP ${outcome.status}`);
+            // 带上网关业务码：-107 时 service 层会提示导入本机真实设备身份，而不是只报 HTTP 403。
+            throw new ChannelExchangeError('gameassist', 'oauth_callback', `HTTP ${outcome.status}`, outcome.bizCode ?? null);
         }
         const credential = outcome.value;
         const { loginBuffer, hostAppId } = await requestLoginBuffer(
