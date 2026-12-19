@@ -84,6 +84,26 @@ const INVITE_WINDOW_SEC = 3600;
  */
 const INVITES_RETRY_DELAYS = [0, 800, 1600, 3200];
 
+/**
+ * 邀请列表的服务端冷却窗口与本地缓存 TTL。
+ *
+ * 2026-12-19 实测（同一账号，间隔固定连打，测 GET /api/activity-center/travel/invites）：
+ *   间隔 10s → 每次 110~180ms；间隔 7s → 110~270ms；间隔 5s → 104~178ms；
+ *   间隔 4s → 963ms~2.7s；间隔 3s → 2.6s；间隔 2s → 2.6s / 5.9s 交替。
+ * 结论：ListSentInvites 对**同账号**有约 5 秒的冷却窗口，窗口内发请求必回
+ * `code=1000032 网络繁忙`，当前退避阶梯会把总耗时拉到 2.6s 甚至 5.9s。
+ *
+ * 把冷却窗口当成「两次读之间至少要隔 5 秒」来用：
+ *   - 缓存 TTL 取 6 秒（> 冷却窗口），于是**每一次真正发出去的 RPC 都必然落在冷却窗口之外**，
+ *     读到的永远是 120ms 级别的秒回；
+ *   - 窗口内的重复读（面板反复切分区、自动化与面板抢同一次读）直接命中缓存，不再发 RPC，
+ *     也就不会把服务端推进惩罚状态。
+ *
+ * TTL 取 6s 而非更长：同游邀请是分钟级时效的业务（INVITE_WINDOW_SEC = 3600），
+ * 6 秒内的陈旧不影响「谁能被邀请」判断；发/接受邀请后立刻作废缓存。
+ */
+const INVITES_CACHE_TTL_MS = 6000;
+
 /** 邀请列表降级告警节流：网关限流会连续多轮触发，5 分钟内只记一条。 */
 const INVITES_DEGRADED_LOG_GAP_MS = 5 * 60 * 1000;
 let lastInvitesDegradedLogAt = 0;
@@ -858,6 +878,21 @@ function createTravelService(deps: any) {
         return data;
     }
 
+    /**
+     * 邀请列表缓存。
+     *
+     * travelService 是模块级单例，但每个账号跑在独立的 worker 线程里（各自一份模块实例），
+     * 所以这份缓存天然是**按账号隔离**的，不需要再拼账号键。
+     */
+    let invitesCache: { at: number; value: { sent: any[]; received: any[]; degraded: boolean } } | null = null;
+    /** 同一时刻只允许一个邀请列表请求在途：并发读会把服务端推进惩罚状态。 */
+    let invitesInFlight: Promise<{ sent: any[]; received: any[]; degraded: boolean }> | null = null;
+
+    /** 发/接受邀请后名单变了，立刻作废缓存，让下一次读拿到权威结果。 */
+    function invalidateInvitesCache(): void {
+        invitesCache = null;
+    }
+
     async function readInvites() {
     /**
      * 读邀请列表要串行，失败后按 800 / 1600 / 3200ms 退避重试（本地补丁）。
@@ -866,7 +901,40 @@ function createTravelService(deps: any) {
      * `code=1000032 网络繁忙，请稍候再试。`，面板就显示「好友 0」，
      * 隔两秒手工刷新又全回来 —— 网关对同一账号紧邻请求限流。
      * 更糟的是旧实现用 Promise.allSettled 把失败静默当成空数组，界面就成了「好友消失」。
+     *
+     * 2026-12-19 复测：ListSentInvites 对同账号有约 5 秒冷却窗口，
+     * 窗口内发请求必回 1000032，退避阶梯会把总耗时拉到 2.6s 甚至 5.9s。
+     * 所以这里先走缓存（TTL 见 INVITES_CACHE_TTL_MS）：只有缓存不在时才真正发 RPC，
+     * 而 TTL(6s) > 冷却窗口(5s) ⇒ 发出去的 RPC 必然落在窗口之外，读到的都是秒回。
      */
+        const ttl = Number.isFinite(deps?.invitesCacheTtlMs) ? Number(deps.invitesCacheTtlMs) : INVITES_CACHE_TTL_MS;
+        if (ttl > 0 && invitesCache && Date.now() - invitesCache.at < ttl) {
+            // 命中缓存：仍在服务端冷却窗口内，别再发 RPC。
+            for (const row of invitesCache.value.sent) rememberFriendName(row.uid, row.nickname);
+            for (const row of invitesCache.value.received) rememberFriendName(row.uid, row.nickname);
+            return {
+                sent: invitesCache.value.sent.slice(),
+                received: invitesCache.value.received.slice(),
+                degraded: invitesCache.value.degraded,
+            };
+        }
+        // 已有请求在途就复用它，不要并排再发一次。
+        if (invitesInFlight) return invitesInFlight;
+        const task = fetchInvites();
+        invitesInFlight = task;
+        try {
+            const value = await task;
+            // 降级结果（名单没读到）不进缓存：它本身就是空名单，
+            // 缓存下来会把「好友消失」扩散到 TTL 内的后续读取。原语义是
+            // 「前端保留上一次名单」，所以宁可下次重试也不要缓存空名单。
+            if (!value.degraded) invitesCache = { at: Date.now(), value };
+            return value;
+        } finally {
+            invitesInFlight = null;
+        }
+    }
+
+    async function fetchInvites() {
         const request = async (method: string, type: string) => {
             let lastError: any = null;
             // 测试可注入 delays=[0,0,0,0] 免等待；生产走 800 / 1600 / 3200ms 退避。
@@ -1338,6 +1406,13 @@ function createTravelService(deps: any) {
 
     /** 回读已发邀请列表里某 uid 的行（SendInvite 异常回包时核实邀请是否实际已建立）。 */
     async function findSentInvite(target: string): Promise<{ state: number, pending: boolean } | null> {
+        // 缓存还新鲜就直接用：ListSentInvites 有约 5s 冷却窗口，
+        // 多打一次大概率吃 1000032，回包空 → 这里只能返回 null，核实不到状态。
+        const cacheTtl = Number.isFinite(deps?.invitesCacheTtlMs) ? Number(deps.invitesCacheTtlMs) : INVITES_CACHE_TTL_MS;
+        if (cacheTtl > 0 && invitesCache && Date.now() - invitesCache.at < cacheTtl) {
+            const cached = (invitesCache.value.sent || []).find((item: any) => str(item?.uid) === target);
+            return cached ? { state: num(cached.state) || 0, pending: cached.pending === true } : null;
+        }
         try {
             const reply = await rpc('ListSentInvites', 'TravelListSentInvitesRequest', 'TravelListSentInvitesReply');
             const row = (reply?.invites || []).find((item: any) => str(item?.friend?.uid) === target);
@@ -1355,6 +1430,8 @@ function createTravelService(deps: any) {
                 uid: encodeUidVarint(target),
             });
             const status = num(reply?.status);
+            // 名单变了（发出了一条邀请），作废缓存，让下一次读拿到权威结果。
+            invalidateInvitesCache();
             // status=1 是唯一抓包确认的成功样本（{1:1, 2:30, 3:uuid}）。
             // status=3/4 的语义没有实证，按 PlaceItem 的教训不能凭单一字段判死：
             // 回读邀请列表，用「待响应标记 pending」或「已同行 state=6」核实邀请是否实际已建立。
@@ -1398,6 +1475,8 @@ function createTravelService(deps: any) {
             const typeName = 'TravelSendInviteRequest';
             const replyName = 'TravelSendInviteReply';
             const reply = await rpc(ACCEPT_INVITE_METHOD, typeName, replyName, { uid: encodeUidVarint(target) });
+            // 接受邀请后名单变了，作废缓存。
+            invalidateInvitesCache();
             return { method: ACCEPT_INVITE_METHOD, status: num(reply?.status) || 0, inviteCode: String(reply?.invite_code || '') };
         });
     }
