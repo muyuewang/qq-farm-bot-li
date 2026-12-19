@@ -1404,21 +1404,39 @@ function createTravelService(deps: any) {
         });
     }
 
-    /** 回读已发邀请列表里某 uid 的行（SendInvite 异常回包时核实邀请是否实际已建立）。 */
-    async function findSentInvite(target: string): Promise<{ state: number, pending: boolean } | null> {
-        // 缓存还新鲜就直接用：ListSentInvites 有约 5s 冷却窗口，
-        // 多打一次大概率吃 1000032，回包空 → 这里只能返回 null，核实不到状态。
+    /**
+     * 回读已发邀请列表里某 uid 的行。
+     *
+     * 必须区分三种结果，不能一律返回 null：
+     *   found      —— 读到了，且名单里有这一行（带 state / pending）
+     *   absent     —— 读到了，但名单里没有这个人（服务端确实没记这条邀请）
+     *   unreadable —— 没读到（ListSentInvites 对同账号有约 5s 冷却窗口，会吃 1000032）
+     *
+     * 「读不到」和「读到且没有」是两回事：前者绝不能当成「邀请没发出去」，
+     * 否则正常邀请会被误报成失败（2026-12-19 那批 status=55/56/57 的假失败就是这么来的）。
+     */
+    async function findSentInvite(target: string): Promise<
+        { kind: 'found', row: { state: number, pending: boolean } }
+        | { kind: 'absent' }
+        | { kind: 'unreadable' }
+    > {
+        // 缓存还新鲜就直接用，避免再吃一次冷却窗口。
         const cacheTtl = Number.isFinite(deps?.invitesCacheTtlMs) ? Number(deps.invitesCacheTtlMs) : INVITES_CACHE_TTL_MS;
         if (cacheTtl > 0 && invitesCache && Date.now() - invitesCache.at < cacheTtl) {
             const cached = (invitesCache.value.sent || []).find((item: any) => str(item?.uid) === target);
-            return cached ? { state: num(cached.state) || 0, pending: cached.pending === true } : null;
+            return cached
+                ? { kind: 'found', row: { state: num(cached.state) || 0, pending: cached.pending === true } }
+                : { kind: 'absent' };
         }
         try {
             const reply = await rpc('ListSentInvites', 'TravelListSentInvitesRequest', 'TravelListSentInvitesReply');
             const row = (reply?.invites || []).find((item: any) => str(item?.friend?.uid) === target);
-            return row ? { state: num(row.state) || 0, pending: num(row.pending) === 1 } : null;
+            return row
+                ? { kind: 'found', row: { state: num(row.state) || 0, pending: num(row.pending) === 1 } }
+                : { kind: 'absent' };
         } catch {
-            return null;
+            // 冷却窗口/网关限流：读不到，不是「没邀请成功」。
+            return { kind: 'unreadable' };
         }
     }
 
@@ -1429,37 +1447,42 @@ function createTravelService(deps: any) {
             const reply = await rpc('SendInvite', 'TravelSendInviteRequest', 'TravelSendInviteReply', {
                 uid: encodeUidVarint(target),
             });
+            // SendInviteReply.status 与 TravelData.status 同源，是**行程序号**（第 N 趟行程），不是状态枚举。
+            // 2026-12-19 实测：手动邀请回 status=57，同一时刻 trip.status=57、trip.invite_code 与回包
+            // invite_code 完全一致 —— 说明 status 只是「这是第几趟行程」的计数器。
+            // 所以 status 只能当参考值透出，任何 `status !== 1` 的判据都会在第 2 趟之后
+            // 把每一次正常邀请误判成失败（12-19 那批 status=55/56/57 的假失败就是这么来的）。
             const status = num(reply?.status);
+            const expireMinutes = num(reply?.expire_minutes) || 0;
+            const inviteCode = String(reply?.invite_code || '');
             // 名单变了（发出了一条邀请），作废缓存，让下一次读拿到权威结果。
             invalidateInvitesCache();
-            // status=1 是唯一抓包确认的成功样本（{1:1, 2:30, 3:uuid}）。
-            // status=3/4 的语义没有实证，按 PlaceItem 的教训不能凭单一字段判死：
-            // 回读邀请列表，用「待响应标记 pending」或「已同行 state=6」核实邀请是否实际已建立。
-            if (status !== 1) {
-                const row = await findSentInvite(target);
-                if (row && row.pending) {
-                    return {
-                        status,
-                        expireMinutes: num(reply?.expire_minutes) || 0,
-                        inviteCode: String(reply?.invite_code || ''),
-                        note: '邀请已发出，等待好友响应',
-                    };
-                }
-                if (row && row.state === FRIEND_STATE.COMPANION) {
-                    return {
-                        status,
-                        expireMinutes: num(reply?.expire_minutes) || 0,
-                        inviteCode: String(reply?.invite_code || ''),
-                        note: '该好友已是你的结伴好友，本活动内无需重复邀请',
-                    };
-                }
-                fail(`邀请未被服务端接受（status=${status}${row ? `，好友当前状态 ${row.state}` : ''}）`, 'TRAVEL_REJECTED');
+            // 受理凭据：回执里带 invite_code（与 TravelData.invite_code 同源）或 expire_minutes，
+            // 说明这条邀请真的建立了。抓包样本 {1:1, 2:30, 3:"<uuid>"} 与线上 {status:57, 30, uuid} 都是这一形态。
+            const accepted = Boolean(inviteCode) || expireMinutes > 0;
+            if (accepted) {
+                // 有凭据就直接放行，**不要**再回读名单：ListSentInvites 对同账号有约 5s 冷却窗口，
+                // 紧跟着 SendInvite 读几乎必吃 1000032，那次回读纯属自伤。
+                return { status, expireMinutes, inviteCode };
             }
-            return {
-                status,
-                expireMinutes: num(reply?.expire_minutes) || 0,
-                inviteCode: String(reply?.invite_code || ''),
-            };
+            // 走到这里说明回包没给任何凭据，才需要回读名单核实。
+            const probe = await findSentInvite(target);
+            if (probe.kind === 'found') {
+                const row = probe.row;
+                if (row.pending) {
+                    return { status, expireMinutes, inviteCode, note: '邀请已发出，等待好友响应' };
+                }
+                if (row.state === FRIEND_STATE.COMPANION) {
+                    return { status, expireMinutes, inviteCode, note: '该好友已是你的结伴好友，本活动内无需重复邀请' };
+                }
+                fail(`邀请未被服务端接受（好友当前状态 ${row.state}）`, 'TRAVEL_REJECTED');
+            }
+            if (probe.kind === 'absent') {
+                fail('邀请未被服务端接受（服务端未返回邀请凭据，名单中也没有该好友的记录）', 'TRAVEL_REJECTED');
+            }
+            // 读不到 ≠ 被拒绝：既没有凭据、又撞上冷却窗口，无法核实。
+            // 这类不能算「服务端拒绝了」，只报「无法确认」，让调用方稍后重试。
+            fail('无法确认邀请是否发出：服务端未返回邀请凭据，且回读邀请列表被网关限流，请稍后重试', 'TRAVEL_UNAVAILABLE');
         });
     }
 
