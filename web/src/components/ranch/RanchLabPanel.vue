@@ -22,11 +22,19 @@ const paidLeft = computed(() => Number(lab.value?.paidRemaining ?? lab.value?.qu
 const freeLimit = computed(() => Number(lab.value?.freeTotal ?? lab.value?.quota?.freeLimit) || 0)
 const paidLimit = computed(() => Number(lab.value?.paidTotal ?? lab.value?.quota?.paidLimit) || 0)
 const nextPrice = computed(() => Number(lab.value?.paidPrice ?? lab.value?.quota?.nextPrice) || 0)
-const paidMode = computed(() => lab.value?.quota?.paid ?? (freeLeft.value <= 0 && paidLeft.value > 0))
 const resetAtMs = computed(() => Number(lab.value?.resetTimeMs ?? lab.value?.quota?.resetAtMs) || 0)
 const expired = computed(() => resetAtMs.value > 0 && resetAtMs.value <= Number(state.value?.serverTime || Date.now()))
 const requiredLevel = computed(() => Number(lab.value?.requiredLevel ?? 26))
 const canActivate = computed(() => Boolean(lab.value?.canActivate ?? labFacility.value?.canActivate))
+const consumeModeText = computed(() => {
+  if (expired.value || remaining.value <= 0)
+    return '次数已用完'
+  if (freeLeft.value > 0)
+    return '松果次数'
+  if (paidLeft.value > 0)
+    return `点券次数（${nextPrice.value}/次）`
+  return '--'
+})
 const refreshText = computed(() => {
   const weekdays = lab.value?.quota?.refreshWeekdays
   if (Array.isArray(weekdays) && weekdays.length)
@@ -142,8 +150,8 @@ function research(animal: any) {
             <strong>{{ paidLeft }}/{{ paidLimit }}</strong>
           </div>
           <div class="lab-quota__item">
-            <span>当前档位</span>
-            <strong>{{ paidMode ? `点券 ${nextPrice}/次` : '松果免费' }}</strong>
+            <span>优先消耗</span>
+            <strong>{{ consumeModeText }}</strong>
           </div>
           <div class="lab-quota__item">
             <span>下次刷新</span>
