@@ -1,5 +1,38 @@
 # 微信连接适配与掉线诊断
 
+## 2026-12-20 应用宝回调前必须现场激活 guid，并保持订阅连接（403 / -107 抖动根因）
+
+`pcyyb_oauth` 对 guid 的校验是「在线态」而不是「注册过一次」。同一真实扫码 code、同一身份 Cookie、同一 UA 实测：
+
+| 请求时机 | 结果 |
+| --- | --- |
+| PING 后 1.7 秒首次回调 | `403 / -107 RC_NO_AUTH_ERR` |
+| 同参数连续重试 6 次（700ms 间隔） | 全部 `403 / -107` |
+| 换 UA（`5.10.8200.6949` / `5.10.8200.6974`） | `403 / -107` |
+| 去掉 `_qimei_h38` / 只留最小身份 Cookie / 去掉 state / 纯 Web 头 | 全部 `403 / -107` |
+| 再次 PING 后 0.3 秒内请求同一 code | **`302 + RC_SUCCESS`**，下发 openid / accesstoken |
+
+最初以为「激活窗口只有一两秒」，于是改成回调前现场 PING 并等 300ms 沉降，但线上仍抖动：
+2026-12-20 09:35 两轮回调（PING 后约 400ms / 340ms）依旧全 403，而前一次 PING 后 296ms 就成功。
+真正的机制是 **在线态绑定在 subscribe 订阅连接的存活上**：官方客户端是一条常驻 WebSocket + 周期性 PING，
+网关检测到连接断开就撤销该 guid 的在线态。原来的 `wsPing` 收到 PONG 立即 `socket.destroy()`，
+于是回调能否成功只取决于网关处理断连的速度（几十到几百毫秒的抖动），任何固定等待都赌不中。
+本地验证：`wsOpenPing` 连上后 6 秒内每隔 1/2/3 秒补 PING 均能收到 PONG（`this is a pong from me`）。
+
+实现落点：
+
+- `channels/ws.ts` 新增 `wsOpenPing()`：返回常驻 `WsPingSession`（首帧 PONG 后连接不关，可继续 `ping()`，`close()` 收尾）。
+- `channels/appstore.ts` 新增 `GuidActivation` / `guidActivator`（运行时 = `wsOpenPing`，测试可注入桩）与
+  `ensureGuidActivation()`：回调前建连并 PING（best-effort，超时 5 秒，失败只记 `[wx-login-diag] guid_activate failed` 不阻断）；
+  整轮探测期间**持有连接不关**，下一轮复用同一连接补一帧 PING，连接被网关断开则重建；`exchange` 在 `finally` 里关闭。
+  首轮 5 种形态全失败再补一轮（`OAUTH_CALLBACK_ROUNDS = 2`）。
+- 激活放在 `buildOAuth`（生成二维码时）的做法已移除：与用户扫码相隔十几秒，必然落在在线态之外。
+- 回归测试覆盖「建一条连接 → 复用补 PING → 结束关闭」与「连接中途断开重建、全失败也关闭」两条路径。
+
+
+## 2026-12-12 应用宝扫码链路修复（重新启用）
+
+
 ## 2026-12-12 应用宝扫码链路修复（重新启用）
 
 应用宝渠道此前因 `pcyyb_oauth` 统一返回 `403 / -107` 被标记失效。经真实抓包定位，403 并非入口关闭，而是该 handler 在授权分支同时校验 5 项，缺任意一项即拒绝：

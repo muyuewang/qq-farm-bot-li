@@ -45,7 +45,9 @@ interface WxScanChannel {
 
 // 渠道列表与顺序全部由后端注册表下发；这里只保留一份兜底，避免旧服务端接口缺失时无法扫码。
 const wxChannels = ref<WxScanChannel[]>([])
-const wxChannel = ref('gameassist')
+// 初始不预设渠道：等后端 registry 下发默认值（default_channel，当前是应用宝）再决定。
+// 以前这里写死 gameassist，只有手游助手不可用时才会回退到后端默认，导致新浏览器默认走手游助手渠道。
+const wxChannel = ref('')
 const wxActiveChannelCanRefresh = ref(true)
 const wxChannelOptions = computed(() => wxChannels.value.map(item => ({
   label: item.available ? item.label : `${item.label}(已失效)`,

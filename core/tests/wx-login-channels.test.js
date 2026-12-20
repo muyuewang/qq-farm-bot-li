@@ -11,7 +11,7 @@ process.env.WX_DEVICE_IDENTITY_FILE = path.join(
 const { getChannel, listChannels, defaultChannel, CHANNELS, isChannelAvailable } = require('../dist/services/wx-login/channels/registry');
 const { CookieJar } = require('../dist/services/wx-login/channels/http');
 const { loginBufferHostAppId } = require('../dist/services/wx-login/channels/types');
-const { guidRegistrar, newAppStoreGuid, YYB_CLIENT_UA, WEIXIN_REFERER } = require('../dist/services/wx-login/channels/appstore');
+const { guidActivator, guidRegistrar, newAppStoreGuid, YYB_CLIENT_UA, WEIXIN_REFERER } = require('../dist/services/wx-login/channels/appstore');
 const { SYZS_CLIENT_UA } = require('../dist/services/wx-login/channels/gameassist');
 const { getDeviceGuid, getDeviceIdentity, getAppstoreDeviceCookies, getGameassistDeviceCookies, resetDeviceIdentityCache } = require('../dist/services/wx-login/channels/device-identity');
 const { encodeClientFrame, parseWsUrl } = require('../dist/services/wx-login/channels/ws');
@@ -265,6 +265,111 @@ test('guid 注册与 state 校验失败转成可操作的中文提示', () => {
     assert.match(describeChannelError(channel, noPong), /guid 激活未收到网关应答/);
     const badState = new ChannelExchangeError('appstore', 'oauth_callback', 'WeChat authorization state is invalid');
     assert.match(describeChannelError(channel, badState), /状态校验失败，请重新打开二维码/);
+});
+
+test('应用宝：回调前建立常驻 guid 激活连接，首轮失败后复用连接重试并收尾关闭', async () => {
+    const buffer = makeLoginBuffer('wxd44977328b36e647');
+    const guid = getDeviceGuid();
+    const original = guidActivator.open;
+    const opened = [];
+    const pings = [];
+    let closes = 0;
+    // 订阅连接必须一直保持：网关只在连接存活期间把 guid 视为在线，
+    // 收到 PONG 就断会让在线态在几百毫秒内被撤销（同一个 code 时而 302、时而 403/-107）。
+    guidActivator.open = async (id) => {
+        opened.push(id);
+        return {
+            alive: () => true,
+            ping: async () => { pings.push(id); },
+            close: () => { closes += 1; },
+        };
+    };
+    let callbackHits = 0;
+    try {
+        await withFetch(
+            async (url) => {
+                const target = String(url);
+                if (target.includes('pcyyb_oauth')) {
+                    callbackHits += 1;
+                    // 首轮 5 种形态全 403/-107，第二轮补 PING 后首个形态成功。
+                    if (callbackHits <= 5) {
+                        return response(JSON.stringify({ code: -107, msg: 'RC_NO_AUTH_ERR' }), [], 403);
+                    }
+                    return response(JSON.stringify({ code: 0, msg: 'RC_SUCCESS' }), [
+                        'openid=openid-yyb; Path=/; Domain=qq.com',
+                        'accesstoken=access-yyb; Path=/; Domain=qq.com',
+                        'refreshtoken=refresh-yyb; Path=/; Domain=qq.com',
+                        'logintype=WX; Path=/; Domain=qq.com',
+                        'expires_in=7200; Path=/; Domain=qq.com',
+                    ], 302);
+                }
+                if (target.includes('pcyyb_get_user_info')) return response(JSON.stringify({ nick_name: '应用宝昵称' }));
+                return response(JSON.stringify({ code: 0, ext_info: { list_s: { login_buffer: { value: [buffer] } } } }));
+            },
+            async () => {
+                const credential = await getChannel('appstore').exchange('real-code', { jar: new CookieJar(), state: guid });
+                assert.equal(credential.openid, 'openid-yyb');
+                assert.equal(credential.accessToken, 'access-yyb');
+                assert.equal(credential.nickname, '应用宝昵称');
+                assert.equal(credential.hostAppId, 'wxd44977328b36e647');
+                assert.deepEqual(opened, [guid], '整轮交换只建一条常驻激活连接，用同一 guid');
+                assert.deepEqual(pings, [guid], '第二轮复用同一条连接补 PING，而不是重建');
+                assert.equal(closes, 1, '交换结束后必须关闭订阅连接');
+                assert.equal(callbackHits, 6, '第一轮 5 种形态全失败，第二轮首个形态成功');
+            },
+        );
+    }
+    finally {
+        guidActivator.open = original;
+    }
+});
+
+test('应用宝：常驻激活连接在探测间隙断开时重建，且全部失败也会关闭连接', async () => {
+    const guid = getDeviceGuid();
+    const original = guidActivator.open;
+    const opened = [];
+    const closed = [];
+    let alive = true;
+    guidActivator.open = async (id) => {
+        const index = opened.length;
+        opened.push(id);
+        return {
+            alive: () => alive,
+            ping: async () => {
+                alive = false;
+                throw new Error('WebSocket connection closed');
+            },
+            close: () => { closed.push(index); },
+        };
+    };
+    let callbackHits = 0;
+    try {
+        await withFetch(
+            async (url) => {
+                if (String(url).includes('pcyyb_oauth')) {
+                    callbackHits += 1;
+                    return response(JSON.stringify({ code: -107, msg: 'RC_NO_AUTH_ERR' }), [], 403);
+                }
+                return response(JSON.stringify({ code: 0 }));
+            },
+            async () => {
+                await assert.rejects(
+                    () => getChannel('appstore').exchange('real-code', { jar: new CookieJar(), state: guid }),
+                    (error) => {
+                        assert.equal(error.code, -107, '要带上网关业务码，service 层才能给出准确提示');
+                        return true;
+                    },
+                );
+                // 第 1 轮：新建连接后 5 种形态全失败；第 2 轮：复用连接补 PING 失败 → 关闭并重建 → 再 5 种形态。
+                assert.deepEqual(opened, [guid, guid], '连接断掉后必须重建');
+                assert.equal(callbackHits, 10, '两轮各 5 种形态');
+                assert.deepEqual(closed, [0, 1], '重建前关闭旧连接，结束时关闭当前连接');
+            },
+        );
+    }
+    finally {
+        guidActivator.open = original;
+    }
 });
 
 test('WebSocket 帧编码与 URL 解析', () => {

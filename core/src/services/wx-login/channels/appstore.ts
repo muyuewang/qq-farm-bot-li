@@ -11,8 +11,11 @@ import {
 } from './credentials';
 import type { ChannelCredential, ExchangeContext, OAuthSpec, RefreshContext, ScanChannel } from './types';
 import { ChannelExchangeError, loginBufferHostAppId } from './types';
-import { wsPing } from './ws';
+import { wsOpenPing, wsPing } from './ws';
+import type { WsPingSession } from './ws';
 import { probeCallback } from './callback-probe';
+import type { ProbeOutcome } from './callback-probe';
+import type { CookieJar, HttpResult } from './http';
 import { getAppstoreDeviceCookies, getDeviceGuid } from './device-identity';
 
 /** 应用宝宿主与小游戏运行时身份。 */
@@ -21,7 +24,8 @@ const YYB_HOST = 'https://yybadaccess.3g.qq.com';
 const CALLBACK_URL = `${YYB_HOST}/pc_yyb/pcyyb_oauth`;
 const LOGIN_BUFFER_URL = `${YYB_HOST}/pc_yyb_auth/pcyyb_get_wx_login_buffer_auth`;
 const USER_INFO_URL = `${YYB_HOST}/pc_yyb/pcyyb_get_user_info`;
-/** 桌面应用宝客户端的 WebSocket 激活端点：扫码前必须先注册 guid，否则 OAuth 回调 403。
+/** 桌面应用宝客户端的 WebSocket 激活端点：回调前必须让 guid 处于「在线」状态，否则 OAuth 回调 403/-107。
+ *  在线态绑定在这条订阅连接的存活之上——客户端是长连接常驻、周期性 PING，所以这里也要保持连接。
  *  注意 wss 域名是 yybadaccessuse（多一个 use），与 HTTP 的 yybadaccess 不是同一个主机；
  *  实测连 yybadaccess 会被网关 404。 */
 const SUBSCRIBE_URL = 'wss://yybadaccessuse.3g.qq.com/pcyyb/subscribe';
@@ -52,6 +56,10 @@ const QR_EMBED_HREF = 'data:text/css;base64,' + Buffer.from(
 const LOGIN_BUFFER_ACCESS_KEY = 'wgrdg373hy26ww2';
 const DEFAULT_EXPIRES_IN_SECONDS = 7200;
 const GUID_REGISTER_TIMEOUT_MS = 12_000;
+/** 回调前现场激活的超时：只在扫码确认后同步等待，不能把面板卡太久。 */
+const GUID_ACTIVATE_TIMEOUT_MS = 5_000;
+/** 回调探测轮数：每轮前补一次激活（复用同一条订阅连接），首轮失败再补一轮。 */
+const OAUTH_CALLBACK_ROUNDS = 2;
 
 /** 32 位小写十六进制 guid，与桌面客户端形态一致。 */
 export function newAppStoreGuid(): string {
@@ -80,6 +88,70 @@ export async function registerAppStoreGuid(guid: string, timeoutMs = GUID_REGIST
 export const guidRegistrar: { current: (guid: string, timeoutMs?: number) => Promise<void> } = {
     current: (guid, timeoutMs) => registerAppStoreGuid(guid, timeoutMs),
 };
+
+/**
+ * subscribe 网关的常驻激活会话。客户端是长连接常驻 + 周期性 PING，
+ * 网关只在连接存活期间把 guid 视为在线；收到 PONG 就断（wsPing）会让在线态
+ * 在几百毫秒内被撤销——这是同一个 code 时而 302、时而 403/-107 的抖动来源。
+ */
+export interface GuidActivation {
+    alive(): boolean;
+    ping(timeoutMs?: number): Promise<void>;
+    close(): void;
+}
+
+/** 可注入的 guid 激活入口：运行时走真实 WebSocket 长连接，测试里替换成桩。 */
+export const guidActivator: { open: (guid: string, timeoutMs?: number) => Promise<GuidActivation> } = {
+    open: async (guid, timeoutMs) => {
+        const timeout = timeoutMs ?? GUID_ACTIVATE_TIMEOUT_MS;
+        const session: WsPingSession = await wsOpenPing(SUBSCRIBE_URL, JSON.stringify({ guid, type: 2 }), timeout);
+        return {
+            alive: () => session.alive(),
+            ping: async (ms) => {
+                await session.ping(ms ?? timeout);
+            },
+            close: () => session.close(),
+        };
+    },
+};
+
+/**
+ * 回调前现场激活 guid，并把订阅连接保持到整轮交换结束：
+ * 已有存活连接就复用（补一帧 PING 刷新在线态），连接断了就重建。
+ * 激活是 best-effort：失败只记日志并返回 null，让回调把网关真实状态带回来。
+ */
+async function ensureGuidActivation(guid: string, current: GuidActivation | null): Promise<GuidActivation | null> {
+    const discard = () => {
+        try {
+            current?.close();
+        } catch {
+            // 连接可能已经断了，忽略关闭错误。
+        }
+    };
+    if (current && current.alive()) {
+        try {
+            await current.ping(GUID_ACTIVATE_TIMEOUT_MS);
+            console.warn('[wx-login-diag] guid_activate ok', { guid: guid.slice(0, 8), reused: true });
+            return current;
+        } catch {
+            // 连接在探测间隙被网关断开：丢弃后重建一条。
+            discard();
+        }
+    } else {
+        discard();
+    }
+    try {
+        const activation = await guidActivator.open(guid, GUID_ACTIVATE_TIMEOUT_MS);
+        console.warn('[wx-login-diag] guid_activate ok', { guid: guid.slice(0, 8), reused: false });
+        return activation;
+    } catch (error: any) {
+        console.warn('[wx-login-diag] guid_activate failed', {
+            guid: guid.slice(0, 8),
+            error: String(error?.message || error).slice(0, 160),
+        });
+        return null;
+    }
+}
 
 export function buildOAuthUrl(appId: string, redirectUri: string, state: string, extra: Record<string, string> = {}): OAuthSpec {
     const params = new URLSearchParams({
@@ -261,42 +333,67 @@ export const appstoreChannel: ScanChannel = {
         };
         const paramsNoState = new URLSearchParams({ login_type: 'WX', code });
         // 默认用官方客户端形态（302 直接读 JSON/Cookie）；失败后依次尝试纯 Web 形态。
-        const outcome = await probeCallback(
-            'appstore',
-            callbackUrl,
-            timeout,
-            [
-                { name: 'app-official', headers: officialHeaders, followRedirects: false },
-                { name: 'web-minimal', headers: { 'User-Agent': 'Mozilla/5.0' }, followRedirects: true },
-                {
-                    name: 'web-referer',
-                    headers: { 'User-Agent': 'Mozilla/5.0', 'Referer': WEIXIN_REFERER },
-                    followRedirects: true,
-                },
-                { name: 'app-official-follow', headers: officialHeaders, followRedirects: true },
-                {
-                    name: 'web-no-state',
-                    url: `${CALLBACK_URL}?${paramsNoState.toString()}`,
-                    headers: { 'User-Agent': 'Mozilla/5.0' },
-                    followRedirects: true,
-                },
-            ],
-            (_res, jar) => {
-                const openid = jar.get(host, 'openid') || '';
-                const accessToken = jar.get(host, 'accesstoken') || '';
-                if (!openid || !accessToken) return null;
-                return {
-                    openid,
-                    accessToken,
-                    refreshToken: jar.get(host, 'refreshtoken') || '',
-                    loginType: jar.get(host, 'logintype') || 'WX',
-                    expiresIn: positiveSeconds(jar.get(host, 'expires_in')),
-                };
+        const attempts = [
+            { name: 'app-official', headers: officialHeaders, followRedirects: false },
+            { name: 'web-minimal', headers: { 'User-Agent': 'Mozilla/5.0' }, followRedirects: true },
+            {
+                name: 'web-referer',
+                headers: { 'User-Agent': 'Mozilla/5.0', 'Referer': WEIXIN_REFERER },
+                followRedirects: true,
             },
-            ctx.jar,
-        );
-        if (!outcome.ok || !outcome.value) {
-            throw new ChannelExchangeError('appstore', 'oauth_callback', `HTTP ${outcome.status}`);
+            { name: 'app-official-follow', headers: officialHeaders, followRedirects: true },
+            {
+                name: 'web-no-state',
+                url: `${CALLBACK_URL}?${paramsNoState.toString()}`,
+                headers: { 'User-Agent': 'Mozilla/5.0' },
+                followRedirects: true,
+            },
+        ];
+        type CallbackCredential = {
+            openid: string;
+            accessToken: string;
+            refreshToken: string;
+            loginType: string;
+            expiresIn: number;
+        };
+        const readCredential = (_res: HttpResult, jar: CookieJar): CallbackCredential | null => {
+            const openid = jar.get(host, 'openid') || '';
+            const accessToken = jar.get(host, 'accesstoken') || '';
+            if (!openid || !accessToken) return null;
+            return {
+                openid,
+                accessToken,
+                refreshToken: jar.get(host, 'refreshtoken') || '',
+                loginType: jar.get(host, 'logintype') || 'WX',
+                expiresIn: positiveSeconds(jar.get(host, 'expires_in')),
+            };
+        };
+        // 回调前现场激活 guid 并一直持有订阅连接：网关只在连接存活期间把 guid 视为在线，
+        // 因此激活必须紧贴回调，且整轮探测期间不能让连接断开；结束后再关闭。
+        let outcome: ProbeOutcome<CallbackCredential> | null = null;
+        let activation: GuidActivation | null = null;
+        try {
+            for (let round = 0; round < OAUTH_CALLBACK_ROUNDS; round += 1) {
+                activation = await ensureGuidActivation(guid, activation);
+                outcome = await probeCallback('appstore', callbackUrl, timeout, attempts, readCredential, ctx.jar);
+                if (outcome.ok && outcome.value) break;
+                console.warn('[wx-login-diag] oauth_callback round failed', {
+                    round,
+                    status: outcome.status,
+                    activated: Boolean(activation),
+                });
+            }
+        } finally {
+            activation?.close();
+        }
+        if (!outcome || !outcome.ok || !outcome.value) {
+            // 带上网关业务码：-107 时 service 层会提示导入本机真实设备身份，而不是只报 HTTP 403。
+            throw new ChannelExchangeError(
+                'appstore',
+                'oauth_callback',
+                `HTTP ${outcome ? outcome.status : 0}`,
+                outcome?.bizCode ?? null,
+            );
         }
         const { openid, accessToken, refreshToken, loginType, expiresIn } = outcome.value;
         const { loginBuffer, hostAppId } = await requestLoginBuffer({ openid, accessToken, refreshToken }, timeout);

@@ -162,3 +162,32 @@ test('授权回调 403 转成可操作的中文提示', async () => {
         global.fetch = originalFetch;
     }
 });
+
+test('授权回调 403 / -107 转成「导入本机设备身份」的可操作提示', async () => {
+    const originalFetch = global.fetch;
+    // 网关真实回包：403 + RC_NO_AUTH_ERR（随机/未导入的设备身份会被这样拒绝）。
+    global.fetch = async () => reply('{"code":-107,"msg":"RC_NO_AUTH_ERR","user_info":null,"ext_info":null}', [], 403);
+    try {
+        for (const channel of ['appstore', 'gameassist']) {
+            const session = {
+                channel,
+                state: 'b'.repeat(32),
+                jar: new CookieJar(),
+                uuid: 'uuid',
+                oauthCode: 'oauth-code',
+            };
+            await assert.rejects(
+                () => new WxLoginService().confirm(session),
+                (error) => {
+                    assert.match(error.message, /-107/);
+                    assert.match(error.message, /wx-import-identity\.cjs/);
+                    assert.doesNotMatch(error.message, /HTTP 403/, '不应再只报笼统的 HTTP 403');
+                    return true;
+                },
+            );
+        }
+    }
+    finally {
+        global.fetch = originalFetch;
+    }
+});
