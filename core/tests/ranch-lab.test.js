@@ -45,6 +45,17 @@ test('培育所动物返回等级限制、闪耀幼崽和免费/付费消耗', (
     assert.deepEqual(paidCosts.map(item => `${item.id}:${item.count}`), ['1002:30', '1007:1080']);
 });
 
+test('每周自动培育方案：最高品 3 次，剩余每档各 1 次', () => {
+    const lab = require('../dist/services/ranch/lab');
+    const full = lab.labAnimals(lab.parseLabInfo({ field_1: 0, field_2: 3, field_3: 0, field_4: 3, field_5: 30 }), 54);
+    assert.deepEqual(lab.buildLabAutoPlan(full).map(animal => animal.id), [60005, 60005, 60005, 60005, 60004, 60002]);
+
+    // 10 级只解锁鸭和鹅：最高品为 2 品鹅，重复 3 次后再各档一次。
+    const partial = lab.labAnimals(lab.parseLabInfo({ field_1: 0, field_2: 3, field_3: 0, field_4: 3, field_5: 30 }), 10);
+    assert.deepEqual(lab.buildLabAutoPlan(partial).map(animal => animal.id), [60003, 60003, 60003, 60003, 60002]);
+    assert.deepEqual(lab.buildLabAutoPlan(lab.labAnimals(lab.parseLabInfo(null), 0)), []);
+});
+
 test('培育所配额字段：刷新星期、付费档位与下一次点券价格', () => {
     const lab = require('../dist/services/ranch/lab');
     const parsed = lab.parseLabInfo({ field_1: 3, field_2: 3, field_3: 0, field_4: 3, field_5: 30, reset_time_ms: 1797782400000 });

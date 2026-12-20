@@ -292,7 +292,7 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
                     // 状态或余额变化交给下一次巡查重新报价；已发出但结果未知的写入由持久账本保护。
                     const canBucketFull = action === 'useCan' && error.code === 1003002
                         && /罐头容器已(?:达到上限|满)/.test(error.errorMessage ?? error.message);
-                    if (canBucketFull || ['INSUFFICIENT_BALANCE', 'RESERVE_PROTECTED', 'PENDING_CONFIRMATION', 'RANCH_OFFER_CHANGED', 'RANCH_EXCHANGE_UNAVAILABLE', 'GOODS_UNAVAILABLE', 'RANCH_STATE_CHANGED'].includes(error.code)) {
+                    if (canBucketFull || ['INSUFFICIENT_BALANCE', 'RESERVE_PROTECTED', 'PENDING_CONFIRMATION', 'RANCH_OFFER_CHANGED', 'RANCH_EXCHANGE_UNAVAILABLE', 'GOODS_UNAVAILABLE', 'RANCH_STATE_CHANGED', 'RANCH_DECOR_FULL', 'RANCH_DECOR_NOT_FOUND', 'RANCH_DECOR_NO_GIFT'].includes(error.code)) {
                         if (action === 'claimIllustrated' && error.code === 'RANCH_OFFER_CHANGED') pendingBookKinds.add(input.kind);
                         completedSteps.add(step);
                         markStep(action);
@@ -372,6 +372,44 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
                             await act('ranch_upgrade', 'upgrade', { facilityId: facility.id }, 1007);
                         }
                     }
+                }
+            });
+
+            await phase('lab', async () => {
+                if (!enabled('ranch_lab_auto')) return;
+                const lab = require('./lab');
+                const info = await lab.getLabInfo(raw);
+                if (!info.active || info.remaining <= 0) return;
+                const plan = lab.buildLabAutoPlan(info.animals);
+                const used = Number(info.freeUsed || 0) + Number(info.paidUsed || 0);
+                const total = Number(info.freeTotal || 0) + Number(info.paidTotal || 0);
+                for (let index = used; index < plan.length && index < total; index++) {
+                    const target = plan[index];
+                    if (!target) break;
+                    const progressed = await act('ranch_lab_auto', 'research', { animalId: target.id }, undefined,
+                        `lab:${info.resetTimeMs}:${index}`, Number(target.shineItemId));
+                    if (!progressed) break;
+                }
+            });
+
+            await phase('decor-place', async () => {
+                if (!enabled('ranch_decor_place')) return;
+                const decor = require('./decor');
+                const panel = await decor.getRanchDecorPanel(raw);
+                let remaining = panel.limit - panel.placedCount;
+                if (remaining <= 0 || !panel.available.length) return;
+                for (const candidate of decor.sortPlaceCandidates(panel.available)) {
+                    if (remaining <= 0) break;
+                    if (await act('ranch_decor_place', 'placeDecor', { uid: candidate.uid })) remaining--;
+                }
+            });
+
+            await phase('decor-gift', async () => {
+                if (!enabled('ranch_decor_gift')) return;
+                const decor = require('./decor');
+                const panel = await decor.getRanchDecorPanel(raw);
+                for (const entry of panel.placed.filter((row: any) => row.pendingGifts > 0)) {
+                    await act('ranch_decor_gift', 'claimDecorReward', { slot: entry.slot });
                 }
             });
 

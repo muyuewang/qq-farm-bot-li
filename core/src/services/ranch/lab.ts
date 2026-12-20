@@ -84,6 +84,26 @@ function labAnimals(info?: any, level = 0): any[] {
         });
 }
 
+function buildLabAutoPlan(animals: any[]): any[] {
+    const unlocked = (animals || []).filter((animal: any) => animal?.available);
+    if (!unlocked.length) return [];
+    const groups = new Map<number, any[]>();
+    for (const animal of unlocked) {
+        const layer = Number(animal.layer || 0);
+        const bucket = groups.get(layer) || [];
+        bucket.push(animal);
+        groups.set(layer, bucket);
+    }
+    const layers = [...groups.keys()].sort((a, b) => b - a);
+    const pick = (rows: any[]) => [...rows].sort((a, b) => (Number(b.requiredLevel || 0) - Number(a.requiredLevel || 0))
+        || (Number(b.id) - Number(a.id)))[0];
+    const highest = layers[0];
+    const top = pick(groups.get(highest)!);
+    const plan = [top, top, top];
+    for (const layer of layers) plan.push(pick(groups.get(layer)!));
+    return plan;
+}
+
 function bagItemTotal(raw: any, id: number): number {
     const items = [...(raw?.bag?.physical_items || []), ...(raw?.bag?.virtual_items || [])];
     return items.filter((item: any) => Number(item.id) === id)
@@ -160,4 +180,4 @@ async function prepareResearch(raw: any, animalIdInput: any): Promise<any> {
     };
 }
 
-module.exports = { getLabInfo, prepareResearch, parseLabInfo, labFacility, labAnimals, researchCostItems, LAB_REQUIRED_LEVEL, LAB_REFRESH_WEEKDAYS };
+module.exports = { getLabInfo, prepareResearch, parseLabInfo, labFacility, labAnimals, researchCostItems, buildLabAutoPlan, LAB_REQUIRED_LEVEL, LAB_REFRESH_WEEKDAYS };
