@@ -11,20 +11,12 @@ process.env.WX_DEVICE_IDENTITY_FILE = path.join(
 const { getChannel, listChannels, defaultChannel, CHANNELS, isChannelAvailable } = require('../dist/services/wx-login/channels/registry');
 const { CookieJar } = require('../dist/services/wx-login/channels/http');
 const { loginBufferHostAppId } = require('../dist/services/wx-login/channels/types');
-const { guidActivator, guidRegistrar, newAppStoreGuid, YYB_CLIENT_UA, WEIXIN_REFERER } = require('../dist/services/wx-login/channels/appstore');
+const { guidActivator, newAppStoreGuid, YYB_CLIENT_UA, WEIXIN_REFERER } = require('../dist/services/wx-login/channels/appstore');
 const { SYZS_CLIENT_UA } = require('../dist/services/wx-login/channels/gameassist');
 const { getDeviceGuid, getDeviceIdentity, getAppstoreDeviceCookies, getGameassistDeviceCookies, resetDeviceIdentityCache } = require('../dist/services/wx-login/channels/device-identity');
 const { encodeClientFrame, parseWsUrl } = require('../dist/services/wx-login/channels/ws');
 const { ChannelExchangeError } = require('../dist/services/wx-login/channels/types');
 const { WxLoginService, describeChannelError } = require('../dist/services/wx-login/service');
-
-/** 替换 guid 注册入口为桩，测试不连真实 WebSocket 网关。 */
-function stubGuidRegistrar(task) {
-    const original = guidRegistrar.current;
-    const registered = [];
-    guidRegistrar.current = async (guid) => { registered.push(guid); };
-    return Promise.resolve(task()).finally(() => { guidRegistrar.current = original; }).then((value) => ({ value, registered }));
-}
 
 /** 构造 loginBuffer：base64(protobuf)，field 3 是宿主 AppID。 */
 function pbBytes(field, value) {

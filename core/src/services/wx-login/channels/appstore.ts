@@ -84,11 +84,6 @@ export async function registerAppStoreGuid(guid: string, timeoutMs = GUID_REGIST
     }
 }
 
-/** 可注入的 guid 注册入口：运行时走真实 WebSocket，测试里替换成桩。 */
-export const guidRegistrar: { current: (guid: string, timeoutMs?: number) => Promise<void> } = {
-    current: (guid, timeoutMs) => registerAppStoreGuid(guid, timeoutMs),
-};
-
 /**
  * subscribe 网关的常驻激活会话。客户端是长连接常驻 + 周期性 PING，
  * 网关只在连接存活期间把 guid 视为在线；收到 PONG 就断（wsPing）会让在线态

@@ -199,14 +199,25 @@ export function wsOpenPing(rawUrl: string, payload: string, timeoutMs: number): 
                 waiter.reject(error);
             }
         };
+        let openTimer: ReturnType<typeof setTimeout> | null = null;
+        const clearOpenTimer = () => {
+            if (openTimer) {
+                clearTimeout(openTimer);
+                openTimer = null;
+            }
+        };
         const shutdown = (error?: Error) => {
             if (closed) return;
             closed = true;
+            clearOpenTimer();
             const reason = error ?? new Error('WebSocket session closed');
             failWaiters(reason);
             if (!ready) reject(reason);
             socket.destroy();
         };
+        // 总超时覆盖 TCP 连接、TLS 握手、HTTP Upgrade 和首帧 PONG；建连完成后清除，
+        // 之后由常驻会话自身的 ping 超时控制。
+        openTimer = setTimeout(() => shutdown(new Error('WebSocket ping session open timed out')), timeoutMs);
         const sendPing = (waitMs: number): Promise<Buffer> => {
             if (closed) return Promise.reject(new Error('WebSocket session closed'));
             return new Promise<Buffer>((res, rej) => {
@@ -274,6 +285,7 @@ export function wsOpenPing(rawUrl: string, payload: string, timeoutMs: number): 
                 // 首帧 PING 也走等待队列：收到 PONG 才把会话交给调用方。
                 sendPing(timeoutMs).then(() => {
                     if (closed) return;
+                    clearOpenTimer();
                     ready = true;
                     resolve(session);
                 }, (error) => shutdown(error as Error));
