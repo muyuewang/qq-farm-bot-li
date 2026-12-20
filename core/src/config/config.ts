@@ -52,10 +52,9 @@ interface RuntimeConfig extends SystemConfig {
 
 // clientVersion 由 CONFIG.clientVersion 动态获取，不写死在预设中
 // Verified in the official QQ PlayerLogin and Handshake from the 2026-11-27/28 capture (session-1795793391966).
-// 2026-12-18: client updated to 1.18.2.24_20261218 (QQEX 小程序 12-18 缓存 projectname=client_1.18.2.24，
-// bundleVers mainscene 84dc0 / plant 36523 / mcRes d668e / delayRes 683ca).
-const DEFAULT_CLIENT_VERSION = '1.18.2.24_20261218';
-const DEFAULT_CLIENT_VERSION_UPDATED_AT = 1797577200000;
+// 2026-12-20: QQ 与微信统一为 1.18.2.25_20261218。
+const DEFAULT_CLIENT_VERSION = '1.18.2.25_20261218';
+const DEFAULT_CLIENT_VERSION_UPDATED_AT = 1797604560000;
 // 2026-12-18: 微信端更新到 1.18.2.25_20261218（微信 97 包，bundleVers mainscene 75c03 / plant 36523 / mcRes a679a / resources b146f）。
 const DEFAULT_WX_CLIENT_VERSION = '1.18.2.25_20261218';
 const DEFAULT_WX_CLIENT_VERSION_UPDATED_AT = 1797604560000;
