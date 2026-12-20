@@ -9,7 +9,7 @@ function harness() {
     const auto = { ranch_lab_auto: true, ranch_decor_place: true, ranch_decor_gift: true, ranch_check_minutes: 5 };
     const quotes = [];
     const writes = [];
-    const labState = { used: 0 };
+    const labState = { used: 0, blockedOnce: false };
     const decorState = {
         placed: [{ slot: 1, name: '火鸡', pendingGifts: 2, nextDropAtMs: 0 }],
         available: [{ uid: 10, tier: 1, score: 100 }, { uid: 11, tier: 3, score: 300 }],
@@ -44,8 +44,11 @@ function harness() {
         './actions': {
             prepareAction: async (action, input) => {
                 quotes.push({ action, input });
-                if (action === 'research')
+                if (action === 'research') {
+                    if (labState.blockedOnce)
+                        throw Object.assign(new Error('点券不足'), { code: 'INSUFFICIENT_BALANCE' });
                     return { expected: {}, label: `研究${input.animalId}`, costItems: [], rewards: [{ id: shineByAnimal[input.animalId], count: '1' }], skipped: false, count: 1 };
+                }
                 if (action === 'placeDecor')
                     return { expected: {}, label: `放置${input.uid}`, costItems: [], rewards: [], skipped: false, count: 1 };
                 if (action === 'claimDecorReward')
@@ -80,7 +83,7 @@ function harness() {
         Date: class extends Date { static now() { return clock.now; } },
         require: key => Object.hasOwn(modules, key) ? modules[key] : realRequire(key),
     }, { filename });
-    return { auto, quotes, writes, routine: module.exports, decorState, logs };
+    return { clock, auto, quotes, writes, routine: module.exports, decorState, labState, logs };
 }
 
 test('牧场自动化：每周培育方案、自动放置和领取闪耀礼包按开关顺序执行', async () => {
@@ -89,6 +92,38 @@ test('牧场自动化：每周培育方案、自动放置和领取闪耀礼包�
     assert.deepEqual(h.writes.filter(row => row.action === 'research').map(row => row.animalId), [60005, 60005, 60005, 60005, 60004, 60002]);
     assert.deepEqual(h.writes.filter(row => row.action === 'placeDecor').map(row => row.uid), [11, 10]);
     assert.deepEqual(h.writes.filter(row => row.action === 'claimDecorReward').map(row => row.slot), [1]);
+    assert.equal(h.decorState.placed.length, 3);
+});
+
+test('牧场自动化：松果或点券不足时只跳过当前培育，不阻塞同轮其他任务，下次巡查继续补完', async () => {
+    const h = harness();
+    // 第 4 次培育报价时模拟余额不足（前 3 次已成功）。
+    let researchQuotes = 0;
+    const originalQuotesPush = h.quotes.push.bind(h.quotes);
+    h.quotes.push = (...args) => {
+        const result = originalQuotesPush(...args);
+        if (args[0]?.action === 'research') {
+            researchQuotes++;
+            if (researchQuotes === 4)
+                h.labState.blockedOnce = true;
+        }
+        return result;
+    };
+    await h.routine.run();
+    assert.deepEqual(h.writes.filter(row => row.action === 'research').map(row => row.animalId), [60005, 60005, 60005]);
+    // 同轮装扮任务没有因为培育余额不足被跳过。
+    assert.deepEqual(h.writes.filter(row => row.action === 'placeDecor').map(row => row.uid), [11, 10]);
+    assert.deepEqual(h.writes.filter(row => row.action === 'claimDecorReward').map(row => row.slot), [1]);
+    assert.ok(h.logs.some(args => String(args[1] || '').includes('暂未执行')));
+
+    // 下一轮牧场巡查（资源补足后）从第 4 步继续，不重复前 3 次。
+    h.labState.blockedOnce = false;
+    h.clock.now += 10 * 60_000;
+    h.quotes.push = originalQuotesPush;
+    await h.routine.run();
+    assert.deepEqual(h.writes.filter(row => row.action === 'research').map(row => row.animalId), [60005, 60005, 60005, 60005, 60004, 60002]);
+    assert.equal(h.writes.filter(row => row.action === 'research').length, 6);
+    assert.equal(h.labState.used, 6);
     assert.equal(h.decorState.placed.length, 3);
 });
 
