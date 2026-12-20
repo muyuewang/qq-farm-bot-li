@@ -52,6 +52,12 @@ function claimGift(entry: any) {
     return
   void request('claimDecorReward', { slot: entry.slot })
 }
+
+function recall(entry: any) {
+  if (!entry?.slot)
+    return
+  void request('recallDecor', { slot: entry.slot })
+}
 </script>
 
 <template>
@@ -126,13 +132,18 @@ function claimGift(entry: any) {
               </div>
               <div class="decor-card__foot">
                 <span class="decor-card__slot">
-                  装扮位 #{{ entry.slot }}
-                  <template v-if="entry.pendingGifts > 0"> · 闪耀礼包 ×{{ entry.pendingGifts }} 待领取</template>
-                  <template v-else-if="entry.nextDropAtMs > 0"> · {{ nextDropText(entry) }}</template>
+                  <template v-if="entry.pendingGifts > 0">闪耀礼包 ×{{ entry.pendingGifts }} 待领取</template>
+                  <template v-else-if="entry.nextDropAtMs > 0">{{ nextDropText(entry) }}</template>
+                  <template v-else>已放置</template>
                 </span>
-                <NButton v-if="entry.pendingGifts > 0" size="small" type="primary" :disabled="disabled" @click="claimGift(entry)">
-                  领取礼包
-                </NButton>
+                <div class="decor-card__actions">
+                  <NButton v-if="entry.pendingGifts > 0" size="small" type="primary" :disabled="disabled" @click="claimGift(entry)">
+                    领取礼包
+                  </NButton>
+                  <NButton size="small" :disabled="disabled" @click="recall(entry)">
+                    收回
+                  </NButton>
+                </div>
               </div>
             </article>
           </div>
@@ -178,7 +189,7 @@ function claimGift(entry: any) {
           />
         </section>
 
-        <p class="decor-footnote">已放置在场景中的闪耀动物会显示为「当前」，掉落的闪耀礼包可在这里直接领取并进入仓库道具；收回操作请在游戏内「装扮」中完成。</p>
+        <p class="decor-footnote">已放置在场景中的闪耀动物会显示为「当前」，掉落的闪耀礼包可在这里直接领取并进入仓库道具；收回前会确认同色光环档位变化，收回后可在下方重新放置。</p>
       </template>
     </RanchGate>
   </div>
@@ -384,8 +395,14 @@ function claimGift(entry: any) {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: auto;
+}
+
+.decor-card__actions {
+  display: flex;
+  gap: 6px;
 }
 
 .decor-card__slot {

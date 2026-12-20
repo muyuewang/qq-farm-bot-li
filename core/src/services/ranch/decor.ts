@@ -158,7 +158,7 @@ function verifyPlaceDecorReply(reply: any, marker: any): any {
 
 async function prepareClaimDecorReward(raw: any, slotInput: any): Promise<any> {
     const slot = Number(slotInput);
-    if (!Number.isInteger(slot) || slot < 1 || slot > DECOR_LIMIT) throw error('INVALID_ARGUMENT', '请选择要领取的装扮位');
+    if (!Number.isInteger(slot) || slot < 1) throw error('INVALID_ARGUMENT', '请选择要领取的装扮位');
     const panel = await getRanchDecorPanel(raw);
     const entry = panel.placed.find((row: any) => Number(row.slot) === slot);
     if (!entry) throw error('RANCH_DECOR_NOT_FOUND', '该装扮位没有放置闪耀动物');
@@ -179,7 +179,7 @@ function verifyClaimDecorRewardReply(reply: any, marker: any): any {
     const rewards = Array.isArray(reply?.rewards) ? reply.rewards : [];
     const expected = [{ id: marker.itemId, count: marker.pendingGifts }];
     if (!rewards.length
-        || rewards.some((item: any) => Number(item?.id) !== Number(marker.itemId) || BigInt(item?.count || 0) <= 0n)
+        || rewards.some((item: any) => Number(item?.id) !== Number(marker.itemId) || BigInt(String(item?.count ?? 0)) <= 0n)
         || signature(rewards) !== signature(expected)) {
         throw error('RANCH_RESULT_UNKNOWN', '闪耀礼包奖励不匹配，请刷新核对');
     }
@@ -191,6 +191,55 @@ function verifyClaimDecorRewardReply(reply: any, marker: any): any {
     return { rewards: rewards.map(itemDto), count: marker.pendingGifts, slot: marker.slot };
 }
 
+function recallDecorMessage(entry: any, placed: any[]): string {
+    const sameColor = placed.filter((row: any) => Number(row.colorId) === Number(entry.colorId)).length;
+    const beforeCount = sameColor > 0 ? sameColor : 1;
+    const afterCount = Math.max(0, beforeCount - 1);
+    if (afterCount === 0) {
+        return `收回后，${entry.colorName}光环将从 ${beforeCount} 只档降至 0 只档（光环失效），此后新入栏动物按新档位结算，是否继续？`;
+    }
+    return `收回后，${entry.colorName}光环将从 ${beforeCount} 只档降至 ${afterCount} 只档，此后新入栏动物按新档位结算，是否继续？`;
+}
+
+async function prepareRecallDecor(raw: any, slotInput: any): Promise<any> {
+    const slot = Number(slotInput);
+    if (!Number.isInteger(slot) || slot < 1) throw error('INVALID_ARGUMENT', '请选择要收回的闪耀动物');
+    const panel = await getRanchDecorPanel(raw);
+    const entry = panel.placed.find((row: any) => Number(row.slot) === slot);
+    if (!entry) throw error('RANCH_DECOR_NOT_FOUND', '该装扮位没有放置闪耀动物，请刷新后重试');
+    const sameColor = panel.placed.filter((row: any) => Number(row.colorId) === Number(entry.colorId)).length;
+    const beforeCount = sameColor > 0 ? sameColor : 1;
+    const afterCount = Math.max(0, beforeCount - 1);
+    const message = recallDecorMessage(entry, panel.placed);
+    return {
+        slot,
+        entry,
+        label: `收回${entry.name}（${entry.colorName}·${entry.tierName} ${entry.score}）`,
+        message,
+        payload: { slot_index: slot },
+        costItems: [],
+        expectedRewards: [],
+        marker: { slot, itemId: entry.itemId, beforePlaced: panel.placedCount, colorId: entry.colorId, beforeCount, afterCount },
+    };
+}
+
+function verifyRecallDecorReply(reply: any, marker: any): any {
+    const recalled = Array.isArray(reply?.recalled) ? reply.recalled : [];
+    if (!recalled.some((item: any) => Number(item?.id) === Number(marker.itemId) && BigInt(String(item?.uid ?? 0)) > 0n)) {
+        throw error('RANCH_RESULT_UNKNOWN', '收回回包未返回回到仓库的闪耀动物，请刷新核对');
+    }
+    const panelRaw = reply?.updated_panel;
+    if (!panelRaw) throw error('RANCH_RESULT_UNKNOWN', '收回回包未返回更新后的装扮面板，请刷新核对');
+    const panel = parsePanel(panelRaw);
+    if (panel.placed.some((entry: any) => Number(entry.slot) === Number(marker.slot))) {
+        throw error('RANCH_DECOR_FAILED', '游戏返回的收回结果未生效，请刷新后确认');
+    }
+    if (panel.placedCount !== Math.max(0, Number(marker.beforePlaced) - 1)) {
+        throw error('RANCH_RESULT_UNKNOWN', '收回后的装扮数量不一致，请刷新核对');
+    }
+    return { placedCount: panel.placedCount, slot: marker.slot, buffs: panel.buffs };
+}
+
 function sortPlaceCandidates(available: any[]): any[] {
     return [...available].sort((a: any, b: any) => (Number(b.tier) - Number(a.tier))
         || (Number(b.score) - Number(a.score))
@@ -199,6 +248,7 @@ function sortPlaceCandidates(available: any[]): any[] {
 
 module.exports = {
     getRanchDecorPanel, preparePlaceDecor, verifyPlaceDecorReply, parsePanel,
-    prepareClaimDecorReward, verifyClaimDecorRewardReply, sortPlaceCandidates,
+    prepareClaimDecorReward, verifyClaimDecorRewardReply,
+    prepareRecallDecor, verifyRecallDecorReply, recallDecorMessage, sortPlaceCandidates,
     SHINE_COLORS, SHINE_TIERS, DECOR_LIMIT, SHINE_GIFT_ITEM_ID,
 };
