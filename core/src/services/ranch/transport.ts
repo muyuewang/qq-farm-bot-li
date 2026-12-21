@@ -42,6 +42,7 @@ const ROUTES: Record<string, [string, string, string, string?]> = {
     unlockItems: ['itempb.ItemService', 'UnlockItems', 'UnlockItems'],
     sell: ['itempb.ItemService', 'Sell', 'RanchSell'],
     useCan: ['itempb.ItemService', 'Use', 'RanchUse'],
+    useItem: ['itempb.ItemService', 'Use', 'Use', 'UseReply'],
     shopProfiles: ['shoppb.ShopService', 'ShopProfiles', 'ShopProfiles'],
     shop: ['shoppb.ShopService', 'ShopInfo', 'ShopInfo'],
     buy: ['shoppb.ShopService', 'BuyGoods', 'BuyGoods'],
