@@ -7,6 +7,7 @@ const api = require('./api');
 const landAnalysis = require('./land-analysis');
 const planting = require('./planting');
 const scheduler = require('./scheduler');
+const stealers = require('./stealers');
 
 module.exports = {
     // 从 api.js
@@ -32,4 +33,7 @@ module.exports = {
     buildSlaveToMasterMap: landAnalysis.buildSlaveToMasterMap,
     getDisplayLandContext: landAnalysis.getDisplayLandContext,
     isOccupiedSlaveLand: landAnalysis.isOccupiedSlaveLand,
+    // 偷菜人解析（联动收获的安全闸门）
+    parseStealerGids: stealers.parseStealerGids,
+    hasStealer: stealers.hasStealer,
 };

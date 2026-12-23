@@ -338,6 +338,11 @@ export async function checkFriends(options: CheckFriendsOptions = {}): Promise<b
         }
 
         const blacklist: Set<number> = new Set(getFriendBlacklist(accountId));
+        // 大小号联动：小号禁止把关联的大号当普通好友去偷。大号 GID 由 master 随
+        // config 下发、或本地收到 actor 回执时记住，这里并入黑名单统一拦截。
+        try {
+            for (const gid of require('../linked-harvest').getProtectedGids()) blacklist.add(gid);
+        } catch { /* 联动模块不可用时不拦截，绝不误伤正常好友 */ }
 
         // 经验满不帮时，本轮只帮当天缓存已确认是护主犬的好友；缓存没结论的交给每日宠物同步补齐。
         const stopWhenExpLimit: boolean = !!isAutomationOn('friend_help_exp_limit') && !ignoreExpLimit;

@@ -3,6 +3,7 @@ const sharedState = require('./shared-state');
 const globalConfig = require('./global-config');
 const accountConfig = require('./account-config');
 const accounts = require('./accounts');
+const harvestLinks = require('./harvest-links');
 
 module.exports = {
     // Account config
@@ -64,6 +65,13 @@ module.exports = {
     getAccounts: accounts.getAccounts,
     addOrUpdateAccount: accounts.addOrUpdateAccount,
     deleteAccount: accounts.deleteAccount,
+
+    // 收获关联（大小号联动）：小号 → 大号
+    getHarvestLink: harvestLinks.getHarvestLink,
+    getHarvestLinkSettings: harvestLinks.getHarvestLinkSettings,
+    setHarvestLink: harvestLinks.setHarvestLink,
+    removeHarvestLinksForAccount: harvestLinks.removeHarvestLinksForAccount,
+    clearHarvestLinkIfIdentityChanged: harvestLinks.clearHarvestLinkIfIdentityChanged,
 
     // System config
     getSystemConfig: globalConfig.getSystemConfig,

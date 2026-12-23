@@ -804,6 +804,10 @@ function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {
         updateRuntimeConfig({ clientVersion: String(snapshot.systemClientVersion || '') });
     }
     const appliedSnapshot = applyConfigSnapshot(snapshot || {}, { persist: false, accountId });
+    // 大小号联动：master 下发的「禁止偷取的大号 GID」同步到本 worker 的联动守卫。
+    if (snapshot && snapshot.protectedFriendGids !== undefined) {
+        try { require('../services/linked-harvest').setProtectedGids(snapshot.protectedFriendGids); } catch { /* noop */ }
+    }
     configureEmailClaim({ hour: appliedSnapshot.emailClaimHour, accountId });
     const nextRanchAuto = getAutomation();
     const ranchChanged = Object.keys(nextRanchAuto).some(key => key.startsWith('ranch_')
@@ -871,11 +875,55 @@ function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {
 onMasterMessage(async (msg: any) => {
     try {
         if (msg.type === 'start') {
+            // 会话代号：主进程每次启动 Worker 都会换一个新值。
+            // 收获关联靠它把「这一代会话」和「上一代会话」分开——
+            // 收到与自己 epoch 不符的联动消息一律丢弃。
+            process.env.FARM_SESSION_EPOCH = String(msg.sessionEpoch || '');
             await startBot(msg.config);
         } else if (msg.type === 'stop' || msg.type === 'detach') {
             await stopBot(msg.type === 'detach');
         } else if (msg.type === 'api_call') {
             handleApiCall(msg);
+        } else if (msg.type === 'linked_harvest_ready') {
+            // 大号侧：按小号的成熟通知定向偷菜。
+            const { onLinkedHarvestReady } = require('../services/linked-steal-runner');
+            const friendApi = require('../services/friend/api');
+            await onLinkedHarvestReady(msg, {
+                accountId: String(process.env.FARM_ACCOUNT_ID || ''),
+                getGid: () => Number(getUserState()?.gid) || 0,
+                isAlive: () => Boolean(loginReady && isRunning),
+                getAutomation,
+                enterFriendFarm: (gid: number) => friendApi.enterFriendFarm(gid),
+                leaveFriendFarm: (gid: number) => friendApi.leaveFriendFarm(gid),
+                stealHarvest: (gid: number, landIds: number[]) => friendApi.stealHarvest(gid, landIds),
+                log,
+                logWarn,
+                sendToMaster,
+            });
+        } else if (msg.type === 'linked_harvest_actor') {
+            // 小号侧：收到大号的偷取回执，绑定证据后才放行自己的收获。
+            const linked = require('../services/linked-harvest');
+            // 兜底：回执里带 mainGid，本地即记住「这个大号不能当好友偷」，
+            // 不依赖 master 下发 config 的时序（config 可能早于大号登录、取不到 gid）。
+            linked.rememberProtectedGid(msg?.mainGid);
+            const accepted = linked.linkedHarvest.acceptActor(
+                String(process.env.FARM_ACCOUNT_ID || ''),
+                Number(getUserState()?.gid) || 0,
+                msg,
+                (reason: string) => log('账号联动', `大号偷取回执未采纳：${reason}`, {
+                    module: 'friend', event: '联动回执', result: 'rejected',
+                    accountId: String(process.env.FARM_ACCOUNT_ID || ''),
+                    linkId: String(msg?.linkId || ''),
+                    landIds: Array.isArray(msg?.landIds) ? msg.landIds : [],
+                }),
+            );
+            if (accepted) {
+                log('账号联动', `已采纳大号偷取回执（${Array.isArray(msg?.landIds) ? msg.landIds.length : 0} 块）`, {
+                    module: 'friend', event: '联动回执', result: 'ok',
+                    accountId: String(process.env.FARM_ACCOUNT_ID || ''),
+                    landIds: Array.isArray(msg?.landIds) ? msg.landIds : [],
+                });
+            }
         } else if (msg.type === 'config_sync') {
             applyRuntimeConfig(msg.config || {}, true);
         } else if (msg.type === 'reload_config') {

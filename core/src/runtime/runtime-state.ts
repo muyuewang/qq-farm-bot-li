@@ -59,8 +59,23 @@ function createRuntimeState(options: RuntimeStateOptions) {
 
     function buildConfigSnapshotForAccount(accountId: string): any {
         const { ui: _ui, ...accountConfig } = store.getConfigSnapshot(accountId);
+        // 大小号联动：小号禁止把关联的大号当普通好友去偷。
+        // master 侧从 workers 的实时状态里取大号 GID（游戏 GID 只存在于 worker 会话内，
+        // 账号对象本身不持久化），随 config 一起下发；worker 侧合并进好友黑名单。
+        // 大号自己的快照里 protectedFriendGids 为空 —— 大号偷小号是联动的既定方向。
+        let protectedFriendGids: number[] = [];
+        try {
+            const link = store.getHarvestLink(accountId);
+            const mainId = String(link?.mainAccountId || '');
+            if (mainId && mainId !== String(accountId)) {
+                const mainWorker = workers[mainId];
+                const gid = mainWorker?.status?.status?.gid ?? mainWorker?.status?.userState?.gid;
+                if (Number.isFinite(Number(gid)) && Number(gid) > 0) protectedFriendGids = [Number(gid)];
+            }
+        } catch { /* 关联信息不可用时不拦截，绝不误伤正常好友 */ }
         return {
             ...accountConfig,
+            protectedFriendGids,
             systemTimeZone: getRuntimeConfig().timeZone,
             systemServerUrl: getRuntimeConfig().serverUrl,
             systemClientVersion: getRuntimeConfig().clientVersion,
