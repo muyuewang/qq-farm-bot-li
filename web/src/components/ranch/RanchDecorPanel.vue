@@ -13,6 +13,7 @@ import {
   currentDecorRank,
   DECOR_AURA_COLORS,
   DECOR_WEIGHT_PRESETS,
+  decorAuraColor,
   decorEntryLabel,
   evaluateDecorCombo,
   formatDecorPct,
@@ -221,7 +222,7 @@ function recall(entry: any) {
                 :class="{ 'is-active': buff.count > 0 || buff.percent > 0 }"
                 :title="buffTitle(buff)"
               >
-                <b>{{ buff.colorName }}</b>
+                <b class="shine-tag" :class="`shine-tag--${decorAuraColor(buff.colorId)?.key || ''}`">{{ buff.colorName }}</b>
                 <span>{{ buff.buffName }}</span>
                 <em>{{ formatPercent(buff.percent) }}</em>
                 <small v-if="buff.count > 0">{{ buff.count }}/{{ decor.limit }}</small>
@@ -259,7 +260,7 @@ function recall(entry: any) {
             </div>
             <label class="decor-optimizer__flat">
               <input v-model="flatMode" type="checkbox">
-              只数模式
+              只数模式（每只同色动物贡献相同，不按数值加权）
             </label>
           </div>
 
@@ -290,11 +291,17 @@ function recall(entry: any) {
                     v-for="entry in row.combo"
                     :key="entry.uid ?? entry.itemId"
                     class="opt-chip"
-                  >{{ decorEntryLabel(entry) }}</span>
+                  >
+                    <b class="shine-tag" :class="`shine-tag--${decorAuraColor(entry.colorId)?.key || ''}`">
+                      {{ decorAuraColor(entry.colorId)?.name || '未知' }}
+                    </b>
+                    <span class="opt-chip__text">{{ entry.name }}<template v-if="entry.tierName">·{{ entry.tierName }}</template>({{ entry.score }})</span>
+                  </span>
                 </div>
                 <div class="opt-row__pct">
                   <span v-for="item in comboPctList(row)" :key="item.key" class="opt-pct">
-                    {{ item.attr }} {{ formatDecorPct(item.pct) }}
+                    <b class="shine-tag" :class="`shine-tag--${item.key}`">{{ item.name }}</b>
+                    <span class="opt-pct__text">{{ item.attr }} {{ formatDecorPct(item.pct) }}</span>
                   </span>
                 </div>
               </div>
@@ -517,18 +524,51 @@ function recall(entry: any) {
 .decor-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 9px;
-  border: 1px solid var(--ui-border);
+  gap: 6px;
+  padding: 3px 6px;
   border-radius: 999px;
   color: var(--ui-subtle);
   font-size: 12px;
 }
 
+.decor-chip > span {
+  min-width: 0;
+}
+
 .decor-chip.is-active {
   color: var(--ui-ink);
-  border-color: color-mix(in srgb, var(--ui-primary) 40%, var(--ui-border));
-  background: var(--ui-primary-soft);
+}
+
+.shine-tag {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: var(--fw-600);
+  line-height: 1.6;
+}
+
+.shine-tag--gold {
+  background: #c58b32;
+}
+
+.shine-tag--purple {
+  background: #8a68b5;
+}
+
+.shine-tag--blue {
+  background: #4b83c4;
+}
+
+.shine-tag--white {
+  background: #a8a196;
+}
+
+.shine-tag--black {
+  background: #4b4640;
 }
 
 .decor-chip b {
@@ -709,10 +749,17 @@ function recall(entry: any) {
 
 .decor-optimizer__flat {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
+  flex-wrap: wrap;
   gap: 6px;
   color: var(--ui-subtle);
   font-size: 12px;
+  line-height: 1.5;
+}
+
+.decor-optimizer__flat input {
+  flex: none;
+  margin-top: 2px;
 }
 
 .decor-optimizer__current {
@@ -803,11 +850,21 @@ function recall(entry: any) {
 .opt-chip {
   display: inline-flex;
   align-items: center;
+  gap: 6px;
   padding: 2px 8px;
   border-radius: 8px;
   background: var(--ui-primary-soft);
   color: var(--ui-ink);
   font-size: 12px;
+}
+
+.opt-chip__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .opt-row__pct {
@@ -817,8 +874,17 @@ function recall(entry: any) {
 }
 
 .opt-pct {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   color: var(--ui-subtle);
   font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.opt-pct__text {
+  flex: 1;
+  min-width: 0;
   font-variant-numeric: tabular-nums;
 }
 
@@ -893,6 +959,35 @@ function recall(entry: any) {
 }
 
 @media (max-width: 640px) {
+  .decor-overview__head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .decor-overview__chips {
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .decor-chip {
+    width: 100%;
+    padding: 5px 8px;
+    gap: 8px;
+  }
+
+  .decor-chip > span {
+    flex: 1;
+  }
+
+  .decor-chip em {
+    margin-left: auto;
+  }
+
+  .decor-chip small {
+    margin-left: 2px;
+  }
+
   .decor-optimizer {
     padding: 12px;
     gap: 10px;
@@ -901,6 +996,18 @@ function recall(entry: any) {
   .opt-row {
     gap: 8px;
     padding: 10px;
+  }
+
+  .opt-row__combo {
+    gap: 6px;
+  }
+
+  .opt-row__pct {
+    gap: 6px 10px;
+  }
+
+  .opt-pct__text {
+    flex: 1;
   }
 
   .opt-chip {
