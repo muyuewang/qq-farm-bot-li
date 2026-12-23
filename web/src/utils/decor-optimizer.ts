@@ -17,9 +17,9 @@ export interface DecorAuraColor {
 }
 
 export const DECOR_AURA_COLORS: DecorAuraColor[] = [
-  { colorId: 1, key: 'gold', name: '黄金', attr: '金券', coef: 0.576 },
-  { colorId: 2, key: 'purple', name: '紫晶', attr: '经验', coef: 0.754 },
-  { colorId: 3, key: 'blue', name: '蓝晶', attr: '生长时间', coef: 0.754 },
+  { colorId: 1, key: 'gold', name: '黄金', attr: '金币加成', coef: 0.576 },
+  { colorId: 2, key: 'purple', name: '紫晶', attr: '牧场经验', coef: 0.754 },
+  { colorId: 3, key: 'blue', name: '蓝晶', attr: '生长时间缩减', coef: 0.754 },
   { colorId: 4, key: 'white', name: '白晶', attr: '产物数量', coef: 0.754 },
   { colorId: 5, key: 'black', name: '黑晶', attr: '变异概率', coef: 0.754 },
 ]
@@ -178,7 +178,7 @@ export function decorEntryLabel(entry: DecorOptimizerEntry): string {
   const colorName = meta?.name || '未知'
   const tier = entry.tierName || ''
   const tierPart = tier ? `·${tier}` : ''
-  return `${entry.name}${colorName}${tierPart}(${Number(entry.score) || 0})`
+  return `${entry.name}·${colorName}${tierPart}(${Number(entry.score) || 0})`
 }
 
 export function formatDecorPct(value: number): string {

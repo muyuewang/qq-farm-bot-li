@@ -77,7 +77,7 @@ test('currentDecorRank 返回当前组合名次与总数', () => {
 })
 
 test('标签与百分比分格化', () => {
-  assert.equal(opt.decorEntryLabel(sample[0]), '巨大火鸡黄金·流光(4105)')
+  assert.equal(opt.decorEntryLabel(sample[0]), '巨大火鸡·黄金·流光(4105)')
   assert.equal(opt.formatDecorPct(3.5015), '+3.50%')
   assert.equal(opt.formatDecorPct(0), '0%')
   assert.equal(opt.formatDecorScore(12.345), '12.35')
