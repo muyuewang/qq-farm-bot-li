@@ -23,7 +23,9 @@ const {
     isGatewayIdleForLowPriority,
 } = require('./low-priority-gate');
 const {
+    backgroundPacingWaitMs,
     describeRequestClassMarker,
+    isBackgroundPacedClass,
     isClassQueueFull,
     maxQueuedForClass,
     resolveRequestClass,
@@ -148,6 +150,7 @@ const MAX_DESCRIBED_PENDING_REQUESTS = 6;
 let nextRequestId = 1;
 let wsErrorState = { code: 0, at: 0, message: '' };
 let lastRequestPressureLogAt = 0;
+let lastBackgroundSentMono = 0;
 const networkScheduler = createScheduler('network');
 const gatewayTokens = new GatewayTokenProvider();
 let lastHeartbeatMono = performance.now();
@@ -243,20 +246,26 @@ async function waitForGatewayIdle(
  * 挑出下一个可发送的请求。分层与容量规则全部在 utils/request-priority.ts 里，
  * 这里只负责清掉已结算的队列项、把选中项摘出来。
  */
-function takeDispatchableRequest(): QueuedRequest | null {
+function takeDispatchableRequest(): { request?: QueuedRequest; waitMs?: number } {
     for (let index = requestQueue.length - 1; index >= 0; index--) {
         if (requestQueue[index].settled) requestQueue.splice(index, 1);
     }
-    if (requestQueue.length === 0) return null;
+    if (requestQueue.length === 0) return {};
     const index = selectDispatchIndex(requestQueue, Array.from(pendingCallbacks.values()), performance.now());
-    if (index < 0) return null;
-    return requestQueue.splice(index, 1)[0];
+    if (index < 0) return {};
+    const candidate = requestQueue[index];
+    const waitMs = backgroundPacingWaitMs(candidate.requestClass, lastBackgroundSentMono, performance.now());
+    if (waitMs > 0) return { waitMs };
+    return { request: requestQueue.splice(index, 1)[0] };
 }
 
 function drainRequestQueue(): void {
     while (requestQueue.length > 0) {
-        const request = takeDispatchableRequest();
-        if (!request) break;
+        const { request, waitMs } = takeDispatchableRequest();
+        if (!request) {
+            if (waitMs) networkScheduler.setTimeoutTask('background_pace', waitMs, () => drainRequestQueue());
+            break;
+        }
 
         if (!isCurrentConnection(request.context) || request.context.phase !== 'online') {
             settleQueuedRequest(request, new Error(`连接未打开: ${request.methodName}`));
@@ -265,6 +274,7 @@ function drainRequestQueue(): void {
 
         const seq = clientSeq;
         request.seq = seq;
+        if (isBackgroundPacedClass(request.requestClass)) lastBackgroundSentMono = performance.now();
         const pending: PendingRequest | undefined = request.expectReply ? {
             serviceName: request.serviceName,
             methodName: request.methodName,
@@ -1225,6 +1235,7 @@ function clearNetworkRuntime(reason: string): void {
     rejectAllQueuedRequests(`请求已中断: ${reason}`);
     rejectAllPendingRequests(`请求已中断: ${reason}`);
     networkScheduler.clearAll();
+    lastBackgroundSentMono = 0;
     stopAceRuntime(true);
     gatewayTokens.clear();
     invalidateLandForecast();

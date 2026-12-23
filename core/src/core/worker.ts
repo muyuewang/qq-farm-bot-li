@@ -272,7 +272,7 @@ function runRanchRoutine(detached = false): Promise<void> {
         }
         const state = ranchAutomation.getRoutineState();
         if (state.doneToday || Date.now() < state.nextCheckAt) return;
-        await runWithRequestClass('friend', () => ranchAutomation.run({
+        await runWithRequestClass('farm', () => ranchAutomation.run({
             farmDeadline: () => Math.min(nextFarmRunAt, friendTaskRunning ? Date.now() : nextFriendRunAt),
             canContinue: () => loginReady && generation === runtimeGeneration && isGatewayHealthyForBusiness(getGatewayLoad()),
         }));
@@ -291,7 +291,7 @@ function queueIllustratedRoutine(): void {
     illustratedRoutineQueued = true;
     runExclusiveAutomationTask('illustrated_rewards', async () => {
         if (!canContinue() || !isGatewayIdleForLowPriority(getGatewayLoad())) return;
-        await runWithRequestClass('friend', () => illustratedAutomation.run({ canContinue }));
+        await runWithRequestClass('farm', () => illustratedAutomation.run({ canContinue }));
     }).catch((cause: any) => logWarn('图鉴', `自动领奖检查失败：${cause.message}`))
         .finally(() => { illustratedRoutineQueued = false; });
 }

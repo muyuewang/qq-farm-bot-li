@@ -59,6 +59,14 @@ const MAX_QUEUED_BY_CLASS: Readonly<Record<RequestClass, number>> = {
 /** 排队超过这个时长的低优先班次会被提升，防止被高优先班次持续插队饿死。 */
 const CLASS_STARVATION_MS = 4000;
 
+/**
+ * 后台业务请求的最小发送间隔。
+ * 后台请求在途上限为 1 时仍可能以 20+/s 的速度连续发送短请求，
+ * 服务端会把它当成异常流量（实测峰值接近 10/s 就会出现不回包/掉线）。
+ * 这里只节流 farm / friend / background，前台和心跳不受影响。
+ */
+const BACKGROUND_PACING_MS = 200;
+
 /** 队列压力日志里用的班次标记。 */
 const REQUEST_CLASS_MARKER: Readonly<Record<RequestClass, string>> = {
     critical: '!',
@@ -234,6 +242,19 @@ function isClassQueueFull(queue: readonly DispatchCandidate[], requestClass: any
     return countQueuedByClass(queue, requestClass) >= maxQueuedForClass(requestClass);
 }
 
+function isBackgroundPacedClass(requestClass: any): boolean {
+    const cls = normalizeRequestClass(requestClass);
+    return cls === 'farm' || cls === 'friend' || cls === 'background';
+}
+
+/** 距离上一条后台请求允许发送还需要等待的毫秒数；0 表示可以立即发送。 */
+function backgroundPacingWaitMs(requestClass: any, lastSentMono: number, nowMono: number): number {
+    if (!isBackgroundPacedClass(requestClass)) return 0;
+    if (!Number.isFinite(lastSentMono) || lastSentMono <= 0) return 0;
+    const readyAt = lastSentMono + BACKGROUND_PACING_MS;
+    return nowMono >= readyAt ? 0 : Math.max(1, Math.ceil(readyAt - nowMono));
+}
+
 function describeRequestClassMarker(request: DispatchCandidate | null | undefined): string {
     if (request && request.criticalLane === 'heartbeat') return '!H:';
     if (request && request.criticalLane === 'ace') return '!A:';
@@ -249,6 +270,9 @@ module.exports = {
     MAX_IN_FLIGHT_BY_CLASS,
     MAX_QUEUED_BY_CLASS,
     CLASS_STARVATION_MS,
+    BACKGROUND_PACING_MS,
+    isBackgroundPacedClass,
+    backgroundPacingWaitMs,
     isRequestClass,
     isCriticalLane,
     normalizeRequestClass,
