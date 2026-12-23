@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>宠物旅行 · UI 效果稿（借鉴线上 × 咱们浅色风格）</title>
+<style>
+  :root{
+    /* ===== 咱们项目真实设计 token（浅色） ===== */
+    --bg:#eef2eb; --bg-soft:#e4ebe2;
+    --surface:#fff; --surface-soft:#f4f7f2; --surface-strong:#fbfcfa;
+    --border:rgba(58,86,68,.11); --border-strong:rgba(58,86,68,.2);
+    --ink:#243028; --muted:#6d776f; --subtle:#929b94;
+    --primary:#438d63; --primary-soft:#e7f3ea; --primary-deep:#2f7a52;
+    --accent:#c96a35; --accent-soft:#fbeee2;
+    --blue:#5c8fa8; --blue-soft:#e9f2f6;
+    --gold:#c9962f; --gold-soft:#faf0d8;
+    --violet:#8f79bc; --violet-soft:#f0edf8;
+    --danger:#c95f66;
+    --r:14px; --r-sm:10px;
+    --shadow-sm:0 1px 2px rgba(45,66,52,.05),0 6px 18px rgba(45,66,52,.06);
+    --shadow-md:0 12px 34px rgba(45,66,52,.13);
+    --shadow-pop:0 24px 70px rgba(30,48,38,.28);
+    --font:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  }
+  [data-theme="dark"]{
+    --bg:#12161b; --bg-soft:#0e1216;
+    --surface:#1b2128; --surface-soft:#222932; --surface-strong:#1f262e;
+    --border:rgba(255,255,255,.08); --border-strong:rgba(255,255,255,.15);
+    --ink:#e6ebef; --muted:#a3acb6; --subtle:#79838e;
+    --primary:#5bbd88; --primary-soft:rgba(91,189,136,.14); --primary-deep:#69c894;
+    --accent:#e08a55; --accent-soft:rgba(224,138,85,.15);
+    --blue:#82b6d6; --blue-soft:rgba(130,182,214,.14);
+    --gold:#e0b45c; --gold-soft:rgba(224,180,92,.14);
+    --violet:#b7a2ea; --violet-soft:rgba(183,162,234,.14);
+    --shadow-sm:0 1px 2px rgba(0,0,0,.3); --shadow-md:0 12px 34px rgba(0,0,0,.4);
+    --shadow-pop:0 24px 70px rgba(0,0,0,.6);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:var(--font);color:var(--ink);background:var(--bg);
+    background-image:radial-gradient(1200px 600px at 15% -10%,rgba(67,141,99,.1),transparent 60%),
+                     radial-gradient(900px 500px at 110% 10%,rgba(92,143,168,.09),transparent 55%);
+    min-height:100vh;font-size:14px;-webkit-font-smoothing:antialiased;}
+
+  /* ===== 顶部展示控制条 ===== */
+  .showcase-bar{position:sticky;top:0;z-index:100;display:flex;align-items:center;gap:18px;
+    padding:12px 22px;background:color-mix(in srgb,var(--surface) 88%,transparent);
+    backdrop-filter:blur(14px);border-bottom:1px solid var(--border);flex-wrap:wrap;}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:15px;letter-spacing:-.02em;white-space:nowrap}
+  .brand .paw{font-size:20px}
+  .brand small{font-weight:500;color:var(--subtle);font-size:11px;letter-spacing:0}
+  .scene-tabs{display:flex;gap:5px;flex-wrap:wrap;flex:1}
+  .scene-tab{padding:7px 13px;border:1px solid transparent;border-radius:999px;background:transparent;
+    color:var(--muted);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap;transition:.16s}
+  .scene-tab:hover{background:var(--surface-soft);color:var(--ink)}
+  .scene-tab.on{color:#fff;background:var(--primary);box-shadow:0 4px 12px rgba(67,141,99,.3)}
+  .theme-btn{padding:7px 13px;border:1px solid var(--border-strong);border-radius:999px;background:var(--surface);
+    color:var(--ink);font:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+  .hint{font-size:11px;color:var(--subtle);padding:0 22px 6px;margin-top:-2px}
+
+  /* ===== 应用窗口外壳 ===== */
+  .stage{padding:22px;display:flex;justify-content:center}
+  .app{width:100%;max-width:1240px;background:var(--surface);border:1px solid var(--border);
+    border-radius:18px;box-shadow:var(--shadow-md);overflow:hidden;min-height:720px;display:flex}
+  .side{width:186px;flex:none;border-right:1px solid var(--border);background:var(--surface-strong);
+    padding:16px 12px;display:flex;flex-direction:column;gap:3px}
+  .side .acct{display:flex;align-items:center;gap:9px;padding:6px 8px 14px;margin-bottom:6px;border-bottom:1px solid var(--border)}
+  .side .acct .av{width:32px;height:32px;border-radius:9px;background:linear-gradient(135deg,#f4c98a,#e08a55);
+    display:grid;place-items:center;font-size:15px}
+  .side .acct b{font-size:12.5px}.side .acct small{display:block;color:var(--subtle);font-size:10px}
+  .nav-i{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:9px;color:var(--muted);font-size:12.5px;font-weight:600;cursor:pointer}
+  .nav-i .ic{width:16px;text-align:center;font-size:13px}
+  .nav-i.on{background:var(--primary-soft);color:var(--primary-deep)}
+  .nav-sep{font-size:10px;color:var(--subtle);padding:10px 10px 4px;letter-spacing:.05em}
+  .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  .topbar{height:50px;flex:none;border-bottom:1px solid var(--border);display:flex;align-items:center;
+    justify-content:space-between;padding:0 20px;font-size:12px;color:var(--subtle)}
+  .topbar .crumbs b{color:var(--ink)}
+  .topbar .tools{display:flex;gap:14px;align-items:center}
+  .tag-mini{padding:3px 9px;border-radius:999px;background:var(--gold-soft);color:var(--gold);font-weight:700;font-size:11px}
+
+  /* ===== 页面内容区（可滚动） ===== */
+  .canvas{position:relative;flex:1;overflow:auto;padding:18px 22px 26px;background:var(--bg)}
+  .lvl2tabs{display:flex;gap:20px;align-items:center;border-bottom:1px solid var(--border);margin-bottom:16px}
+  .lvl2tabs a{padding:0 2px 11px;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer;position:relative}
+  .lvl2tabs a.on{color:var(--primary-deep)}
+  .lvl2tabs a.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2.5px;border-radius:2px;background:var(--primary)}
+  .lvl3tabs{display:flex;gap:8px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
+  .lvl3tabs a{padding:6px 12px;border-radius:999px;font-size:12px;font-weight:600;color:var(--muted);
+    background:var(--surface);border:1px solid var(--border);cursor:pointer}
+  .lvl3tabs a.on{color:var(--primary-deep);background:var(--primary-soft);border-color:color-mix(in srgb,var(--primary) 35%,transparent)}
+  .lvl3tabs .dot{display:inline-grid;place-items:center;min-width:16px;height:16px;padding:0 4px;margin-left:5px;
+    border-radius:999px;background:var(--accent);color:#fff;font-size:9px}
+  .lvl3tabs .spacer{flex:1}
+  .ghost-btn{padding:6px 12px;border-radius:999px;font-size:11.5px;font-weight:600;color:var(--muted);
+    background:var(--surface);border:1px solid var(--border);cursor:pointer}
+  .ghost-btn.go{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 35%,transparent);background:var(--accent-soft)}
+
+  /* ===== 看板 hero（借鉴线上顶部看板，浅色纸面） ===== */
+  .hero{position:relative;overflow:hidden;border:1px solid var(--border);border-radius:var(--r);
+    background:linear-gradient(120deg,var(--surface-strong),var(--surface));padding:18px 20px;box-shadow:var(--shadow-sm)}
+  .hero::after{content:"🐕 🐾 🦴 🏞️ 🐶";position:absolute;right:-6px;top:6px;font-size:52px;opacity:.05;
+    white-space:nowrap;letter-spacing:6px;pointer-events:none}
+  .hero-top{display:flex;align-items:center;justify-content:space-between;gap:16px;position:relative;z-index:1;flex-wrap:wrap}
+  .hero-lv{display:flex;align-items:center;gap:10px}
+  .lvbadge{padding:4px 12px;border-radius:999px;background:var(--accent);color:#fff;font-weight:800;font-size:13px;letter-spacing:.02em}
+  .hero-res{display:flex;gap:16px;font-size:12px;color:var(--muted)}
+  .hero-res b{color:var(--ink);font-size:13px}
+  .hero-res .r-ic{margin-right:4px}
+  .hero-clock{text-align:right}
+  .hero-clock .place{padding:3px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:10.5px;font-weight:700}
+  .hero-clock .t{font-size:18px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums;letter-spacing:.5px}
+  .hero-progress{height:8px;border-radius:999px;background:var(--surface-soft);margin:15px 0 9px;overflow:hidden;position:relative;z-index:1}
+  .hero-progress i{display:block;height:100%;width:66%;border-radius:999px;
+    background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 55%,transparent),var(--accent))}
+  .hero-progress span{position:absolute;right:6px;top:-19px;font-size:10px;color:var(--subtle)}
+  .hero-bonus{display:flex;gap:6px;flex-wrap:wrap;position:relative;z-index:1}
+  .hero-bonus em{font-style:normal;padding:3px 9px;border-radius:999px;font-size:10.5px;font-weight:600;
+    color:var(--accent);background:var(--accent-soft)}
+
+  /* ===== 出行中卡（借鉴线上单卡：状态 vs 倒计时并排） ===== */
+  .running{margin-top:14px;border:1px solid color-mix(in srgb,var(--primary) 30%,var(--border));
+    border-radius:var(--r);background:linear-gradient(100deg,var(--primary-soft),var(--surface) 55%);
+    padding:14px 16px;display:flex;align-items:center;gap:16px;box-shadow:var(--shadow-sm);flex-wrap:wrap}
+  .dog-av{width:52px;height:52px;flex:none;border-radius:14px;display:grid;place-items:center;font-size:28px;
+    background:linear-gradient(135deg,#fff,#f0e2c8);border:1px solid var(--border)}
+  [data-theme="dark"] .dog-av{background:linear-gradient(135deg,#2b333c,#3a3327)}
+  .run-who{flex:1;min-width:170px}
+  .run-who .nm{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:800}
+  .badge{padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;white-space:nowrap}
+  .badge.go{color:var(--primary-deep);background:var(--primary-soft);border:1px solid color-mix(in srgb,var(--primary) 30%,transparent)}
+  .badge.blue{color:var(--blue);background:var(--blue-soft)}
+  .badge.gold{color:var(--gold);background:var(--gold-soft)}
+  .badge.grey{color:var(--subtle);background:var(--surface-soft)}
+  .run-who .sub{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap}
+  .run-time{min-width:210px;flex:0 1 260px}
+  .run-time .rem{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-bottom:7px}
+  .run-time .rem b{color:var(--primary-deep);font-size:13px}
+  .run-time .bar{height:7px;border-radius:999px;background:var(--surface);overflow:hidden;border:1px solid var(--border)}
+  .run-time .bar i{display:block;height:100%;width:58%;background:linear-gradient(90deg,var(--primary),var(--primary-deep));border-radius:999px}
+  .run-time .ends{display:flex;justify-content:space-between;margin-top:7px;font-size:10px;color:var(--subtle)}
+
+  /* ===== 准备出发 · 卡片网格（借鉴线上 3 列状态卡） ===== */
+  .section{margin-top:16px;border:1px solid var(--border);border-radius:var(--r);background:var(--surface);
+    padding:18px 20px;box-shadow:var(--shadow-sm)}
+  .sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:15px}
+  .sec-head h3{font-size:16px;font-weight:800;letter-spacing:-.02em}
+  .sec-head span{font-size:11.5px;color:var(--subtle)}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  @media(max-width:900px){.grid3{grid-template-columns:repeat(2,1fr)}}
+  .card{position:relative;border:1px solid var(--border);border-radius:12px;background:var(--surface-strong);
+    padding:12px;display:flex;gap:11px;cursor:pointer;transition:.16s}
+  .card:hover{border-color:var(--border-strong);transform:translateY(-1px)}
+  .card.sel{border-color:color-mix(in srgb,var(--primary) 55%,transparent);background:var(--primary-soft);
+    box-shadow:0 0 0 2px color-mix(in srgb,var(--primary) 12%,transparent)}
+  .card.locked{opacity:.62}
+  .card .c-av{width:46px;height:46px;flex:none;border-radius:12px;display:grid;place-items:center;font-size:24px;
+    background:var(--surface-soft);border:1px solid var(--border)}
+  .card .c-body{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px}
+  .card .c-body b{font-size:13px;font-weight:700;display:flex;align-items:center;gap:6px}
+  .card .c-body small{font-size:10.5px;color:var(--muted)}
+  .card .c-body .boost{color:var(--accent);font-weight:700}
+  .card .chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px}
+  .card .chk{position:absolute;top:9px;right:9px;width:17px;height:17px;border-radius:50%;
+    border:1.5px solid var(--border-strong);background:var(--surface)}
+  .card.sel .chk{background:var(--primary);border-color:var(--primary)}
+  .card.sel .chk::after{content:"✓";position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:11px;font-weight:800}
+  .mini-tag{font-style:normal;padding:1px 6px;border-radius:999px;font-size:9px;font-weight:700;
+    background:var(--surface-soft);color:var(--muted)}
+  .mini-tag.skill{background:var(--violet-soft);color:var(--violet)}
+  .mini-tag.go{background:var(--primary-soft);color:var(--primary-deep)}
+  .sec-foot{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:16px;
+    padding-top:15px;border-top:1px dashed var(--border);flex-wrap:wrap}
+  .chips-sum{display:flex;gap:7px;flex-wrap:wrap}
+  .chips-sum em{font-style:normal;padding:5px 11px;border-radius:999px;font-size:11px;font-weight:600;
+    color:var(--muted);background:var(--surface-soft);border:1px solid var(--border)}
+  .chips-sum em.time{color:var(--accent);background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 28%,transparent)}
+  .go-btn{padding:11px 30px;border:none;border-radius:999px;font-size:13.5px;font-weight:800;color:#fff;
+    background:linear-gradient(135deg,var(--primary),var(--primary-deep));box-shadow:0 8px 20px rgba(67,141,99,.32);cursor:pointer}
+
+  /* ===== 弹窗遮罩 ===== */
+  .overlay{position:absolute;inset:0;z-index:20;background:rgba(24,34,28,.42);backdrop-filter:blur(2px);
+    display:none;align-items:center;justify-content:center;padding:20px;overflow:auto}
+  .overlay.show{display:flex}
+  .overlay.light{background:rgba(24,34,28,.2)}
+  .dlg{width:100%;background:var(--surface);border:1px solid var(--border);border-radius:16px;
+    box-shadow:var(--shadow-pop);overflow:hidden;animation:pop .22s ease-out}
+  @keyframes pop{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+  .dlg-hd{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--border)}
+  .dlg-hd h3{font-size:15.5px;font-weight:800;display:flex;align-items:center;gap:8px}
+  .dlg-hd .x{width:26px;height:26px;border-radius:50%;border:1px solid var(--border);background:var(--surface-soft);
+    color:var(--muted);cursor:pointer;font-size:15px;line-height:1}
+  .dlg-hd .sub{font-size:11px;color:var(--subtle);font-weight:500;margin-left:4px}
+  .dlg-bd{padding:18px 20px}
+
+  /* --- 同游弹窗 --- */
+  .dlg--coop{max-width:470px}
+  .coop-note{font-size:11.5px;color:var(--muted);padding:0 20px 12px}
+  .seg{display:flex;gap:4px;margin:0 20px 14px;padding:4px;background:var(--surface-soft);border-radius:10px}
+  .seg button{flex:1;padding:8px;border:none;border-radius:8px;background:transparent;color:var(--muted);
+    font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+  .seg button.on{background:var(--surface);color:var(--ink);box-shadow:var(--shadow-sm)}
+  .seg button .n{display:inline-grid;place-items:center;min-width:16px;height:16px;padding:0 4px;margin-left:5px;
+    border-radius:999px;background:var(--accent);color:#fff;font-size:9px}
+  .coop-tools{display:flex;gap:8px;padding:0 20px 12px}
+  .coop-tools input{flex:1;padding:9px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface-soft);
+    color:var(--ink);font:inherit;font-size:12px;outline:none}
+  .coop-tools .refresh{width:36px;border:1px solid var(--border);border-radius:9px;background:var(--surface-soft);color:var(--muted);cursor:pointer;font-size:14px}
+  .coop-tools .cnt{font-size:10.5px;color:var(--subtle);align-self:center;white-space:nowrap}
+  .flist{padding:0 20px 18px;max-height:340px;overflow:auto}
+  .frow{display:flex;align-items:center;gap:10px;padding:10px 2px;border-top:1px solid var(--border)}
+  .frow .fav{width:34px;height:34px;flex:none;border-radius:10px;display:grid;place-items:center;font-size:17px;background:var(--surface-soft)}
+  .frow .fmeta{flex:1;min-width:0}
+  .frow .fmeta b{font-size:12.5px;font-weight:700;display:block}
+  .frow .fmeta small{font-size:10px;color:var(--subtle)}
+  .frow .fact{flex:none;font-size:11px;font-weight:700;padding:6px 12px;border-radius:999px;cursor:pointer;white-space:nowrap}
+  .fact.invite{color:#fff;background:var(--primary)}
+  .fact.wait{color:var(--primary-deep);background:var(--primary-soft)}
+  .fact.busy{color:var(--blue);background:var(--blue-soft);font-variant-numeric:tabular-nums}
+  .fact.no{color:var(--subtle);background:var(--surface-soft)}
+
+  /* --- 购买弹窗（借鉴线上分层信息） --- */
+  .dlg--buy{max-width:392px}
+  .buy-title{display:flex;align-items:center;gap:11px}
+  .buy-title .bav{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;font-size:21px;background:var(--accent-soft)}
+  .buy-title b{font-size:14.5px}
+  .buy-title .price{font-size:11px;color:var(--gold);font-weight:700;margin-top:2px}
+  .buy-sec{margin-top:15px}
+  .buy-sec .lbl{font-size:11px;color:var(--subtle);margin-bottom:7px}
+  .buy-inner{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface-soft)}
+  .buy-inner .it{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600}
+  .buy-inner .it .em{font-size:17px}
+  .buy-inner b{font-size:12px}
+  .buy-stock{padding:9px 12px;border:1px solid var(--border);border-radius:9px;font-size:11.5px;color:var(--muted)}
+  .buy-count{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .stepper{display:flex;align-items:center;gap:0;border:1px solid var(--border);border-radius:9px;overflow:hidden}
+  .stepper button{width:32px;height:30px;border:none;background:var(--surface-soft);color:var(--ink);font-size:15px;cursor:pointer}
+  .stepper b{width:38px;text-align:center;font-size:13px}
+  .buy-count .cap{font-size:10.5px;color:var(--subtle)}
+  .buy-total{display:flex;align-items:center;justify-content:space-between;margin-top:16px;padding-top:14px;border-top:1px dashed var(--border)}
+  .buy-total .bal{font-size:11px;color:var(--muted)}
+  .buy-total .sum{text-align:right}
+  .buy-total .sum small{display:block;font-size:10px;color:var(--subtle)}
+  .buy-total .sum b{font-size:19px;color:var(--gold);font-weight:800}
+  .buy-actions{display:flex;gap:10px;margin-top:16px}
+  .buy-actions button{flex:1;padding:11px;border-radius:10px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+  .buy-actions .cancel{border:1px solid var(--border);background:var(--surface-soft);color:var(--muted)}
+  .buy-actions .ok{border:none;background:var(--primary);color:#fff;box-shadow:0 6px 16px rgba(67,141,99,.28)}
+
+  /* --- 旅行日记弹窗（借鉴弹窗内翻页） --- */
+  .dlg--diary{max-width:430px}
+  .diary-date{font-size:11px;color:var(--subtle);margin-bottom:12px}
+  .diary-body{background:var(--surface-soft);border:1px solid var(--border);border-radius:11px;padding:15px;font-size:12.5px;line-height:1.75;color:var(--ink)}
+  .diary-body .sign{display:block;text-align:right;margin-top:10px;color:var(--muted);font-style:italic}
+  .reward-lbl{font-size:11px;font-weight:700;color:var(--muted);margin:15px 0 8px}
+  .reward{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-strong);margin-bottom:8px}
+  .reward .ric{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font-size:16px;background:var(--gold-soft)}
+  .reward b{font-size:12px;flex:1}.reward span{font-size:11.5px;color:var(--gold);font-weight:800}
+  .dlg-ft{display:flex;align-items:center;justify-content:space-between;padding:13px 20px;border-top:1px solid var(--border)}
+  .pager{display:flex;gap:7px}
+  .pager button{padding:6px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-soft);color:var(--muted);font:inherit;font-size:11.5px;font-weight:600;cursor:pointer}
+  .close-btn{padding:7px 16px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-size:11.5px;font-weight:700;cursor:pointer}
+
+  /* --- 收件箱弹窗（借鉴轻量空状态） --- */
+  .dlg--inbox{max-width:360px}
+  .inbox-empty{text-align:center;padding:26px 10px 30px}
+  .inbox-empty .ic{width:56px;height:56px;margin:0 auto 14px;border-radius:16px;display:grid;place-items:center;font-size:28px;
+    background:var(--surface-soft);border:1px solid var(--border)}
+  .inbox-empty b{font-size:13px}.inbox-empty p{margin-top:7px;font-size:11.5px;color:var(--subtle);line-height:1.6}
+
+  /* --- 等级加成弹窗（借鉴 2 列里程碑网格） --- */
+  .dlg--bonus{max-width:520px}
+  .bonus-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;max-height:420px;overflow:auto}
+  @media(max-width:560px){.bonus-grid{grid-template-columns:1fr}}
+  .lv-card{padding:11px 13px;border:1px solid var(--border);border-radius:10px;background:var(--surface-strong);
+    display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .lv-card.done{border-color:color-mix(in srgb,var(--primary) 40%,transparent);background:var(--primary-soft)}
+  .lv-card .lv{font-size:12.5px;font-weight:800;color:var(--ink)}
+  .lv-card small{display:block;font-size:10.5px;color:var(--muted);margin-top:3px}
+  .lv-card .st{font-size:10px;font-weight:700;white-space:nowrap}
+  .lv-card.done .st{color:var(--primary-deep)}
+  .lv-card:not(.done) .st{color:var(--subtle)}
+  .lv-card.done .lv{color:var(--primary-deep)}
+
+  .caption{position:absolute;left:20px;bottom:14px;font-size:10px;color:var(--subtle);z-index:5}
+</style>
+</head>
+<body data-theme="light">
+
+<div class="showcase-bar">
+  <div class="brand"><span class="paw">🐾</span>宠物旅行 UI 效果稿 <small>借鉴线上布局 × 咱们浅色风格</small></div>
+  <div class="scene-tabs" id="sceneTabs">
+    <button class="scene-tab on" data-scene="home">出游主页</button>
+    <button class="scene-tab" data-scene="coop">同游弹窗</button>
+    <button class="scene-tab" data-scene="buy">购买弹窗</button>
+    <button class="scene-tab" data-scene="diary">旅行日记</button>
+    <button class="scene-tab" data-scene="inbox">明信片收件箱</button>
+    <button class="scene-tab" data-scene="bonus">等级加成</button>
+  </div>
+  <button class="theme-btn" id="themeBtn">🌙 深色预览</button>
+</div>
+<div class="hint">↑ 点击上方场景切换查看各弹窗；右上角可切换深色主题对比。以下均为静态效果示意，未改动真实代码。</div>
+
+<div class="stage">
+<div class="app">
+  <!-- 模拟侧边栏 -->
+  <aside class="side">
+    <div class="acct"><div class="av">🐕</div><div><b>青禾农场主</b><small>QQ 8***8661</small></div></div>
+    <div class="nav-i"><span class="ic">📊</span>概览</div>
+    <div class="nav-i on"><span class="ic">👤</span>个人</div>
+    <div class="nav-i"><span class="ic">👥</span>好友</div>
+    <div class="nav-i"><span class="ic">🎯</span>活动</div>
+    <div class="nav-sep">资源</div>
+    <div class="nav-i"><span class="ic">🎒</span>背包</div>
+    <div class="nav-i"><span class="ic">📈</span>分析</div>
+    <div class="nav-sep">系统</div>
+    <div class="nav-i"><span class="ic">⚙️</span>设置</div>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <div class="crumbs">农场 / <b>个人</b> / <b>宠物旅行</b></div>
+      <div class="tools"><span>🪙 1,987,876</span><span class="tag-mini">川蜀旅行</span><span>🔄</span></div>
+    </div>
+
+    <div class="canvas" id="canvas">
+      <div class="lvl2tabs"><a>🐕 看护</a><a class="on">🧭 旅行</a></div>
+      <div class="lvl3tabs">
+        <a class="on">出游</a><a>行囊</a><a>旅行日记</a>
+        <a>旅行地图<span class="dot">1</span></a><a>旅行纪念<span class="dot">2</span></a>
+        <span class="spacer"></span>
+        <span class="ghost-btn go" id="coopTrigger">👥 同游</span>
+      </div>
+
+      <!-- 看板 -->
+      <div class="hero">
+        <div class="hero-top">
+          <div class="hero-lv">
+            <span class="lvbadge">Lv.8</span>
+            <div class="hero-res">
+              <span><span class="r-ic">🃏</span>卡片收集册 <b>65</b></span>
+              <span><span class="r-ic">⭐</span>旅行之星 <b>1,815</b></span>
+            </div>
+          </div>
+          <div class="hero-clock"><span class="place">川蜀旅行</span> <span class="t">02:30:00</span></div>
+        </div>
+        <div class="hero-progress"><i></i><span>1,156 / 2,200 经验</span></div>
+        <div class="hero-bonus">
+          <em>基础经验 +1%</em><em>探索加成 +5%</em><em>稀有事件 +10%</em>
+        </div>
+      </div>
+
+      <!-- 出行中卡 -->
+      <div class="running">
+        <div class="dog-av">🐕</div>
+        <div class="run-who">
+          <div class="nm">牧羊犬 <span class="badge blue">旅行中</span></div>
+          <div class="sub"><span class="mini-tag skill">除醛空投</span><span class="mini-tag skill">茶杯</span><span class="mini-tag go">同行 1 人</span></div>
+        </div>
+        <div class="run-time">
+          <div class="rem"><span>还需 <b>2 小时 30 分</b> 归来</span><span>58%</span></div>
+          <div class="bar"><i></i></div>
+          <div class="ends"><span>19:05 出发</span><span>12/14 23:05 归来</span></div>
+        </div>
+      </div>
+
+      <!-- 出游宠物 -->
+      <div class="section">
+        <div class="sec-head"><h3>出游宠物</h3><span>当前有狗狗正在旅途中 · 已锁定 4/6</span></div>
+        <div class="grid3">
+          <div class="card">
+            <span class="chk"></span>
+            <div class="c-av">🐕</div>
+            <div class="c-body"><b>田园犬 <span class="mini-tag">稀有</span></b><small class="boost">旅行加快 +1%</small><div class="chips"><span class="mini-tag go">看护中</span><span class="mini-tag skill">寻常饮</span></div></div>
+          </div>
+          <div class="card sel">
+            <span class="chk"></span>
+            <div class="c-av">🦮</div>
+            <div class="c-body"><b>牧羊犬 <span class="mini-tag">稀有</span></b><small class="boost">旅行加快 +1%</small><div class="chips"><span class="mini-tag go">旅行中</span><span class="mini-tag skill">长见识</span></div></div>
+          </div>
+          <div class="card">
+            <span class="chk"></span>
+            <div class="c-av">🐩</div>
+            <div class="c-body"><b>斑点狗 <span class="mini-tag">普通</span></b><small class="boost">旅行加快 +2%</small><div class="chips"><span class="mini-tag">可出游</span><span class="mini-tag skill">寻宝</span></div></div>
+          </div>
+          <div class="card locked">
+            <span class="chk"></span>
+            <div class="c-av">🐶</div>
+            <div class="c-body"><b>柯基 <span class="mini-tag">普通</span></b><small class="boost">旅行加快 +2%</small><div class="chips"><span class="mini-tag">未获得</span><span class="mini-tag skill">长见识</span></div></div>
+          </div>
+          <div class="card locked">
+            <span class="chk"></span>
+            <div class="c-av">🐕‍🦺</div>
+            <div class="c-body"><b>护农犬 <span class="mini-tag">普通</span></b><small class="boost">旅行加快 +4%</small><div class="chips"><span class="mini-tag">未获得</span><span class="mini-tag skill">护院</span></div></div>
+          </div>
+          <div class="card locked">
+            <span class="chk"></span>
+            <div class="c-av">🐩</div>
+            <div class="c-body"><b>比熊犬 <span class="mini-tag">普通</span></b><small class="boost">旅行加快 +5%</small><div class="chips"><span class="mini-tag">未获得</span><span class="mini-tag skill">伴手礼</span></div></div>
+          </div>
+        </div>
+        <div class="sec-foot">
+          <div class="chips-sum"><em>宠物香肠 ×2</em><em>飞盘</em><em>牧羊犬</em><em class="time">8 小时</em></div>
+          <button class="go-btn">出发旅行</button>
+        </div>
+      </div>
+      <div class="caption">效果稿示意 · 出游主页（看板 + 出行中卡 + 出游宠物网格）</div>
+
+      <!-- ========== 弹窗层 ========== -->
+      <!-- 同游 -->
+      <div class="overlay" id="ov-coop">
+        <div class="dlg dlg--coop">
+          <div class="dlg-hd"><h3>👥 同游</h3><span class="x">×</span></div>
+          <div class="coop-note">出发后 1 小时内可邀请好友同游 · 同游可加速行程</div>
+          <div class="seg"><button class="on">邀请好友</button><button>收到邀请 <span class="n">1</span></button></div>
+          <div class="coop-tools"><input placeholder="搜索 QQ 昵称 / UID"><button class="refresh">🔄</button><span class="cnt">共 6 位好友</span></div>
+          <div class="flist">
+            <div class="frow"><div class="fav">🐰</div><div class="fmeta"><b>林间小鹿</b><small>UID 88231 · Lv.52</small></div><span class="fact no">不可邀请</span></div>
+            <div class="frow"><div class="fav">🦊</div><div class="fmeta"><b>缘子气水</b><small>UID 77120 · Lv.47</small></div><span class="fact no">不可邀请</span></div>
+            <div class="frow"><div class="fav">🐻</div><div class="fmeta"><b>晚风绾绵</b><small>UID 66018 · Lv.43</small></div><span class="fact no">不可邀请</span></div>
+            <div class="frow"><div class="fav">🐼</div><div class="fmeta"><b>山茶花开</b><small>UID 55302 · Lv.51</small></div><span class="fact no">不可邀请</span></div>
+            <div class="frow"><div class="fav">🐨</div><div class="fmeta"><b>晴空牧野</b><small>UID 44119 · Lv.55</small></div><span class="fact wait">✓ 已邀请</span></div>
+            <div class="frow"><div class="fav">🦊</div><div class="fmeta"><b>榛果团子</b><small>UID 33907 · Lv.39</small></div><span class="fact busy">旅行中 · 00:29:41</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 购买 -->
+      <div class="overlay" id="ov-buy">
+        <div class="dlg dlg--buy">
+          <div class="dlg-hd"><div class="buy-title"><div class="bav">🌭</div><div><b>宠物香肠</b><div class="price">单价 🪙 8,888 / 份</div></div></div><span class="x">×</span></div>
+          <div class="dlg-bd">
+            <div class="buy-sec"><div class="lbl">每份包含</div><div class="buy-inner"><span class="it"><span class="em">🌭</span>宠物香肠</span><b>× 1</b></div></div>
+            <div class="buy-sec"><div class="buy-stock">当前库存：6 份</div></div>
+            <div class="buy-sec"><div class="buy-count"><div class="lbl">购买数量 · 单次上限 99 份</div><div class="stepper"><button>−</button><b>1</b><button>＋</button></div></div></div>
+            <div class="buy-total">
+              <div class="bal">当前余额 1,987,876 🪙</div>
+              <div class="sum"><small>合计</small><b>🪙 8,888</b></div>
+            </div>
+            <div class="buy-actions"><button class="cancel">取消</button><button class="ok">确认购买</button></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 旅行日记 -->
+      <div class="overlay" id="ov-diary">
+        <div class="dlg dlg--diary">
+          <div class="dlg-hd"><h3>📖 旅行日记</h3><span class="x">×</span></div>
+          <div class="dlg-bd">
+            <div class="diary-date">2026-12-12 · 多云 · 川蜀</div>
+            <div class="diary-body">
+              夜游自贡灯会，满街华灯璀璨，带回一包香喷喷的伴手礼给主人尝尝。走过大街小巷，还结识了几位同游的好朋友呢～
+              <span class="sign">—— 牧羊犬 🐕</span>
+            </div>
+            <div class="reward-lbl">基础奖励</div>
+            <div class="reward"><span class="ric">🎫</span><b>旅行之证</b><span>× 5</span></div>
+            <div class="reward-lbl">随机奖励</div>
+            <div class="reward"><span class="ric">🪙</span><b>金币</b><span>× 8,500</span></div>
+          </div>
+          <div class="dlg-ft"><div class="pager"><button>‹ 上一页</button><button>下一页 ›</button></div><button class="close-btn">关闭</button></div>
+        </div>
+      </div>
+
+      <!-- 明信片收件箱 -->
+      <div class="overlay light" id="ov-inbox">
+        <div class="dlg dlg--inbox">
+          <div class="dlg-hd"><h3>💌 明信片收件箱</h3><span class="x">×</span></div>
+          <div class="dlg-bd">
+            <div style="font-size:11px;color:var(--subtle);margin-bottom:6px">今日限额：赠送 2/3 · 索要 0/1</div>
+            <div class="inbox-empty"><div class="ic">📭</div><b>暂无明信片消息</b><p>好友同游或向你索要明信片时会显示在这里</p></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 等级加成 -->
+      <div class="overlay" id="ov-bonus">
+        <div class="dlg dlg--bonus">
+          <div class="dlg-hd"><h3>⭐ 旅行等级加成</h3><span class="x">×</span></div>
+          <div class="dlg-bd">
+            <div style="font-size:11px;color:var(--subtle);margin-bottom:13px">当前等级 Lv.8 · 经验 1,490 / 2,200</div>
+            <div class="bonus-grid">
+              <div class="lv-card done"><div><span class="lv">Lv.2</span><small>基础经验 +5%</small></div><span class="st">已达成</span></div>
+              <div class="lv-card done"><div><span class="lv">Lv.4</span><small>游历时长 +5%</small></div><span class="st">已达成</span></div>
+              <div class="lv-card done"><div><span class="lv">Lv.6</span><small>基础经验 +10%</small></div><span class="st">已达成</span></div>
+              <div class="lv-card done"><div><span class="lv">Lv.8</span><small>探索地点 +10%</small></div><span class="st">已达成</span></div>
+              <div class="lv-card"><div><span class="lv">Lv.10</span><small>稀有事件概率 +5%</small></div><span class="st">未达成</span></div>
+              <div class="lv-card"><div><span class="lv">Lv.12</span><small>随机地点概率 +15%</small></div><span class="st">未达成</span></div>
+              <div class="lv-card"><div><span class="lv">Lv.14</span><small>明信片概率 +5%</small></div><span class="st">未达成</span></div>
+              <div class="lv-card"><div><span class="lv">Lv.16</span><small>游历时长 +10%</small></div><span class="st">未达成</span></div>
+              <div class="lv-card"><div><span class="lv">Lv.18</span><small>基础经验 +10%</small></div><span class="st">未达成</span></div>
+              <div class="lv-card"><div><span class="lv">Lv.20</span><small>明信片概率 +5%</small></div><span class="st">未达成</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+</div>
+
+<script>
+  const tabs = document.querySelectorAll('.scene-tab');
+  const overlays = {
+    coop: document.getElementById('ov-coop'),
+    buy: document.getElementById('ov-buy'),
+    diary: document.getElementById('ov-diary'),
+    inbox: document.getElementById('ov-inbox'),
+    bonus: document.getElementById('ov-bonus'),
+  };
+  function showScene(name){
+    tabs.forEach(t=>t.classList.toggle('on', t.dataset.scene===name));
+    Object.entries(overlays).forEach(([k,el])=>el.classList.toggle('show', k===name));
+    document.getElementById('canvas').scrollTop = 0;
+    history.replaceState(null,'', name==='home' ? ' ' : '#'+name);
+  }
+  tabs.forEach(t=>t.addEventListener('click',()=>showScene(t.dataset.scene)));
+  document.getElementById('coopTrigger').addEventListener('click',()=>showScene('coop'));
+
+  // 关闭按钮 / 点遮罩关闭 → 回到主页
+  document.querySelectorAll('.overlay').forEach(ov=>{
+    ov.addEventListener('click',e=>{ if(e.target===ov) showScene('home'); });
+    ov.querySelectorAll('.x, .close-btn').forEach(b=>b.addEventListener('click',()=>showScene('home')));
+  });
+
+  // 打开时按 URL hash 定位场景，便于直接分享某个弹窗
+  const initial = location.hash.replace('#','');
+  if (overlays[initial]) showScene(initial);
+
+  const themeBtn = document.getElementById('themeBtn');
+  themeBtn.addEventListener('click',()=>{
+    const dark = document.body.dataset.theme==='dark';
+    document.body.dataset.theme = dark ? 'light' : 'dark';
+    themeBtn.textContent = dark ? '🌙 深色预览' : '☀️ 浅色预览';
+  });
+</script>
+</body>
+</html>
