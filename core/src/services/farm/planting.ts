@@ -15,7 +15,7 @@ const { recordOperation } = require('../stats');
 const { getBagSeeds } = require('../warehouse');
 const { getCareerInfoOrNull } = require('../career');
 const { getAllLands, buyGoods, removePlant, fertilizeOne, isFertilizerContainerEmpty, decodeChangedLands } = require('./api');
-const { isRipeningOnlyMode, runRipeningFertilizer } = require('./ripening');
+const { isRipeningOnlyMode } = require('./ripening');
 const {
     selectFutureLayoutReservation,
     getRegisteredLayout,
@@ -990,13 +990,14 @@ async function plantFromShop(landsToPlant: number[], state: any, overrideStrateg
 }
 
 async function runFertilizerByConfig(plantedLands: any[] = [], options: { skipNormal?: boolean; reason?: string; propagateErrors?: boolean; lands?: any[] } = {}): Promise<{ normal: number; organic: number }> {
-    const { fertilize, fertilizeOrganicLoop } = require('./api');
+    const { fertilize, fertilizeBatchAuto, fertilizeOrganicLoop } = require('./api');
     const automation = getAutomation() || {};
     const fertilizerConfig = automation.fertilizer || 'none';
     if (isRipeningOnlyMode(fertilizerConfig)) return { normal: 0, organic: 0 };
     const { skipNormal = false } = options;
     if (skipNormal && fertilizerConfig === 'smart') {
-        return { normal: 0, organic: await runRipeningFertilizer(automation, undefined, options.propagateErrors) };
+        // 智能催熟统一由巡田流程在施肥后立刻收获，这里不再单独触发催熟，避免成熟后暴露被偷。
+        return { normal: 0, organic: 0 };
     }
     const reason = String(options.reason || '').trim().toLowerCase() === 'multi_season' ? 'multi_season' : 'normal';
     const reasonLabel = reason === 'multi_season' ? '多季补肥' : '常规施肥';
@@ -1118,7 +1119,9 @@ async function runFertilizerByConfig(plantedLands: any[] = [], options: { skipNo
                 landTypes: selectedLandTypes,
             });
         } else {
-        fertilizedNormal = await fertilize(normalTargets, NORMAL_FERTILIZER_ID, options.propagateErrors);
+        fertilizedNormal = fertilizerConfig === 'smart'
+            ? await fertilizeBatchAuto(normalTargets, NORMAL_FERTILIZER_ID, options.propagateErrors)
+            : await fertilize(normalTargets, NORMAL_FERTILIZER_ID, options.propagateErrors);
         if (fertilizedNormal > 0) {
             log('施肥', `${reasonLabel}：已为${fertilizedNormal}/${normalTargets.length} 块地施普通化肥（范围: ${selectedLandTypeNames.join('、')}）`, {
             module: 'farm',
@@ -1173,16 +1176,6 @@ async function runFertilizerByConfig(plantedLands: any[] = [], options: { skipNo
             recordOperation('fertilize', fertilizedOrganic);
         }
     }
-    else if (fertilizerConfig === 'smart') {
-        try {
-            const snapshot = normalTargets.length === 0 && latestLands.length > 0 ? latestLands : undefined;
-            fertilizedOrganic = await runRipeningFertilizer(automation, snapshot, options.propagateErrors);
-        } catch (e: any) {
-            logWarn('施肥', `临熟催熟失败: ${e.message}`);
-            if (options.propagateErrors) throw e;
-        }
-    }
-
     return { normal: fertilizedNormal, organic: fertilizedOrganic };
 }
 
