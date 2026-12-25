@@ -35,6 +35,8 @@ export interface AutomationConfig extends RanchAutomationConfig {
   friend_close_help_plant: boolean;
   task: boolean;
   fertilizer_gift: boolean;
+  /** 每日自动打开同气连枝礼包（101351，农场侧）。 */
+  open_companion_gift: boolean;
   fertilizer_buy_organic: boolean;
   fertilizer_buy_normal: boolean;
   mystery_shop_auto_buy: boolean;
