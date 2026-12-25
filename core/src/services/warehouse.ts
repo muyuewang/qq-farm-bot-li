@@ -37,6 +37,7 @@ let fertilizerGiftDoneDateKey: string = '';
 let fertilizerGiftLastOpenAt: number = 0;
 let charitySettlementGiftLastOpenAt: number = 0;
 let companionGiftDoneDateKey: string = '';
+let companionGiftLastCheckAt: number = 0;
 let pendingBagRequest: Promise<any> | null = null;
 
 // ============ API ============
@@ -462,6 +463,10 @@ async function openCharitySettlementGiftPacksSilently(): Promise<number> {
 
 async function openCompanionGiftPacksSilently(): Promise<number> {
     if (companionGiftDoneDateKey === getSystemDateKey()) return 0;
+    // farm 班次约 3~5 秒一次，包里没有礼包时也要限频查背包，避免空转刷 GetBag。
+    const now: number = Date.now();
+    if (now - companionGiftLastCheckAt < SPECIAL_GIFT_CHECK_COOLDOWN_MS) return 0;
+    companionGiftLastCheckAt = now;
 
     try {
         const bagReply: any = await getBag();
