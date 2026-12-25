@@ -198,6 +198,7 @@ const ranchSwitches = [
   ['ranch_lab_auto', '周一/周五自动培育闪耀动物'],
   ['ranch_decor_place', '自动放置闪耀动物'],
   ['ranch_decor_gift', '自动领取闪耀礼包'],
+  ['ranch_open_shiny_gift', '自动打开闪耀礼包'],
 ] as const
 const ranchFriendSwitches = [
   ['ranch_friend_steal', '自动偷取产物'],
@@ -364,6 +365,9 @@ const ranchFeedStages = [
         </div>
         <div class="automation-setting-item">
           <BaseSwitch v-model="settings.automation.fertilizer_gift" label="自动填充化肥" />
+        </div>
+        <div class="automation-setting-item">
+          <BaseSwitch v-model="settings.automation.open_companion_gift" label="自动打开同气连枝礼包" />
         </div>
       </div>
       <!-- 时间输入框比开关高，单独一行，避免把整行开关拉成大方框。 -->
