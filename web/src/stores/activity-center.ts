@@ -1043,13 +1043,17 @@ function normalizeSolarTerms(value: unknown): SolarTermsDto | null {
 export function normalizeActivityDirectory(value: unknown): ActivityDirectoryItemDto[] {
   return records(value).map((entry) => {
     const detailTarget = text(entry.detailTarget, entry.detail_target)
-    const normalizedDetailTarget = ['travel', 'constellation', 'shop', 'solar', 'qixi', 'qingmei', 'charity', 'weather', 'pet', 'wish', 'happy', 'milk', 'muge', 'yishuhuanfu'].includes(detailTarget)
-      ? detailTarget as ActivityTabKey
+    const normalizedDetailTarget = (detailTarget === 'chuanshu' ? 'trip' : detailTarget) as ActivityTabKey
+    const normalizedDetailTargetValue = ['travel', 'constellation', 'shop', 'solar', 'qixi', 'qingmei', 'charity', 'weather', 'pet', 'wish', 'happy', 'milk', 'muge', 'yishuhuanfu', 'trip', 'pass', 'map', 'memory', 'winterwish'].includes(normalizedDetailTarget)
+      ? normalizedDetailTarget
       : null
     const gameplayKey = text(entry.gameplayKey, entry.gameplay_key)
     const rawGameplayTargets = first(entry.gameplayTargets, entry.gameplay_targets)
     const gameplayTargets = Array.isArray(rawGameplayTargets)
-      ? rawGameplayTargets.map(value => text(value)).filter((value): value is ActivityTabKey => ['travel', 'constellation', 'shop', 'solar', 'qixi', 'qingmei', 'charity', 'weather', 'pet', 'wish', 'happy', 'milk', 'muge', 'yishuhuanfu'].includes(value))
+      ? rawGameplayTargets
+        .map(value => text(value))
+        .map(value => value === 'chuanshu' ? 'trip' : value)
+        .filter((value): value is ActivityTabKey => ['travel', 'constellation', 'shop', 'solar', 'qixi', 'qingmei', 'charity', 'weather', 'pet', 'wish', 'happy', 'milk', 'muge', 'yishuhuanfu', 'trip', 'pass', 'map', 'memory', 'winterwish'].includes(value))
       : []
     const id = text(entry.id, entry.activityId, entry.activity_id)
     const rawActivityIds = first(entry.activityIds, entry.activity_ids)
@@ -1063,31 +1067,36 @@ export function normalizeActivityDirectory(value: unknown): ActivityDirectoryIte
       startTime: toMilliseconds(first(entry.startTime, entry.start_time, entry.beginTime, entry.begin_time)),
       endTime: toMilliseconds(first(entry.endTime, entry.end_time)),
       instanceId: text(entry.instanceId, entry.instance_id) || null,
-      gameplayKey: gameplayKey === 'muge' || normalizedDetailTarget === 'muge'
+      gameplayKey: gameplayKey === 'muge' || normalizedDetailTargetValue === 'muge'
         ? 'muge' as const
-        : gameplayKey === 'milk' || normalizedDetailTarget === 'milk'
+        : gameplayKey === 'milk' || normalizedDetailTargetValue === 'milk'
           ? 'milk' as const
-          : gameplayKey === 'wish' || normalizedDetailTarget === 'wish'
+          : gameplayKey === 'wish' || normalizedDetailTargetValue === 'wish'
             ? 'wish' as const
-            : gameplayKey === 'happy' || normalizedDetailTarget === 'happy'
+            : gameplayKey === 'happy' || normalizedDetailTargetValue === 'happy'
               ? 'happy' as const
-              : gameplayKey === 'pet' || normalizedDetailTarget === 'pet'
+              : gameplayKey === 'pet' || normalizedDetailTargetValue === 'pet'
                 ? 'pet' as const
-                : gameplayKey === 'weather' || normalizedDetailTarget === 'weather'
+                : gameplayKey === 'weather' || normalizedDetailTargetValue === 'weather'
                   ? 'weather' as const
-                  : gameplayKey === 'charity' || normalizedDetailTarget === 'charity'
+                  : gameplayKey === 'charity' || normalizedDetailTargetValue === 'charity'
                     ? 'charity' as const
-                    : gameplayKey === 'qingmei' || normalizedDetailTarget === 'qingmei'
+                    : gameplayKey === 'qingmei' || normalizedDetailTargetValue === 'qingmei'
                       ? 'qingmei' as const
-                      : gameplayKey === 'qixi' || normalizedDetailTarget === 'qixi'
+                      : gameplayKey === 'qixi' || normalizedDetailTargetValue === 'qixi'
                         ? 'qixi' as const
-                        : gameplayKey === 'yishuhuanfu' || normalizedDetailTarget === 'yishuhuanfu'
+                        : gameplayKey === 'yishuhuanfu' || normalizedDetailTargetValue === 'yishuhuanfu'
                           ? 'yishuhuanfu' as const
-                          : gameplayKey === 'stellar' || normalizedDetailTarget
-                            ? 'stellar' as const
-                            : null,
-      gameplayTargets: gameplayTargets.length > 0 ? gameplayTargets : normalizedDetailTarget ? [normalizedDetailTarget] : [],
-      detailTarget: normalizedDetailTarget,
+                          : gameplayKey === 'winterwish' || normalizedDetailTargetValue === 'winterwish'
+                            ? 'winterwish' as const
+                            : gameplayKey === 'chuanshu' || detailTarget === 'chuanshu'
+                              || ['trip', 'pass', 'map', 'memory'].includes(normalizedDetailTargetValue || '')
+                              ? 'chuanshu' as const
+                              : gameplayKey === 'stellar' || normalizedDetailTargetValue
+                                ? 'stellar' as const
+                                : null,
+      gameplayTargets: gameplayTargets.length > 0 ? gameplayTargets : normalizedDetailTargetValue ? [normalizedDetailTargetValue] : [],
+      detailTarget: normalizedDetailTargetValue,
     }
   }).filter(entry => entry.id)
 }

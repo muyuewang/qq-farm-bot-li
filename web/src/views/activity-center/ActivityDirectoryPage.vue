@@ -4,7 +4,7 @@ import { NButton } from 'naive-ui/es/button'
 import { storeToRefs } from 'pinia'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import api from '@/api'
-import { activityHasGameplay } from '@/components/activity/gameplays'
+import { activityHasGameplay, inferGameplayKey } from '@/components/activity/gameplays'
 import { useAccountStore } from '@/stores/account'
 import { normalizeActivityDirectory, useActivityCenterStore } from '@/stores/activity-center'
 import PetMascot from './PetMascot.vue'
@@ -279,6 +279,13 @@ function activityIconSrc(activity: ActivityDirectoryItemDto) {
     return '/activity-assets/yishuhuanfu/icon.png'
   if (activity.gameplayKey === 'wish' || activity.gameplayKey === 'happy')
     return `/activity-assets/autumn/${activity.gameplayKey}.png`
+  const gameplayKey = activity.gameplayKey || inferGameplayKey(activity)
+  if (gameplayKey === 'winterwish')
+    return '/activity-assets/winter-wish/icon_skinLottery.png'
+  if (gameplayKey === 'qingmei')
+    return '/activity-assets/qingmei/icon.png'
+  if (gameplayKey === 'chuanshu')
+    return '/activity-assets/chuanshu/icon.png'
   return ''
 }
 const shortDateFormatter = new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit' })
