@@ -38,6 +38,7 @@ const {
     getBagItems,
     openFertilizerGiftPacksSilently,
     openCharitySettlementGiftPacksSilently,
+    openCompanionGiftPacksSilently,
 } = require('../services/warehouse');
 const { checkAndClaimDogSkillGifts } = require('../services/dog-skill-gifts');
 const { isGatewayHealthyForBusiness, isGatewayIdleForLowPriority, nextBusinessBackoffMs } = require('../utils/low-priority-gate');
@@ -456,6 +457,7 @@ async function runFarmTick(auto: any): Promise<void> {
             if (auto.task) await checkAndClaimTasks();
             if (auto.email !== false) await openCharitySettlementGiftPacksSilently();
             if (auto.fertilizer_gift) await openFertilizerGiftPacksSilently();
+            if (auto.open_companion_gift) await openCompanionGiftPacksSilently();
         });
     } catch {
         // ignore
