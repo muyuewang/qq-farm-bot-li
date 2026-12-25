@@ -116,7 +116,7 @@ message ShareRewardArkClickParam {
 }
 
 message ShareRewardResolveArkReq {
-
+    string ark_token = 1;
 }
 
 message ShareRewardResolveArkRsp {
@@ -127,6 +127,8 @@ message ShareRewardResolveArkRsp {
     ShareRewardPoolView pool = 5;
     ShareRewardDailyView daily = 6;
     int64 activity_id = 7;
+    repeated corepb.Item rewards = 8;
+    string ark_token = 9;
 }
 
 message ShareRewardResolveArkNotify {
@@ -137,6 +139,8 @@ message ShareRewardResolveArkNotify {
     ShareRewardPoolView pool = 5;
     ShareRewardDailyView daily = 6;
     int64 activity_id = 7;
+    repeated corepb.Item rewards = 8;
+    string ark_token = 9;
 }
 
 message ShareRewardClaimMilestonesReq {
@@ -170,6 +174,7 @@ message ShareRewardLogView {
     int64 score = 4;
     int64 created_at = 5;
     string ark_token = 6;
+    repeated corepb.Item rewards = 7;
 }
 
 message ShareRewardGetLogsRsp {

@@ -232,6 +232,12 @@ function ruleLines(entry: any): string[] {
 
 function normalizeShare(entry: any) {
     const summary = entry?.share_reward?.summary || {};
+    const now = getServerTimeSec();
+    const beginTime = Number(s(entry?.activity?.begin_time));
+    const endTime = Number(s(entry?.activity?.end_time));
+    const active = (!beginTime || now >= beginTime) && (!endTime || now <= endTime);
+    const claimedCount = Number(s(summary.daily?.claimed_count));
+    const claimLimit = Number(s(summary.daily?.claim_limit));
     const milestones = (summary.milestones || []).map((row: any) => ({
         id: s(row.tier_id),
         threshold: Number(s(row.threshold)),
@@ -246,13 +252,14 @@ function normalizeShare(entry: any) {
         scoreItem,
         dailyReward: Number(s(summary.daily_reward)),
         firstShareReward: Number(s(summary.first_share_reward)),
-        claimedCount: Number(s(summary.daily?.claimed_count)),
-        claimLimit: Number(s(summary.daily?.claim_limit)),
+        claimedCount,
+        claimLimit,
         poolClaimedCount: Number(s(summary.my_pool?.claimed_count)),
         poolClaimLimit: Number(s(summary.my_pool?.claim_limit)),
         firstShareAwarded: Boolean(summary.daily?.first_share_awarded),
         dailyRewardClaimed: Boolean(summary.daily?.daily_reward_claimed),
-        canShare: !summary.daily?.first_share_awarded,
+        canShare: active && !summary.daily?.first_share_awarded,
+        canResolve: active && claimedCount < claimLimit,
         canClaimMilestones: milestones.some((row: any) => row.state === 2),
         milestones,
         itemLinks: (entry?.share_reward?.item_links || []).map((row: any) => ({

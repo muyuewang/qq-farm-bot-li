@@ -2,7 +2,8 @@ export {};
 
 const { getItemById, getItemImageById } = require('../config/gameConfig');
 const fs = require('node:fs');
-const { resolveGameConfigFile } = require('../config/runtime-paths');
+const path = require('node:path');
+const { resolveGameConfigFile, getDataFile } = require('../config/runtime-paths');
 // 一律走覆盖层解析：官方资源热同步把新版藏品表写进 data/game-config-sync，
 // 这里读到的就是同步后的那份。表在模块初始化时加载，热同步之后再调
 // reloadCollectionsConfigs() 重新赋值即可生效（下面的函数都引用这两个模块级绑定）。
@@ -141,6 +142,33 @@ function normalizeCollections(reply: any): any {
 }
 
 let pendingSnapshot: Promise<any> | null = null;
+let lastGoodSnapshot: any = null;
+
+function collectionCacheFile(): string {
+    const id = String(process.env.FARM_ACCOUNT_ID || 'default').replace(/[^\w.-]/g, '_') || 'default';
+    return getDataFile('collections-cache', `${id}.json`);
+}
+
+function readCachedSnapshot(): any {
+    try {
+        const parsed = JSON.parse(fs.readFileSync(collectionCacheFile(), 'utf8'));
+        const data = parsed?.data ?? parsed;
+        return data && Array.isArray(data.series) ? data : null;
+    } catch {
+        return null;
+    }
+}
+
+function writeCachedSnapshot(snapshot: any): void {
+    try {
+        const file = collectionCacheFile();
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, JSON.stringify({ updatedAt: Date.now(), data: snapshot }));
+    } catch {
+        // 缓存写不进去不影响正常读取
+    }
+}
+
 async function readCollectionsReply(): Promise<any> {
     const { sendMsgAsync } = require('../utils/network');
     const { types } = require('../utils/proto');
@@ -152,7 +180,24 @@ async function readCollectionsReply(): Promise<any> {
 function getCollectionsSnapshot(options: { fresh?: boolean } = {}): Promise<any> {
     if (options.fresh) return readCollectionsReply().then(normalizeCollections);
     if (pendingSnapshot) return pendingSnapshot;
-    const request = readCollectionsReply().then(normalizeCollections);
+    const request = readCollectionsReply()
+        .then(normalizeCollections)
+        .then((snapshot) => {
+            lastGoodSnapshot = snapshot;
+            writeCachedSnapshot(snapshot);
+            return snapshot;
+        })
+        .catch((error) => {
+            // 重启/重连瞬间实时读失败时，沿用上次成功快照，避免已激活藏品被误显示成未收集。
+            const cached = lastGoodSnapshot || readCachedSnapshot();
+            if (cached) {
+                try {
+                    require('../utils/utils').logWarn('藏品', `实时状态读取失败，沿用上次缓存：${error?.message || error}`);
+                } catch {}
+                return cached;
+            }
+            throw error;
+        });
     pendingSnapshot = request;
     request.finally(() => { if (pendingSnapshot === request) pendingSnapshot = null; }).catch(() => {});
     return request;

@@ -23,6 +23,11 @@ const logs = ref<any[]>([])
 const logsLoading = ref(false)
 const logsTab = ref(0)
 const logsLoaded = ref(false)
+const shareCode = ref('')
+const resolveCode = ref('')
+const resolveBusy = ref(false)
+const resolveOutcome = ref<any>(null)
+const copiedCode = ref('')
 
 const tabs: Array<{ key: TabKey, label: string, icon: string }> = [
   { key: 'wish', label: '雪乡祈愿', icon: '❄' },
@@ -182,9 +187,13 @@ async function operateShare(action: 'share' | 'milestones') {
     const response = await api.post(`/api/activities/share-reward/2026122204/${action}`, {}, { headers: headers() } as any)
     const result = unwrap(response)
     const names = (result?.rewards || []).map((item: any) => `${item.name}×${item.count}`)
-    notice.value = action === 'share'
-      ? '已生成有福同享礼包分享，好友领取后可获得福气值'
-      : (names.length ? `领取成功：${names.join('、')}` : '领取成功')
+    if (action === 'share') {
+      const code = String(result?.result?.shareCode || '')
+      if (code) shareCode.value = code
+      notice.value = code ? '已生成分享码，复制发给好友即可领取' : '已生成有福同享礼包分享，好友领取后可获得福气值'
+    } else {
+      notice.value = names.length ? `领取成功：${names.join('、')}` : '领取成功'
+    }
     await refresh()
     await loadLogs()
   } catch (err: any) {
@@ -192,6 +201,68 @@ async function operateShare(action: 'share' | 'milestones') {
   } finally {
     pending.value = { ...pending.value, [key]: false }
   }
+}
+
+async function claimFriendShare() {
+  const code = resolveCode.value.trim()
+  if (!accountId() || resolveBusy.value) return
+  if (!code) {
+    error.value = '请输入好友分享码'
+    return
+  }
+  resolveBusy.value = true
+  error.value = ''
+  notice.value = ''
+  try {
+    const response = await api.post('/api/activities/share-reward/2026122204/resolve', { code }, { headers: headers() } as any)
+    const result = unwrap(response)
+    const detail = result?.result || {}
+    const message = String(result?.message || detail.message || '已提交领取')
+    resolveOutcome.value = {
+      message,
+      result: detail.result,
+      host: detail.host || null,
+      rewards: result?.rewards || [],
+      daily: detail.daily || null,
+      grantedScore: detail.grantedScore || 0,
+    }
+    notice.value = message
+    resolveCode.value = ''
+    if (result.activity) data.value = result.activity
+    else await refresh()
+    await loadLogs()
+  } catch (err: any) {
+    error.value = errorText(err)
+  } finally {
+    resolveBusy.value = false
+  }
+}
+
+function selectAll(event: Event) {
+  const el = event.target as HTMLInputElement | null
+  el?.select()
+}
+
+async function copyText(value: string, key = '') {
+  const text = String(value || '').trim()
+  if (!text) return
+  try {
+    await navigator.clipboard.writeText(text)
+  } catch {
+    const el = document.createElement('textarea')
+    el.value = text
+    el.style.position = 'fixed'
+    el.style.opacity = '0'
+    document.body.appendChild(el)
+    el.select()
+    try { document.execCommand('copy') } catch {}
+    document.body.removeChild(el)
+  }
+  copiedCode.value = key || text
+  notice.value = '分享码已复制，发给好友即可领取'
+  window.setTimeout(() => {
+    if (copiedCode.value === (key || text)) copiedCode.value = ''
+  }, 1800)
 }
 
 async function loadLogs(tab = logsTab.value) {
@@ -239,6 +310,9 @@ watch(currentAccountId, () => {
   logs.value = []
   logsLoaded.value = false
   logsTab.value = 0
+  shareCode.value = ''
+  resolveCode.value = ''
+  resolveOutcome.value = null
   void refresh()
 })
 </script>
@@ -516,11 +590,10 @@ watch(currentAccountId, () => {
                 <button
                   type="button"
                   class="wish-btn is-secondary"
-                  :disabled="!share?.canShare || pending['share:share']"
-                  :title="share?.canShare ? '' : '今日已分享'"
+                  :disabled="!data?.active || pending['share:share']"
                   @click="operateShare('share')"
                 >
-                  {{ pending['share:share'] ? '分享中…' : share?.canShare ? '分享有福同享礼包' : '今日已分享' }}
+                  {{ pending['share:share'] ? '生成中…' : share?.canShare ? '分享有福同享礼包' : '生成分享码' }}
                 </button>
                 <button
                   type="button"
@@ -531,6 +604,70 @@ watch(currentAccountId, () => {
                 >
                   领取福气值奖励
                 </button>
+              </div>
+              <div v-if="shareCode" class="share-code-box">
+                <div class="share-code-box__label">
+                  <span>我的分享码</span>
+                  <small>好友在「有福同享」输入此码即可领取</small>
+                </div>
+                <div class="share-code-box__row">
+                  <input class="share-code-input" readonly :value="shareCode" @focus="selectAll" />
+                  <button type="button" class="wish-btn is-secondary share-copy-btn" @click="copyText(shareCode, 'mine')">
+                    {{ copiedCode === 'mine' ? '已复制' : '复制' }}
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <section class="wish-panel">
+              <div class="wish-ribbon"><span>领取好友分享的礼包</span></div>
+              <p class="wish-rule-tip">
+                粘贴好友的分享码即可领取同享礼包，每人每日最多领取 {{ share?.claimLimit ?? 3 }} 次。
+              </p>
+              <div class="share-claim-row">
+                <input
+                  v-model="resolveCode"
+                  class="share-code-input"
+                  type="text"
+                  placeholder="输入好友分享码"
+                  autocomplete="off"
+                  spellcheck="false"
+                  @keydown.enter.prevent="claimFriendShare"
+                >
+                <button
+                  type="button"
+                  class="wish-btn share-claim-btn"
+                  :disabled="resolveBusy || !resolveCode.trim() || share?.canResolve === false"
+                  @click="claimFriendShare"
+                >
+                  {{ resolveBusy ? '领取中…' : '领取好友礼包' }}
+                </button>
+              </div>
+              <div v-if="share?.canResolve === false" class="share-limit-tip">
+                今日领取次数已达上限（{{ share?.claimedCount ?? 0 }}/{{ share?.claimLimit ?? 0 }}）
+              </div>
+              <div
+                v-if="resolveOutcome"
+                class="share-result"
+                :class="{
+                  'is-success': resolveOutcome.result === 2,
+                  'is-warn': resolveOutcome.result === 3 || resolveOutcome.result === 4,
+                  'is-normal': resolveOutcome.result === 1 || resolveOutcome.result === 5,
+                }"
+              >
+                <div class="share-result__head">
+                  <span>{{ resolveOutcome.message }}</span>
+                  <small v-if="resolveOutcome.host?.name">来自 {{ resolveOutcome.host.name }}</small>
+                </div>
+                <div v-if="(resolveOutcome.rewards || []).length" class="share-result__rewards">
+                  <span v-for="(item, idx) in resolveOutcome.rewards" :key="idx" class="share-result__reward">
+                    <img v-if="item.image" :src="item.image" alt="">
+                    {{ item.name }}×{{ item.count }}
+                  </span>
+                </div>
+                <div class="share-result__foot">
+                  今日我已领取 {{ resolveOutcome.daily?.claimedCount ?? share?.claimedCount ?? 0 }}/{{ resolveOutcome.daily?.claimLimit ?? share?.claimLimit ?? 0 }}
+                </div>
               </div>
             </section>
 
@@ -566,6 +703,14 @@ watch(currentAccountId, () => {
                   <span class="logs-actor">{{ row.actor?.name || '玩家' }}</span>
                   <span class="logs-kind">{{ logsTab === 0 ? '我领取了礼包' : '好友领取了我的礼包' }}</span>
                   <span v-if="row.score" class="logs-score">福气值 +{{ row.score }}</span>
+                  <button
+                    v-if="logsTab === 1 && row.shareCode"
+                    type="button"
+                    class="logs-copy"
+                    @click="copyText(row.shareCode, `log:${row.seq}`)"
+                  >
+                    {{ copiedCode === `log:${row.seq}` ? '已复制' : '复制分享码' }}
+                  </button>
                   <time>{{ formatTime(row.created_at) }}</time>
                 </li>
               </ul>
@@ -1287,6 +1432,94 @@ watch(currentAccountId, () => {
 .share-stat span { display: block; color: #666d9c; font-size: 11px; }
 .share-stat strong { display: block; margin-top: 4px; font-size: 21px; line-height: 1.2; }
 .share-stat small { color: #7178a5; font-size: 11px; }
+.share-code-box {
+  margin-top: 12px;
+  padding: 11px 12px;
+  border: 1px solid #e8d4b6;
+  border-radius: 12px;
+  background: #fffaf0;
+}
+.share-code-box__label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: #5c3a19;
+  font-size: 12px;
+  font-weight: 800;
+}
+.share-code-box__label small { color: #9b7e5e; font-size: 11px; font-weight: 500; }
+.share-code-box__row { display: flex; align-items: stretch; gap: 8px; }
+.share-code-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 38px;
+  padding: 8px 11px;
+  border: 1px solid #e3cfb1;
+  border-radius: 10px;
+  background: #fffdf8;
+  color: #5c3a19;
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  box-sizing: border-box;
+  outline: none;
+}
+.share-code-input:focus { border-color: #e59a42; box-shadow: 0 0 0 2px rgba(240, 164, 60, 0.16); }
+.share-copy-btn { min-width: 74px; padding-left: 14px; padding-right: 14px; }
+.share-claim-row { display: flex; align-items: stretch; gap: 8px; }
+.share-claim-row .share-code-input { flex: 1 1 240px; }
+.share-claim-btn { flex: 0 0 auto; }
+.share-limit-tip { margin-top: 8px; color: #a76a24; font-size: 11px; font-weight: 700; }
+.share-result {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid #e8d4b6;
+  border-radius: 12px;
+  background: #fffaf0;
+  color: #5c3a19;
+  font-size: 12px;
+}
+.share-result.is-success {
+  border-color: #86bf8b;
+  background: linear-gradient(180deg, #f3fbf1, #e7f5e6);
+  box-shadow: 0 0 0 2px rgba(126, 190, 134, 0.14);
+}
+.share-result.is-warn { border-color: #e5b16a; background: #fff5e2; }
+.share-result.is-normal { border-color: #cdbfe8; background: #f7f3ff; }
+.share-result__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 800;
+}
+.share-result__head small { color: #9b7e5e; font-size: 11px; font-weight: 500; }
+.share-result__rewards { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.share-result__reward {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(214, 187, 148, 0.55);
+  font-size: 11px;
+  font-weight: 700;
+}
+.share-result__reward img { width: 20px; height: 20px; object-fit: contain; }
+.share-result__foot { margin-top: 8px; color: #937757; font-size: 11px; }
+.logs-copy {
+  padding: 3px 8px;
+  border: 1px solid #e3cfb1;
+  border-radius: 999px;
+  background: #fff9ee;
+  color: #8e4f12;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.logs-copy:hover { border-color: #e59a42; background: #ffe9c7; }
 .milestone-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
@@ -1384,6 +1617,10 @@ watch(currentAccountId, () => {
   .reward-card__icon img { width: 44px; height: 44px; }
   .share-summary { gap: 7px; }
   .share-stat strong { font-size: 18px; }
+  .share-code-box__label { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .share-claim-row { flex-direction: column; }
+  .share-claim-row .share-code-input { flex: 1 1 auto; width: 100%; }
+  .share-claim-btn, .share-copy-btn { width: 100%; }
   .shop-header { flex-direction: column; align-items: flex-start; }
   .shop-grid { grid-template-columns: 1fr; }
   .wish-result { padding: 16px 16px 14px; }
