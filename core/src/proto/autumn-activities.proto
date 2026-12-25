@@ -37,6 +37,14 @@ message WishSignClaimRsp {
 
 message ActivityBodyShareReward {
     ShareRewardSummary summary = 1;
+    repeated ShareRewardItemLinkSummary item_links = 2;
+}
+
+message ShareRewardItemLinkSummary {
+    int64 item_id = 1;
+    int64 item_uid = 2;
+    int32 claimed_count = 3;
+    int32 claim_limit = 4;
 }
 
 message ShareRewardSummary {
@@ -179,4 +187,6 @@ message AutumnOperateRequest {
     ShareRewardGetLogsReq share_reward_get_logs = 155;
     ShareRewardResolveArkReq share_reward_resolve = 156;
     ShareRewardClaimDailyReq share_reward_claim_daily = 157;
+    WishDoReq wish_do = 1850;
+    WishGetHistoryReq wish_get_history = 1858;
 }

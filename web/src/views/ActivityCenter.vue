@@ -23,6 +23,7 @@ import QixiActivityPage from './activity-center/QixiActivityPage.vue'
 import StellarActivityPage from './activity-center/StellarActivityPage.vue'
 import WeatherActivityPage from './activity-center/WeatherActivityPage.vue'
 import YishuHuanfuActivityPage from './activity-center/YishuHuanfuActivityPage.vue'
+import WinterWishPage from './activity-center/WinterWishPage.vue'
 
 const props = withDefaults(defineProps<{ space?: 'farm' | 'ranch' }>(), { space: 'farm' })
 const router = useRouter()
@@ -54,7 +55,7 @@ async function openActivity(activity: ActivityDirectoryItemDto) {
 
   selectedActivity.value = gameplay.module.key
   selectedInstanceId.value = activity.instanceId || activity.activityIds.find(id => ['2026092501', '2026110104'].includes(id)) || ''
-  if (['pet', 'wish', 'happy', 'milk', 'muge', 'chuanshu'].includes(gameplay.module.key))
+  if (['pet', 'wish', 'happy', 'milk', 'muge', 'chuanshu', 'winterwish'].includes(gameplay.module.key))
     return
   const detailsLoaded = await activityStore.loadDetails(accountId(), gameplay.module.key)
   if (gameplay.module.key === 'qixi' && currentAccountId.value) {
@@ -160,6 +161,10 @@ onUnmounted(() => {
   />
   <ChuanShuActivityPage
     v-else-if="selectedActivity === 'chuanshu'"
+    @back="goBack"
+  />
+  <WinterWishPage
+    v-else-if="selectedActivity === 'winterwish'"
     @back="goBack"
   />
   <WeatherActivityPage

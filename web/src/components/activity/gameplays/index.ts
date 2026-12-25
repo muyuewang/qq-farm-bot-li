@@ -8,6 +8,7 @@ import { qixiGameplay } from './qixi'
 import { stellarGameplay } from './stellar'
 import { weatherGameplay } from './weather'
 import { yishuHuanfuGameplay } from './yishuhuanfu'
+import { winterWishGameplay } from './winterwish'
 
 const gameplayModules: Record<ActivityGameplayKey, ActivityGameplayModule> = {
   muge: { key: 'muge', defaultTab: 'muge', tabs: ['muge'] },
@@ -22,6 +23,7 @@ const gameplayModules: Record<ActivityGameplayKey, ActivityGameplayModule> = {
   weather: weatherGameplay,
   yishuhuanfu: yishuHuanfuGameplay,
   chuanshu: chuanshuGameplay,
+  winterwish: winterWishGameplay,
 }
 
 function inferGameplayKey(activity: ActivityDirectoryItemDto): ActivityGameplayKey | null {
@@ -41,6 +43,8 @@ function inferGameplayKey(activity: ActivityDirectoryItemDto): ActivityGameplayK
     return 'qingmei'
   if (activity.detailTarget === 'yishuhuanfu')
     return 'yishuhuanfu'
+  if (activity.detailTarget === 'winterwish')
+    return 'winterwish'
   if (activity.detailTarget === 'trip' || activity.detailTarget === 'pass' || activity.detailTarget === 'map' || activity.detailTarget === 'memory')
     return 'chuanshu'
   if (activity.detailTarget === 'travel' || activity.detailTarget === 'constellation' || activity.detailTarget === 'shop' || activity.detailTarget === 'solar')
@@ -59,6 +63,8 @@ function inferGameplayKey(activity: ActivityDirectoryItemDto): ActivityGameplayK
     return 'charity'
   if (['2026111707', '2026111708', '2026111709'].some(id => activityIds.has(id)))
     return 'yishuhuanfu'
+  if (['2026122200', '2026122201', '2026122202', '2026122204', '2026122205'].some(id => activityIds.has(id)))
+    return 'winterwish'
   if (['2026122500', '2026122501'].some(id => activityIds.has(id)))
     return 'chuanshu'
 
@@ -75,6 +81,8 @@ function inferGameplayKey(activity: ActivityDirectoryItemDto): ActivityGameplayK
     return 'charity'
   if (name.includes('以薯换福'))
     return 'yishuhuanfu'
+  if (name.includes('雪乡围炉') || name.includes('雪乡'))
+    return 'winterwish'
   if (/千星|星砂|星宿|节令/.test(name))
     return 'stellar'
   return null

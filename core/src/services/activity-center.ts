@@ -21,6 +21,7 @@ const { createQingMeiActivityService } = require('./activity-center/qingmei');
 const { createYishuHuanfuActivityService } = require('./activity-center/yishuhuanfu');
 const { createPetDiaryService } = require('./activity-center/pet-diary');
 const { createTravelService } = require('./activity-center/travel');
+const { createWinterWishActivityService } = require('./activity-center/winter-wish');
 const {
     createEmptyCharityRedFlowerState,
     loadCharityRedFlowerState,
@@ -586,6 +587,8 @@ async function getCurrentYishuHuanfuActivity() {
     return yishuHuanfuService.getCurrentYishuHuanfuActivity();
 }
 
+const winterWishService = createWinterWishActivityService();
+
 const travelService = createTravelService({
     types,
     sendMsgAsync,
@@ -650,6 +653,9 @@ module.exports = {
     claimCharityRedFlowerDailyGift,
     claimCharityRedFlowerProgressReward,
     getCurrentYishuHuanfuActivity: yishuHuanfuService.getCurrentYishuHuanfuActivity,
+    getWinterWishActivity: winterWishService.getWinterWishActivity,
+    drawWinterWish: winterWishService.drawWinterWish,
+    exchangeWinterWishGoods: winterWishService.exchangeWinterWishGoods,
     claimYishuHuanfuSeeds: yishuHuanfuService.claimYishuHuanfuSeeds,
     sellYishuHuanfuSweetPotato: yishuHuanfuService.sellYishuHuanfuSweetPotato,
     refreshYishuHuanfuQuote: yishuHuanfuService.refreshYishuHuanfuQuote,
