@@ -1,0 +1,611 @@
+[
+  {
+    "id": 1,
+    "source_type": "超变升级",
+    "source_param": 1,
+    "attr_id": "收获经验加成",
+    "attr_value": 100
+  },
+  {
+    "id": 2,
+    "source_type": "超变升级",
+    "source_param": 2,
+    "attr_id": "偷菜额外翻倍",
+    "attr_value": 100
+  },
+  {
+    "id": 3,
+    "source_type": "超变升级",
+    "source_param": 3,
+    "attr_id": "收获经验加成",
+    "attr_value": 150
+  },
+  {
+    "id": 4,
+    "source_type": "超变升级",
+    "source_param": 4,
+    "attr_id": "偷菜额外翻倍",
+    "attr_value": 200
+  },
+  {
+    "id": 5,
+    "source_type": "超变升级",
+    "source_param": 5,
+    "attr_id": "节省10%肥料",
+    "attr_value": 200
+  },
+  {
+    "id": 6,
+    "source_type": "超变升级",
+    "source_param": 6,
+    "attr_id": "收获经验加成",
+    "attr_value": 200
+  },
+  {
+    "id": 7,
+    "source_type": "超变升级",
+    "source_param": 7,
+    "attr_id": "偷菜额外翻倍",
+    "attr_value": 300
+  },
+  {
+    "id": 8,
+    "source_type": "超变升级",
+    "source_param": 8,
+    "attr_id": "收获经验加成",
+    "attr_value": 250
+  },
+  {
+    "id": 9,
+    "source_type": "超变升级",
+    "source_param": 9,
+    "attr_id": "偷菜额外翻倍",
+    "attr_value": 400
+  },
+  {
+    "id": 10,
+    "source_type": "超变升级",
+    "source_param": 10,
+    "attr_id": "黄金产量固增",
+    "attr_value": 2
+  },
+  {
+    "id": 11,
+    "source_type": "超变升级",
+    "source_param": 11,
+    "attr_id": "收获经验加成",
+    "attr_value": 300
+  },
+  {
+    "id": 12,
+    "source_type": "超变升级",
+    "source_param": 12,
+    "attr_id": "偷菜额外翻倍",
+    "attr_value": 500
+  },
+  {
+    "id": 13,
+    "source_type": "超变升级",
+    "source_param": 13,
+    "attr_id": "收获经验加成",
+    "attr_value": 350
+  },
+  {
+    "id": 14,
+    "source_type": "超变升级",
+    "source_param": 14,
+    "attr_id": "偷菜额外翻倍",
+    "attr_value": 600
+  },
+  {
+    "id": 15,
+    "source_type": "超变升级",
+    "source_param": 15,
+    "attr_id": "节省10%肥料",
+    "attr_value": 250
+  },
+  {
+    "id": 16,
+    "source_type": "超变升级",
+    "source_param": 16,
+    "attr_id": "收获经验加成",
+    "attr_value": 400
+  },
+  {
+    "id": 17,
+    "source_type": "超变升级",
+    "source_param": 17,
+    "attr_id": "偷菜额外翻倍",
+    "attr_value": 700
+  },
+  {
+    "id": 18,
+    "source_type": "超变升级",
+    "source_param": 18,
+    "attr_id": "收获经验加成",
+    "attr_value": 450
+  },
+  {
+    "id": 19,
+    "source_type": "超变升级",
+    "source_param": 19,
+    "attr_id": "偷菜额外翻倍",
+    "attr_value": 800
+  },
+  {
+    "id": 20,
+    "source_type": "超变升级",
+    "source_param": 20,
+    "attr_id": "黄金产量固增",
+    "attr_value": 3
+  },
+  {
+    "id": 21,
+    "source_type": "超变升级",
+    "source_param": 21,
+    "attr_id": "收获经验加成",
+    "attr_value": 500
+  },
+  {
+    "id": 22,
+    "source_type": "超变升级",
+    "source_param": 22,
+    "attr_id": "偷菜额外翻倍",
+    "attr_value": 900
+  },
+  {
+    "id": 23,
+    "source_type": "超变升级",
+    "source_param": 23,
+    "attr_id": "收获经验加成",
+    "attr_value": 550
+  },
+  {
+    "id": 24,
+    "source_type": "超变升级",
+    "source_param": 24,
+    "attr_id": "偷菜额外翻倍",
+    "attr_value": 1000
+  },
+  {
+    "id": 25,
+    "source_type": "超变升级",
+    "source_param": 25,
+    "attr_id": "节省10%肥料",
+    "attr_value": 300
+  },
+  {
+    "id": 26,
+    "source_type": "超变升级",
+    "source_param": 26,
+    "attr_id": "收获经验加成",
+    "attr_value": 600
+  },
+  {
+    "id": 27,
+    "source_type": "超变升级",
+    "source_param": 27,
+    "attr_id": "偷菜额外翻倍",
+    "attr_value": 1100
+  },
+  {
+    "id": 28,
+    "source_type": "超变升级",
+    "source_param": 28,
+    "attr_id": "收获经验加成",
+    "attr_value": 650
+  },
+  {
+    "id": 29,
+    "source_type": "超变升级",
+    "source_param": 29,
+    "attr_id": "偷菜额外翻倍",
+    "attr_value": 1200
+  },
+  {
+    "id": 30,
+    "source_type": "超变升级",
+    "source_param": 30,
+    "attr_id": "黄金产量固增",
+    "attr_value": 4
+  },
+  {
+    "id": 2001,
+    "source_type": "活动加成",
+    "source_param": 2026070101,
+    "attr_id": "活动收获经验加成",
+    "attr_value": 2000
+  },
+  {
+    "id": 2002,
+    "source_type": "活动加成",
+    "source_param": 2026111801,
+    "attr_id": "活动收获经验加成",
+    "attr_value": 2000
+  },
+  {
+    "id": 4002,
+    "source_type": "活动加成",
+    "source_param": 2026070302,
+    "attr_id": "闪电变异概率提升",
+    "attr_value": 60
+  },
+  {
+    "id": 4003,
+    "source_type": "活动加成",
+    "source_param": 2026070302,
+    "attr_id": "闪电变异概率提升",
+    "attr_value": 60
+  },
+  {
+    "id": 2101,
+    "source_type": "活动加成",
+    "source_param": 2026092201,
+    "attr_id": "活动收获经验加成",
+    "attr_value": 10000
+  },
+  {
+    "id": 10001,
+    "source_type": "藏品属性",
+    "source_param": 1,
+    "attr_id": "节省10%肥料",
+    "attr_value": 100
+  },
+  {
+    "id": 10002,
+    "source_type": "藏品属性",
+    "source_param": 2,
+    "attr_id": "蓝晶土地藏品变异概率提升",
+    "attr_value": 200
+  },
+  {
+    "id": 10003,
+    "source_type": "藏品属性",
+    "source_param": 3,
+    "attr_id": "蓝晶土地藏品额外产出概率提升",
+    "attr_value": 100
+  },
+  {
+    "id": 10004,
+    "source_type": "藏品属性",
+    "source_param": 4,
+    "attr_id": "节省10%肥料",
+    "attr_value": 150
+  },
+  {
+    "id": 10005,
+    "source_type": "藏品属性",
+    "source_param": 5,
+    "attr_id": "蓝晶土地藏品变异概率提升",
+    "attr_value": 400
+  },
+  {
+    "id": 10006,
+    "source_type": "藏品属性",
+    "source_param": 6,
+    "attr_id": "蓝晶土地藏品额外产出概率提升",
+    "attr_value": 150
+  },
+  {
+    "id": 10007,
+    "source_type": "藏品属性",
+    "source_param": 7,
+    "attr_id": "节省10%肥料",
+    "attr_value": 200
+  },
+  {
+    "id": 10008,
+    "source_type": "藏品属性",
+    "source_param": 8,
+    "attr_id": "蓝晶土地藏品变异概率提升",
+    "attr_value": 600
+  },
+  {
+    "id": 10009,
+    "source_type": "藏品属性",
+    "source_param": 9,
+    "attr_id": "蓝晶土地藏品额外产出概率提升",
+    "attr_value": 200
+  },
+  {
+    "id": 10010,
+    "source_type": "藏品属性",
+    "source_param": 10,
+    "attr_id": "蓝晶土地经验提升",
+    "attr_value": 100
+  },
+  {
+    "id": 10011,
+    "source_type": "藏品属性",
+    "source_param": 11,
+    "attr_id": "节省10%肥料",
+    "attr_value": 250
+  },
+  {
+    "id": 10012,
+    "source_type": "藏品属性",
+    "source_param": 12,
+    "attr_id": "蓝晶土地藏品变异概率提升",
+    "attr_value": 800
+  },
+  {
+    "id": 10013,
+    "source_type": "藏品属性",
+    "source_param": 13,
+    "attr_id": "蓝晶土地藏品额外产出概率提升",
+    "attr_value": 250
+  },
+  {
+    "id": 10014,
+    "source_type": "藏品属性",
+    "source_param": 14,
+    "attr_id": "蓝晶土地经验提升",
+    "attr_value": 150
+  },
+  {
+    "id": 10015,
+    "source_type": "藏品属性",
+    "source_param": 15,
+    "attr_id": "节省10%肥料",
+    "attr_value": 300
+  },
+  {
+    "id": 10017,
+    "source_type": "藏品属性",
+    "source_param": 17,
+    "attr_id": "蓝晶土地藏品变异概率提升",
+    "attr_value": 1000
+  },
+  {
+    "id": 10018,
+    "source_type": "藏品属性",
+    "source_param": 18,
+    "attr_id": "蓝晶土地藏品额外产出概率提升",
+    "attr_value": 300
+  },
+  {
+    "id": 10019,
+    "source_type": "藏品属性",
+    "source_param": 19,
+    "attr_id": "蓝晶土地经验提升",
+    "attr_value": 200
+  },
+  {
+    "id": 10020,
+    "source_type": "藏品属性",
+    "source_param": 20,
+    "attr_id": "节省10%肥料",
+    "attr_value": 350
+  },
+  {
+    "id": 10021,
+    "source_type": "藏品属性",
+    "source_param": 21,
+    "attr_id": "蓝晶土地藏品变异概率提升",
+    "attr_value": 1200
+  },
+  {
+    "id": 10022,
+    "source_type": "藏品属性",
+    "source_param": 22,
+    "attr_id": "蓝晶土地藏品额外产出概率提升",
+    "attr_value": 350
+  },
+  {
+    "id": 10023,
+    "source_type": "藏品属性",
+    "source_param": 23,
+    "attr_id": "蓝晶土地经验提升",
+    "attr_value": 250
+  },
+  {
+    "id": 20001,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 1,
+    "attr_id": "牧场经验加成",
+    "attr_value": 100
+  },
+  {
+    "id": 20002,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 2,
+    "attr_id": "金券加成",
+    "attr_value": 100
+  },
+  {
+    "id": 20003,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 3,
+    "attr_id": "产物数量",
+    "attr_value": 200
+  },
+  {
+    "id": 20004,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 4,
+    "attr_id": "偷取产物翻倍",
+    "attr_value": 200
+  },
+  {
+    "id": 20005,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 5,
+    "attr_id": "节省10%罐头",
+    "attr_value": 100
+  },
+  {
+    "id": 20006,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 6,
+    "attr_id": "牧场经验加成",
+    "attr_value": 200
+  },
+  {
+    "id": 20007,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 7,
+    "attr_id": "金券加成",
+    "attr_value": 200
+  },
+  {
+    "id": 20008,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 8,
+    "attr_id": "产物数量",
+    "attr_value": 300
+  },
+  {
+    "id": 20009,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 9,
+    "attr_id": "偷取产物翻倍",
+    "attr_value": 300
+  },
+  {
+    "id": 20010,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 10,
+    "attr_id": "节省10%罐头",
+    "attr_value": 150
+  },
+  {
+    "id": 20011,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 11,
+    "attr_id": "牧场经验加成",
+    "attr_value": 300
+  },
+  {
+    "id": 20012,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 12,
+    "attr_id": "金券加成",
+    "attr_value": 300
+  },
+  {
+    "id": 20013,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 13,
+    "attr_id": "产物数量",
+    "attr_value": 400
+  },
+  {
+    "id": 20014,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 14,
+    "attr_id": "偷取产物翻倍",
+    "attr_value": 400
+  },
+  {
+    "id": 20015,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 15,
+    "attr_id": "节省10%罐头",
+    "attr_value": 200
+  },
+  {
+    "id": 20016,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 16,
+    "attr_id": "牧场经验加成",
+    "attr_value": 400
+  },
+  {
+    "id": 20017,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 17,
+    "attr_id": "金券加成",
+    "attr_value": 400
+  },
+  {
+    "id": 20018,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 18,
+    "attr_id": "产物数量",
+    "attr_value": 500
+  },
+  {
+    "id": 20019,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 19,
+    "attr_id": "偷取产物翻倍",
+    "attr_value": 500
+  },
+  {
+    "id": 20020,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 20,
+    "attr_id": "节省10%罐头",
+    "attr_value": 250
+  },
+  {
+    "id": 20021,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 21,
+    "attr_id": "牧场经验加成",
+    "attr_value": 500
+  },
+  {
+    "id": 20022,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 22,
+    "attr_id": "金券加成",
+    "attr_value": 500
+  },
+  {
+    "id": 20023,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 23,
+    "attr_id": "产物数量",
+    "attr_value": 600
+  },
+  {
+    "id": 20024,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 24,
+    "attr_id": "偷取产物翻倍",
+    "attr_value": 600
+  },
+  {
+    "id": 20025,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 25,
+    "attr_id": "节省10%罐头",
+    "attr_value": 300
+  },
+  {
+    "id": 20026,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 26,
+    "attr_id": "牧场经验加成",
+    "attr_value": 600
+  },
+  {
+    "id": 20027,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 27,
+    "attr_id": "金券加成",
+    "attr_value": 600
+  },
+  {
+    "id": 20028,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 28,
+    "attr_id": "产物数量",
+    "attr_value": 700
+  },
+  {
+    "id": 20029,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 29,
+    "attr_id": "偷取产物翻倍",
+    "attr_value": 700
+  },
+  {
+    "id": 20030,
+    "source_type": "牧场变异图鉴属性",
+    "source_param": 30,
+    "attr_id": "节省10%罐头",
+    "attr_value": 350
+  }
+]
