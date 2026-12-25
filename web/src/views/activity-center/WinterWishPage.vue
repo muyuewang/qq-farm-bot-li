@@ -24,11 +24,11 @@ const logsLoading = ref(false)
 const logsTab = ref(0)
 const logsLoaded = ref(false)
 
-const tabs: Array<{ key: TabKey, label: string }> = [
-  { key: 'wish', label: '雪乡祈愿' },
-  { key: 'shop', label: '兑换商店' },
-  { key: 'share', label: '有福同享' },
-  { key: 'rules', label: '玩法规则' },
+const tabs: Array<{ key: TabKey, label: string, icon: string }> = [
+  { key: 'wish', label: '雪乡祈愿', icon: '❄' },
+  { key: 'shop', label: '兑换商店', icon: '✦' },
+  { key: 'share', label: '有福同享', icon: '❤' },
+  { key: 'rules', label: '玩法规则', icon: '?' },
 ]
 
 function accountId() {
@@ -70,15 +70,11 @@ const wish = computed(() => data.value?.wish || null)
 const shop = computed(() => data.value?.shop || null)
 const share = computed(() => data.value?.share || null)
 const randomDrop = computed<any[]>(() => data.value?.randomDrop || [])
-const ticket = computed(() => ({
-  name: '祈愿券',
-  count: Number(wish.value?.ticketBalance ?? 0),
-  image: wish.value?.ticketImage || '',
-}))
-const stardust = computed(() => shop.value?.currencies?.[0] || { name: '星尘', count: Number(wish.value?.stardustBalance ?? 0), image: wish.value?.stardustImage || '' })
+const ticketIcon = computed(() => wish.value?.ticketImage || '/activity-assets/winter-wish/icon_skinLottery_ticket.png')
+const stardustIcon = computed(() => wish.value?.stardustImage || shop.value?.currencies?.[0]?.image || '/activity-assets/winter-wish/icon_skinLottery_storeCost.png')
 
 const normalPoolGroups = computed(() => {
-  const entries = (wish.value?.pool?.normal || []).filter((row: any) => String(row.reward?.id) !== '1055')
+  const entries = (wish.value?.pool?.normal || [])
   const map = new Map<number, any[]>()
   for (const row of entries) {
     const list = map.get(row.rarity) || []
@@ -89,6 +85,11 @@ const normalPoolGroups = computed(() => {
 })
 
 const specialPool = computed(() => (wish.value?.pool?.special || []))
+
+const specialPercent = computed(() => {
+  const progress = Number(wish.value?.specialProgress ?? 0)
+  return Math.max(0, Math.min(100, (progress % 10) * 10))
+})
 
 const drawDisabledReason = computed(() => {
   if (!data.value) return '活动数据未加载'
@@ -105,6 +106,17 @@ const drawTenDisabledReason = computed(() => {
   if (wish.value.dailyLimit > 0 && Number(wish.value.dailyRemaining ?? 0) < 10) return '今日剩余祈愿次数不足 10 次'
   return ''
 })
+
+function rarityClass(rarity: number) {
+  if (rarity >= 5) return 'rarity-5'
+  if (rarity === 4) return 'rarity-4'
+  if (rarity === 3) return 'rarity-3'
+  return 'rarity-1'
+}
+
+function rarityStars(rarity: number) {
+  return '★'.repeat(Math.max(1, Math.min(5, Number(rarity) || 1)))
+}
 
 async function refresh() {
   if (!accountId()) return
@@ -238,8 +250,8 @@ watch(currentAccountId, () => {
         :title="data?.title || '雪乡围炉'"
         :remaining="remainingText()"
         :balance="String(wish?.ticketBalance ?? '--')"
-        :currency-image="ticket.image"
-        :currency-name="ticket.name"
+        :currency-image="ticketIcon"
+        :currency-name="'祈愿券'"
         :loading="loading"
         show-refresh
         @back="emit('back')"
@@ -252,8 +264,21 @@ watch(currentAccountId, () => {
       <div v-else-if="loading && !data" class="activity-state detail-state">
         <div class="activity-spinner" /><strong>正在加载雪乡围炉活动</strong>
       </div>
-      <template v-else-if="data">
-        <div class="winter-tabs" role="tablist">
+      <div v-else-if="data" class="wish-page">
+        <section class="wish-scene">
+          <img class="wish-scene__logo" src="/activity-assets/winter-wish/img_SkinLotteryCoreWinSure_title.png" alt="雪乡围炉">
+          <img class="wish-scene__snow" src="/activity-assets/winter-wish/img_skinLottery_snow.png" alt="">
+          <div class="wish-scene__wallet">
+            <img :src="ticketIcon" alt="">
+            <div>
+              <span>祈愿券</span>
+              <strong>{{ wish?.ticketBalance ?? 0 }}</strong>
+            </div>
+          </div>
+          <p class="wish-scene__caption">炉火映雪夜，祈愿暖寒冬</p>
+        </section>
+
+        <nav class="wish-tabs" role="tablist">
           <button
             v-for="tab in tabs"
             :key="tab.key"
@@ -261,70 +286,88 @@ watch(currentAccountId, () => {
             :class="{ active: activeTab === tab.key }"
             @click="switchTab(tab.key)"
           >
-            {{ tab.label }}
+            <span class="wish-tabs__icon">{{ tab.icon }}</span>{{ tab.label }}
           </button>
-        </div>
+        </nav>
 
-        <div v-if="error || notice" class="winter-banner" :class="{ success: notice && !error }" role="status">
+        <div v-if="error || notice" class="wish-banner" :class="{ success: notice && !error }" role="status">
           <span>{{ error || notice }}</span>
           <button v-if="error" type="button" :disabled="loading" @click="refresh">重试</button>
         </div>
 
-        <main class="winter-content">
+        <main class="wish-content">
           <!-- 祈愿 -->
           <template v-if="activeTab === 'wish'">
-            <section class="winter-card wish-hero">
-              <div class="wish-hero__stats">
-                <div class="stat-box">
-                  <span>每日祈愿</span>
-                  <strong>{{ wish?.dailyWishCount ?? 0 }}<small>/{{ wish?.dailyLimit || '不限' }}</small></strong>
-                </div>
-                <div class="stat-box">
-                  <span>累计祈愿</span>
-                  <strong>{{ wish?.totalWishCount ?? 0 }}</strong>
-                </div>
-                <div class="stat-box">
-                  <span>特殊祈愿进度</span>
-                  <strong>{{ wish?.specialProgress ?? 0 }}<small>/10</small></strong>
-                </div>
-                <div class="stat-box">
-                  <span>祈愿券</span>
-                  <strong>{{ wish?.ticketBalance ?? 0 }}</strong>
-                </div>
+            <section class="wish-panel wish-console">
+              <div class="wish-ribbon">
+                <span>雪乡祈愿</span>
               </div>
-              <p class="wish-rule-tip">
-                每次祈愿消耗 1 张祈愿券；每累计祈愿 10 次额外赠送 1 次特殊祈愿。未使用的祈愿券活动结束后保留，可下期继续使用。
-              </p>
-              <div class="wish-actions">
-                <button
-                  type="button"
-                  class="winter-btn"
-                  :disabled="!!drawDisabledReason || pending.draw"
-                  :title="drawDisabledReason"
-                  @click="drawWish(1)"
-                >
-                  祈愿 1 次
-                </button>
-                <button
-                  type="button"
-                  class="winter-btn primary"
-                  :disabled="!!drawTenDisabledReason || pending.draw"
-                  :title="drawTenDisabledReason"
-                  @click="drawWish(10)"
-                >
-                  祈愿 10 次
-                </button>
+              <div class="wish-console__body">
+                <div class="wish-stats">
+                  <div class="wish-stat">
+                    <span>每日祈愿</span>
+                    <strong>{{ wish?.dailyWishCount ?? 0 }}<small>/{{ wish?.dailyLimit || '不限' }}</small></strong>
+                  </div>
+                  <div class="wish-stat">
+                    <span>累计祈愿</span>
+                    <strong>{{ wish?.totalWishCount ?? 0 }}</strong>
+                  </div>
+                  <div class="wish-stat">
+                    <span>特殊祈愿进度</span>
+                    <strong>{{ wish?.specialProgress ?? 0 }}<small>/10</small></strong>
+                  </div>
+                  <div class="wish-stat">
+                    <span>我的祈愿券</span>
+                    <strong><img :src="ticketIcon" alt="">{{ wish?.ticketBalance ?? 0 }}</strong>
+                  </div>
+                </div>
+
+                <div class="special-progress">
+                  <div class="special-progress__track">
+                    <div class="special-progress__bar" :style="{ width: `${specialPercent}%` }" />
+                    <img src="/activity-assets/winter-wish/icon_skinLottery_ticket.png" alt="">
+                  </div>
+                  <span>每累计祈愿 10 次，额外赠送 1 次特殊祈愿</span>
+                </div>
+
+                <div class="wish-actions">
+                  <button
+                    type="button"
+                    class="wish-action wish-action--single"
+                    :disabled="!!drawDisabledReason || pending.draw"
+                    :title="drawDisabledReason"
+                    @click="drawWish(1)"
+                  >
+                    <span class="wish-action__label">祈愿 1 次</span>
+                    <span class="wish-action__sub">消耗祈愿券 ×1</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="wish-action wish-action--ten"
+                    :disabled="!!drawTenDisabledReason || pending.draw"
+                    :title="drawTenDisabledReason"
+                    @click="drawWish(10)"
+                  >
+                    <span class="wish-action__label">祈愿 10 次</span>
+                    <span class="wish-action__sub">必得一次特殊祈愿</span>
+                  </button>
+                </div>
+                <p v-if="pending.draw" class="wish-pending">正在进行祈愿，请稍候…</p>
+                <p v-else-if="drawDisabledReason" class="wish-reason">{{ drawDisabledReason }}</p>
+                <p v-else class="wish-rule-tip">
+                  每次祈愿消耗 1 张祈愿券；每累计祈愿 10 次额外赠送 1 次特殊祈愿。未使用的祈愿券活动结束后保留，可下期继续使用。
+                </p>
               </div>
-              <p v-if="pending.draw" class="wish-pending">正在进行祈愿，请稍候…</p>
-              <p v-else-if="drawDisabledReason" class="wish-reason">{{ drawDisabledReason }}</p>
             </section>
 
-            <section v-if="lastDraw" class="winter-card">
-              <h3>本次祈愿结果</h3>
+            <section v-if="lastDraw" class="wish-panel wish-result">
+              <div class="wish-result__head">
+                <img src="/activity-assets/winter-wish/img_skinLottery_title.png" alt="恭喜获得">
+              </div>
               <div class="reward-lines">
-                <div v-for="(row, idx) in [...(lastDraw.normalRewards || []), ...(lastDraw.specialRewards || [])]" :key="idx" class="reward-line">
-                  <span v-if="row.items?.[0]?.isNew || row.isNew" class="reward-new">新</span>
-                  <span v-if="row.source === 2" class="reward-special">特殊</span>
+                <div v-for="(row, idx) in [...(lastDraw.normalRewards || []), ...(lastDraw.specialRewards || [])]" :key="idx" class="reward-line" :class="{ 'is-special': row.source === 2 }">
+                  <span v-if="row.isNew" class="reward-new">新</span>
+                  <span v-if="row.source === 2" class="reward-special">特殊祈愿</span>
                   <span class="reward-items">
                     <template v-for="(item, i) in row.items" :key="i">
                       <img v-if="item.image" :src="item.image" alt="">
@@ -335,45 +378,57 @@ watch(currentAccountId, () => {
               </div>
             </section>
 
-            <section v-if="wish?.ownedRewardNames?.length" class="winter-card">
-              <h3>已拥有祈愿奖励</h3>
+            <section v-if="wish?.ownedRewardNames?.length" class="wish-panel">
+              <div class="wish-ribbon"><span>已拥有祈愿奖励</span></div>
               <div class="chip-list">
                 <span v-for="row in wish.ownedRewardNames" :key="row.goodsId" class="chip">{{ row.name }}</span>
               </div>
             </section>
 
-            <section class="winter-card">
-              <h3>祈愿奖池</h3>
+            <section class="wish-panel">
+              <div class="wish-ribbon"><span>祈愿奖池</span></div>
               <div v-for="group in normalPoolGroups" :key="group.rarity" class="pool-group">
-                <h4>{{ group.rarity }} 星奖励</h4>
+                <h4 class="pool-title" :class="rarityClass(group.rarity)">
+                  <span class="pool-title__stars">{{ rarityStars(group.rarity) }}</span>
+                  {{ group.rarity }} 星奖励
+                </h4>
                 <div class="reward-grid">
-                  <div v-for="row in group.rows" :key="row.goodsId" class="reward-card">
-                    <img v-if="row.reward?.image" :src="row.reward.image" alt="">
+                  <div v-for="row in group.rows" :key="row.goodsId" class="reward-card" :class="rarityClass(row.rarity)">
+                    <div class="reward-card__icon">
+                      <img v-if="row.reward?.image" :src="row.reward.image" alt="">
+                      <span v-else>{{ String(row.reward?.name || '?').slice(0, 1) }}</span>
+                    </div>
                     <strong>{{ row.reward?.name || `物品 #${row.reward?.id}` }}</strong>
-                    <span>×{{ row.reward?.count || 1 }}</span>
+                    <span class="reward-card__count">×{{ row.reward?.count || 1 }}</span>
                     <small>{{ percent(row.probability) }}</small>
                   </div>
                 </div>
               </div>
               <template v-if="specialPool.length">
-                <h4>特殊祈愿奖池（每累计 10 次额外赠送）</h4>
+                <h4 class="pool-title pool-title--special">✦ 特殊祈愿奖池（每累计 10 次额外赠送）</h4>
                 <div class="reward-grid">
-                  <div v-for="row in specialPool" :key="row.goodsId" class="reward-card special">
-                    <img v-if="row.reward?.image" :src="row.reward.image" alt="">
+                  <div v-for="row in specialPool" :key="row.goodsId" class="reward-card special" :class="rarityClass(row.rarity)">
+                    <div class="reward-card__icon">
+                      <img v-if="row.reward?.image" :src="row.reward.image" alt="">
+                      <span v-else>{{ String(row.reward?.name || '?').slice(0, 1) }}</span>
+                    </div>
                     <strong>{{ row.reward?.name || `物品 #${row.reward?.id}` }}</strong>
-                    <span>×{{ row.reward?.count || 1 }}</span>
+                    <span class="reward-card__count">×{{ row.reward?.count || 1 }}</span>
                     <small>{{ percent(row.probability) }}</small>
                   </div>
                 </div>
               </template>
             </section>
 
-            <section v-if="randomDrop.length" class="winter-card">
-              <h3>雪乡变异</h3>
+            <section v-if="randomDrop.length" class="wish-panel">
+              <div class="wish-ribbon"><span>雪乡变异</span></div>
               <div v-for="row in randomDrop" :key="row.id" class="drop-row">
-                <div>
-                  <strong>{{ row.gainItem?.name }}×{{ row.gainItem?.count }}</strong>
-                  <p>{{ row.desc }}</p>
+                <div class="drop-row__main">
+                  <img v-if="row.gainItem?.image" :src="row.gainItem.image" alt="">
+                  <div>
+                    <strong>{{ row.gainItem?.name }} ×{{ row.gainItem?.count }}</strong>
+                    <p>{{ row.desc }}</p>
+                  </div>
                 </div>
                 <span class="drop-count">今日 {{ row.dropCount }}/{{ row.dailyLimit }}</span>
               </div>
@@ -382,20 +437,20 @@ watch(currentAccountId, () => {
 
           <!-- 兑换商店 -->
           <template v-else-if="activeTab === 'shop'">
-            <section class="winter-card shop-header">
+            <section class="wish-panel shop-header">
               <div>
                 <h3>雪乡兑换商店</h3>
                 <p>使用祈愿获得的星尘兑换奖励；已拥有的奖励不可重复兑换。</p>
               </div>
               <div class="currency-pill">
-                <img v-if="stardust.image" :src="stardust.image" alt="">
-                <span>{{ stardust.name }}</span>
+                <img :src="stardustIcon" alt="">
+                <span>星尘</span>
                 <strong>{{ Number(wish?.stardustBalance ?? 0) }}</strong>
               </div>
             </section>
 
             <div class="shop-grid">
-              <section v-for="goods in shop?.goods || []" :key="goods.id" class="winter-card goods-card">
+              <section v-for="goods in shop?.goods || []" :key="goods.id" class="wish-panel goods-card">
                 <div class="goods-card__head">
                   <strong>{{ goods.name }}</strong>
                   <span v-if="goods.owned" class="goods-owned">已拥有</span>
@@ -403,14 +458,16 @@ watch(currentAccountId, () => {
                 <p v-if="goods.desc" class="goods-desc">{{ goods.desc }}</p>
                 <div class="goods-items">
                   <div v-for="(item, idx) in goods.items" :key="idx" class="goods-item">
-                    <img v-if="item.image" :src="item.image" alt="">
-                    <span>{{ item.name }}×{{ item.count }}</span>
+                    <div class="goods-item__icon">
+                      <img v-if="item.image" :src="item.image" alt="">
+                    </div>
+                    <span>{{ item.name }} ×{{ item.count }}</span>
                   </div>
                 </div>
                 <div class="goods-costs">
                   <span v-for="(cost, idx) in goods.costs" :key="idx" class="cost-chip">
-                    <img v-if="cost.image" :src="cost.image" alt="">
-                    {{ cost.name }}×{{ cost.count }}
+                    <img :src="cost.image || (String(cost.id) === '1055' ? stardustIcon : ticketIcon)" alt="">
+                    {{ cost.name }} ×{{ cost.count }}
                   </span>
                 </div>
                 <p v-if="goods.bonusNeed > 0 && goods.bonusRewards?.length" class="bonus-tip">
@@ -421,7 +478,8 @@ watch(currentAccountId, () => {
                   <small v-else-if="goods.purchaseLimit >= 9999">不限购</small>
                   <button
                     type="button"
-                    class="winter-btn primary"
+                    class="wish-btn"
+                    :class="{ 'is-secondary': goods.exchangeable && goods.affordable && !pending[`exchange:${goods.id}`] }"
                     :disabled="!goods.exchangeable || !goods.affordable || pending[`exchange:${goods.id}`]"
                     :title="goods.blockedByOwnership ? '已拥有，不可重复兑换' : goods.limitReached ? '已达限购上限' : !goods.affordable ? '货币不足' : ''"
                     @click="exchangeGoods(goods)"
@@ -435,17 +493,18 @@ watch(currentAccountId, () => {
 
           <!-- 有福同享 -->
           <template v-else-if="activeTab === 'share'">
-            <section class="winter-card">
+            <section class="wish-panel">
+              <div class="wish-ribbon"><span>有福同享</span></div>
               <div class="share-summary">
-                <div class="stat-box">
+                <div class="share-stat">
                   <span>福气值</span>
                   <strong>{{ share?.score ?? 0 }}</strong>
                 </div>
-                <div class="stat-box">
+                <div class="share-stat">
                   <span>今日已领取</span>
                   <strong>{{ share?.claimedCount ?? 0 }}<small>/{{ share?.claimLimit ?? 0 }}</small></strong>
                 </div>
-                <div class="stat-box">
+                <div class="share-stat">
                   <span>礼包已领取</span>
                   <strong>{{ share?.poolClaimedCount ?? 0 }}<small>/{{ share?.poolClaimLimit ?? 0 }}</small></strong>
                 </div>
@@ -456,7 +515,7 @@ watch(currentAccountId, () => {
               <div class="wish-actions">
                 <button
                   type="button"
-                  class="winter-btn primary"
+                  class="wish-btn is-secondary"
                   :disabled="!share?.canShare || pending['share:share']"
                   :title="share?.canShare ? '' : '今日已分享'"
                   @click="operateShare('share')"
@@ -465,7 +524,8 @@ watch(currentAccountId, () => {
                 </button>
                 <button
                   type="button"
-                  class="winter-btn"
+                  class="wish-btn"
+                  :class="{ 'is-secondary': share?.canClaimMilestones && !pending['share:milestones'] }"
                   :disabled="!share?.canClaimMilestones || pending['share:milestones']"
                   @click="operateShare('milestones')"
                 >
@@ -474,8 +534,8 @@ watch(currentAccountId, () => {
               </div>
             </section>
 
-            <section class="winter-card">
-              <h3>福气值奖励</h3>
+            <section class="wish-panel">
+              <div class="wish-ribbon"><span>福气值奖励</span></div>
               <div class="milestone-grid">
                 <div v-for="row in share?.milestones || []" :key="row.id" class="milestone-card" :class="{ claimed: row.state === 3, claimable: row.state === 2 }">
                   <span class="milestone-threshold">福气值 {{ row.threshold }}</span>
@@ -490,7 +550,7 @@ watch(currentAccountId, () => {
               </div>
             </section>
 
-            <section class="winter-card">
+            <section class="wish-panel">
               <div class="logs-head">
                 <h3>领取日志</h3>
                 <div class="logs-tabs">
@@ -514,8 +574,8 @@ watch(currentAccountId, () => {
 
           <!-- 规则 -->
           <template v-else>
-            <section class="winter-card">
-              <h3>雪乡围炉活动规则</h3>
+            <section class="wish-panel">
+              <div class="wish-ribbon"><span>雪乡围炉活动规则</span></div>
               <ul class="rule-list">
                 <li v-for="(line, idx) in data.rules || []" :key="idx">{{ line }}</li>
               </ul>
@@ -523,220 +583,537 @@ watch(currentAccountId, () => {
             </section>
           </template>
         </main>
-      </template>
+      </div>
       <div v-else class="activity-state detail-state">
         <strong>活动数据加载失败</strong><span>{{ error || '请稍后重试' }}</span>
-        <button type="button" class="winter-btn" @click="refresh">重试</button>
+        <button type="button" class="wish-btn" @click="refresh">重试</button>
       </div>
     </div>
   </ActivityShell>
 </template>
 
 <style scoped>
-.winter-wish { color: var(--ui-ink); }
-.winter-tabs {
+.winter-wish {
+  color: #4a3424;
+  background:
+    radial-gradient(circle at 12% 84%, rgba(181, 205, 255, 0.45), transparent 42%),
+    radial-gradient(circle at 88% 68%, rgba(186, 164, 255, 0.32), transparent 40%),
+    linear-gradient(180deg, #eef3fb 0%, #f7f4ee 46%, #f2ecdf 100%);
+}
+.wish-page {
   position: absolute;
-  z-index: 6;
-  top: calc(78px + env(safe-area-inset-top));
-  left: 24px;
-  right: 24px;
-  display: flex;
-  gap: 8px;
-  padding: 6px;
-  border: 1px solid var(--ui-border);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--ui-surface-solid) 88%, transparent);
-  backdrop-filter: blur(12px);
-}
-.winter-tabs button {
-  flex: 1;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: 8px;
-  color: var(--ui-muted);
-  background: transparent;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-}
-.winter-tabs button.active {
-  color: var(--ui-primary);
-  background: var(--ui-primary-soft);
-}
-.winter-content {
-  position: absolute;
-  inset: calc(132px + env(safe-area-inset-top)) 24px 24px;
+  inset: calc(86px + env(safe-area-inset-top)) 0 0;
+  overflow-x: hidden;
   overflow-y: auto;
-  padding: 16px;
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius-card);
-  background: color-mix(in srgb, var(--ui-surface-solid) 72%, transparent);
+  padding: 16px 22px 28px;
+  box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(150, 111, 67, 0.35) transparent;
 }
-.winter-banner {
+.wish-scene {
   position: relative;
-  z-index: 8;
-  margin: 0 24px 8px;
-  padding: 8px 12px;
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  border: 1px solid color-mix(in srgb, var(--ui-danger) 25%, transparent);
-  border-radius: 10px;
-  color: var(--ui-danger);
-  background: var(--ui-danger-soft);
-  font-size: 12px;
+  min-height: 190px;
+  overflow: hidden;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  background:
+    linear-gradient(90deg, rgba(17, 32, 69, 0.78) 0%, rgba(27, 49, 91, 0.42) 38%, rgba(27, 49, 91, 0.05) 70%),
+    url('/activity-assets/winter-wish/img_skinLotteryDraw_bg.png') center 72% / cover no-repeat;
+  box-shadow: 0 10px 28px rgba(42, 61, 110, 0.22);
 }
-.winter-banner.success {
-  border-color: color-mix(in srgb, var(--ui-primary) 25%, transparent);
-  color: var(--ui-primary);
-  background: var(--ui-primary-soft);
+.wish-scene__logo {
+  position: absolute;
+  left: 26px;
+  top: 50%;
+  width: clamp(190px, 28%, 280px);
+  transform: translateY(-68%);
+  filter: drop-shadow(0 6px 12px rgba(13, 27, 59, 0.45));
+  pointer-events: none;
 }
-.winter-banner button {
-  flex: none;
-  border: 1px solid currentColor;
-  border-radius: 7px;
-  color: inherit;
-  background: transparent;
-  cursor: pointer;
-}
-.winter-card {
-  margin-bottom: 14px;
-  padding: 14px;
-  border: 1px solid var(--ui-border);
-  border-radius: 14px;
-  background: var(--ui-surface-solid);
-  box-shadow: var(--ui-shadow-sm);
-}
-.winter-card h3 {
-  margin: 0 0 10px;
-  font-size: 15px;
-}
-.winter-card h4 {
-  margin: 12px 0 8px;
-  color: var(--ui-muted);
-  font-size: 12px;
-}
-.wish-hero__stats, .share-summary, .wish-hero__stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-}
-.share-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.stat-box {
-  padding: 10px;
-  border-radius: 10px;
-  background: var(--ui-bg-soft);
-  text-align: center;
-}
-.stat-box span {
-  display: block;
-  color: var(--ui-muted);
-  font-size: 11px;
-}
-.stat-box strong {
-  display: block;
-  margin-top: 4px;
-  font-size: 20px;
-  line-height: 1.2;
-}
-.stat-box small {
-  color: var(--ui-muted);
-  font-size: 11px;
-  font-weight: 500;
-}
-.wish-rule-tip {
-  margin: 12px 0;
-  color: var(--ui-muted);
-  font-size: 12px;
-  line-height: 1.6;
-}
-.wish-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-.winter-btn {
-  padding: 9px 18px;
-  border: 1px solid var(--ui-border);
-  border-radius: 10px;
-  color: var(--ui-ink);
-  background: var(--ui-surface-solid);
+.wish-scene__caption {
+  position: absolute;
+  left: 30px;
+  bottom: 24px;
+  margin: 0;
+  color: rgba(255, 247, 232, 0.92);
   font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
+  font-weight: 600;
+  letter-spacing: 2px;
+  text-shadow: 0 2px 6px rgba(15, 27, 58, 0.6);
 }
-.winter-btn.primary {
-  border-color: transparent;
-  color: #fff;
-  background: var(--ui-primary);
+.wish-scene__snow {
+  position: absolute;
+  right: 12%;
+  top: 16px;
+  width: 44px;
+  opacity: 0.75;
+  filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.8));
+  animation: snowFloat 5s ease-in-out infinite;
+  pointer-events: none;
 }
-.winter-btn:disabled {
-  opacity: 0.48;
-  cursor: not-allowed;
-}
-.wish-pending, .wish-reason {
-  margin: 8px 0 0;
-  color: var(--ui-muted);
-  font-size: 12px;
-}
-.pool-group + .pool-group { margin-top: 10px; }
-.reward-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
-  gap: 8px;
-}
-.reward-card {
+.wish-scene__wallet {
+  position: absolute;
+  right: 20px;
+  top: 18px;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 10px 6px;
-  border: 1px solid var(--ui-border);
-  border-radius: 10px;
-  background: var(--ui-bg-soft);
-  text-align: center;
-  font-size: 12px;
+  gap: 8px;
+  padding: 7px 14px 7px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 999px;
+  background: rgba(255, 251, 242, 0.88);
+  box-shadow: 0 4px 14px rgba(20, 36, 82, 0.22);
+  backdrop-filter: blur(8px);
 }
-.reward-card.special { border-color: rgba(186, 125, 27, 0.4); }
-.reward-card img, .goods-item img, .currency-pill img, .cost-chip img, .milestone-rewards img {
+.wish-scene__wallet img {
   width: 34px;
   height: 34px;
   object-fit: contain;
 }
-.reward-card strong { font-size: 12px; }
-.reward-card span { color: var(--ui-muted); font-size: 11px; }
-.reward-card small { color: var(--ui-primary); font-size: 11px; }
-.reward-lines { display: flex; flex-direction: column; gap: 6px; }
-.reward-line { display: flex; align-items: center; gap: 6px; font-size: 13px; }
-.reward-line img { width: 26px; height: 26px; object-fit: contain; vertical-align: middle; }
-.reward-new, .reward-special {
-  padding: 1px 6px;
+.wish-scene__wallet div {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+.wish-scene__wallet span {
+  color: #8b6a4a;
+  font-size: 11px;
+}
+.wish-scene__wallet strong {
+  color: #6e4319;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.wish-tabs {
+  display: flex;
+  gap: 8px;
+  margin: 16px 0 14px;
+  padding: 6px;
+  border: 1px solid rgba(191, 155, 112, 0.32);
+  border-radius: 16px;
+  background: rgba(255, 252, 245, 0.82);
+  box-shadow: 0 4px 14px rgba(105, 82, 51, 0.08);
+  backdrop-filter: blur(10px);
+}
+.wish-tabs button {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 38px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 11px;
+  color: #8a6b4c;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+.wish-tabs button:hover {
+  color: #5f3b17;
+  background: rgba(245, 230, 205, 0.55);
+}
+.wish-tabs button.active {
+  color: #fff;
+  background: linear-gradient(135deg, #f0a43c, #e27b2a);
+  box-shadow: 0 4px 12px rgba(214, 116, 34, 0.34);
+}
+.wish-tabs__icon {
+  font-size: 13px;
+  line-height: 1;
+}
+.wish-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 9px 14px;
+  border: 1px solid rgba(201, 86, 66, 0.28);
+  border-radius: 12px;
+  color: #b5452d;
+  background: #fff0eb;
+  font-size: 12px;
+}
+.wish-banner.success {
+  border-color: rgba(84, 144, 86, 0.3);
+  color: #3f7a46;
+  background: #eef8ec;
+}
+.wish-banner button {
+  flex: none;
+  padding: 3px 10px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.wish-content {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.wish-panel {
+  position: relative;
+  padding: 18px 18px 16px;
+  border: 1px solid rgba(201, 167, 120, 0.55);
+  border-radius: 18px;
+  background:
+    linear-gradient(180deg, rgba(255, 252, 244, 0.98), rgba(252, 244, 229, 0.96));
+  box-shadow:
+    0 6px 18px rgba(112, 82, 46, 0.1),
+    inset 0 1px rgba(255, 255, 255, 0.9);
+}
+.wish-panel h3 {
+  margin: 0 0 8px;
+  color: #5c3716;
+  font-size: 16px;
+}
+.wish-ribbon {
+  display: inline-flex;
+  align-items: center;
+  min-width: 120px;
+  height: 34px;
+  margin: -2px 0 12px;
+  padding: 0 28px;
+  background: url('/activity-assets/winter-wish/img_skinLottery_titleBg.png') center / 100% 100% no-repeat;
+  color: #fff9eb;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  text-shadow: 0 1px 2px rgba(102, 52, 10, 0.55);
+}
+.wish-console__body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.wish-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.wish-stat {
+  padding: 11px 12px;
+  border: 1px solid rgba(188, 200, 238, 0.7);
+  border-radius: 13px;
+  background: url('/activity-assets/winter-wish/img_skinLotteryDraw_bg1.png') center / 100% 100% no-repeat;
+  color: #3f4675;
+  text-align: center;
+}
+.wish-stat span {
+  display: block;
+  color: #666d9c;
+  font-size: 11px;
+}
+.wish-stat strong {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 21px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.wish-stat strong img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+.wish-stat small {
+  color: #7178a5;
+  font-size: 11px;
+  font-weight: 600;
+}
+.special-progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #8a6b4c;
+  font-size: 12px;
+}
+.special-progress__track {
+  position: relative;
+  flex: 1;
+  height: 12px;
   border-radius: 999px;
+  background: #eadfcd;
+  box-shadow: inset 0 1px 3px rgba(108, 75, 34, 0.22);
+}
+.special-progress__bar {
+  height: 100%;
+  min-width: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #7f8ff5, #b79cf3 55%, #f2b8e0);
+  transition: width 0.35s ease;
+}
+.special-progress__track img {
+  position: absolute;
+  right: -8px;
+  top: 50%;
+  width: 26px;
+  height: 26px;
+  transform: translateY(-50%);
+  object-fit: contain;
+  filter: drop-shadow(0 2px 3px rgba(80, 51, 16, 0.28));
+}
+.wish-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.wish-action {
+  min-width: 168px;
+  height: 54px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 0 26px;
+  border: 0;
+  background: url('/activity-assets/winter-wish/img_skinLottery_btn0.png') center / 100% 100% no-repeat;
+  color: #fffdf4;
+  cursor: pointer;
+  transition: transform 0.15s ease, filter 0.15s ease;
+  filter: drop-shadow(0 4px 6px rgba(125, 71, 18, 0.25));
+}
+.wish-action--ten {
+  background-image: url('/activity-assets/winter-wish/img_skinLottery_btn1.png');
+  filter: drop-shadow(0 4px 6px rgba(69, 110, 46, 0.25));
+}
+.wish-action:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.04) drop-shadow(0 5px 8px rgba(125, 71, 18, 0.3));
+}
+.wish-action:disabled {
+  background-image: url('/activity-assets/winter-wish/img_skinLottery_btn3.png');
+  filter: grayscale(0.2);
+  cursor: not-allowed;
+}
+.wish-action__label {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.1;
+  text-shadow: 0 1px 2px rgba(94, 50, 7, 0.55);
+}
+.wish-action__sub {
+  font-size: 10px;
+  opacity: 0.95;
+  text-shadow: 0 1px 2px rgba(94, 50, 7, 0.45);
+}
+.wish-pending, .wish-reason {
+  margin: 0;
+  color: #9b7448;
+  font-size: 12px;
+}
+.wish-rule-tip {
+  margin: 0;
+  color: #937757;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.wish-result {
+  padding: 22px 26px 20px;
+  background: url('/activity-assets/winter-wish/img_skinLottery_bg1.png') center / 100% 100% no-repeat;
+  border-color: transparent;
+  box-shadow: 0 8px 20px rgba(92, 71, 47, 0.14);
+}
+.wish-result__head {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 8px;
+}
+.wish-result__head img {
+  height: 34px;
+  object-fit: contain;
+}
+.reward-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.reward-line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  color: #5a3d20;
+  background: rgba(255, 255, 255, 0.55);
+  font-size: 13px;
+  font-weight: 600;
+}
+.reward-line.is-special {
+  background: linear-gradient(90deg, rgba(214, 189, 255, 0.42), rgba(255, 236, 198, 0.62));
+  box-shadow: inset 0 0 0 1px rgba(173, 137, 245, 0.4);
+}
+.reward-line img {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  vertical-align: middle;
+}
+.reward-new, .reward-special {
+  padding: 1px 7px;
+  border-radius: 999px;
+  color: #fff;
+  background: #e06e3f;
   font-size: 10px;
   font-weight: 700;
-  background: var(--ui-primary-soft);
-  color: var(--ui-primary);
 }
-.reward-special { background: rgba(186, 125, 27, 0.16); color: #9a5c0a; }
-.chip-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.reward-special {
+  background: linear-gradient(135deg, #8d6ee8, #b983d8);
+}
+.chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
 .chip {
-  padding: 3px 9px;
+  padding: 4px 11px;
+  border: 1px solid rgba(224, 164, 95, 0.45);
   border-radius: 999px;
-  background: var(--ui-primary-soft);
-  color: var(--ui-primary);
+  color: #8a4d16;
+  background: #fff3dc;
   font-size: 12px;
+  font-weight: 600;
+}
+.pool-group + .pool-group {
+  margin-top: 12px;
+}
+.pool-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  color: #7d5a37;
+  font-size: 12px;
+  font-weight: 700;
+}
+.pool-title__stars {
+  color: #d6973e;
+  font-size: 11px;
+  letter-spacing: 1px;
+}
+.pool-title--special {
+  margin-top: 16px;
+  color: #7a5bbf;
+}
+.reward-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+  gap: 9px;
+}
+.reward-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 11px 7px 9px;
+  border: 1px solid #e9d6bb;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #ffffff 0%, #fff8eb 100%);
+  text-align: center;
+  overflow: hidden;
+}
+.reward-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0.35;
+  background: url('/activity-assets/winter-wish/img_skinLottery_itemLight.png') center top / 100% auto no-repeat;
+  pointer-events: none;
+}
+.reward-card.rarity-5 { border-color: #e8a3a0; }
+.reward-card.rarity-4 { border-color: #e9c979; }
+.reward-card.rarity-3 { border-color: #bfb5ea; }
+.reward-card.special {
+  border-color: #c5a1ef;
+  background: linear-gradient(180deg, #fbf6ff 0%, #f5ecff 100%);
+}
+.reward-card__icon {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  background: radial-gradient(circle, rgba(255, 225, 168, 0.55), rgba(255, 246, 228, 0.2) 70%);
+  color: #b78649;
+  font-size: 20px;
+  font-weight: 800;
+}
+.reward-card.rarity-3 .reward-card__icon { background: radial-gradient(circle, rgba(206, 190, 255, 0.5), rgba(247, 243, 255, 0.15) 70%); }
+.reward-card.rarity-5 .reward-card__icon { background: radial-gradient(circle, rgba(255, 171, 154, 0.52), rgba(255, 241, 236, 0.15) 70%); }
+.reward-card__icon img {
+  width: 54px;
+  height: 54px;
+  object-fit: contain;
+  position: relative;
+  z-index: 1;
+}
+.reward-card strong {
+  position: relative;
+  z-index: 1;
+  color: #5c3a19;
+  font-size: 12px;
+  line-height: 1.3;
+}
+.reward-card__count {
+  position: relative;
+  z-index: 1;
+  color: #9a7a58;
+  font-size: 11px;
+}
+.reward-card small {
+  position: relative;
+  z-index: 1;
+  padding: 1px 8px;
+  border-radius: 999px;
+  color: #a26a24;
+  background: rgba(255, 228, 181, 0.62);
+  font-size: 10px;
+  font-weight: 700;
 }
 .drop-row {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: 12px;
-  padding: 8px 0;
-  border-top: 1px solid var(--ui-border);
+  padding: 10px 0;
+  border-top: 1px dashed rgba(196, 163, 120, 0.45);
   font-size: 12px;
 }
-.drop-row:first-of-type { border-top: 0; }
-.drop-row p { margin: 3px 0 0; color: var(--ui-muted); }
-.drop-count { flex: none; color: var(--ui-primary); font-weight: 700; }
+.drop-row:first-of-type { border-top: 0; padding-top: 0; }
+.drop-row__main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.drop-row__main img {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+}
+.drop-row__main strong { color: #5c3a19; }
+.drop-row__main p { margin: 3px 0 0; color: #937757; }
+.drop-count {
+  flex: none;
+  padding: 3px 10px;
+  border-radius: 999px;
+  color: #6d4b8f;
+  background: #f0e8ff;
+  font-weight: 700;
+}
 .shop-header {
   display: flex;
   justify-content: space-between;
@@ -744,94 +1121,271 @@ watch(currentAccountId, () => {
   gap: 12px;
 }
 .shop-header h3 { margin-bottom: 4px; }
-.shop-header p { margin: 0; color: var(--ui-muted); font-size: 12px; }
+.shop-header p { margin: 0; color: #917556; font-size: 12px; }
 .currency-pill {
   flex: none;
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 10px;
+  padding: 6px 12px 6px 8px;
+  border: 1px solid rgba(168, 147, 232, 0.45);
   border-radius: 999px;
-  background: var(--ui-primary-soft);
-  color: var(--ui-primary);
+  color: #5e479b;
+  background: #f5f0ff;
   font-size: 12px;
+  font-weight: 600;
+}
+.currency-pill img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+}
+.currency-pill strong {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
 }
 .shop-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(258px, 1fr));
   gap: 12px;
 }
-.goods-card { margin-bottom: 0; display: flex; flex-direction: column; gap: 8px; }
-.goods-card__head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.goods-owned { color: var(--ui-muted); font-size: 11px; }
-.goods-desc { margin: 0; color: var(--ui-muted); font-size: 12px; line-height: 1.5; }
-.goods-items { display: flex; flex-wrap: wrap; gap: 8px; }
-.goods-item { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
-.goods-costs { display: flex; flex-wrap: wrap; gap: 6px; }
+.goods-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin: 0;
+}
+.goods-card__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  color: #5c3716;
+  font-size: 15px;
+}
+.goods-owned {
+  padding: 1px 8px;
+  border-radius: 999px;
+  color: #8a6b4c;
+  background: #f1e6d5;
+  font-size: 10px;
+  font-weight: 600;
+}
+.goods-desc {
+  margin: 0;
+  color: #937757;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.goods-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.goods-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #5c3a19;
+  font-size: 12px;
+  font-weight: 700;
+}
+.goods-item__icon {
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: radial-gradient(circle, #fff0d5, #fff9ee 72%);
+  border: 1px solid #efdfc6;
+}
+.goods-item__icon img {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+}
+.goods-costs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 .cost-chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 8px;
+  padding: 3px 9px 3px 5px;
   border-radius: 999px;
-  background: var(--ui-bg-soft);
-  font-size: 12px;
+  color: #6c4c97;
+  background: #f3ecff;
+  font-size: 11px;
+  font-weight: 600;
 }
-.cost-chip img { width: 20px; height: 20px; }
-.bonus-tip { margin: 0; color: var(--ui-primary); font-size: 11px; line-height: 1.5; }
-.goods-footer { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.goods-footer small { color: var(--ui-muted); font-size: 11px; }
-.milestone-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+.cost-chip img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+.bonus-tip {
+  margin: 0;
+  color: #b06a20;
+  font-size: 11px;
+  line-height: 1.55;
+}
+.goods-footer {
+  margin-top: auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.goods-footer small {
+  color: #987d60;
+  font-size: 11px;
+}
+.wish-btn {
+  min-width: 104px;
+  min-height: 38px;
+  padding: 8px 20px;
+  border: 0;
+  background: url('/activity-assets/winter-wish/img_skinLottery_btn0.png') center / 100% 100% no-repeat;
+  color: #fffdf4;
+  font-size: 13px;
+  font-weight: 800;
+  text-shadow: 0 1px 2px rgba(94, 50, 7, 0.5);
+  cursor: pointer;
+  filter: drop-shadow(0 3px 5px rgba(125, 71, 18, 0.22));
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+.wish-btn.is-secondary {
+  background-image: url('/activity-assets/winter-wish/img_skinLottery_btn1.png');
+}
+.wish-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.04) drop-shadow(0 4px 6px rgba(125, 71, 18, 0.28));
+}
+.wish-btn:disabled {
+  background-image: url('/activity-assets/winter-wish/img_skinLottery_btn3.png');
+  color: #f7f2e8;
+  text-shadow: none;
+  cursor: not-allowed;
+}
+.share-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.share-stat {
+  padding: 12px 10px;
+  border: 1px solid rgba(188, 200, 238, 0.7);
+  border-radius: 14px;
+  background: url('/activity-assets/winter-wish/img_skinLotteryDraw_bg1.png') center / 100% 100% no-repeat;
+  color: #3f4675;
+  text-align: center;
+}
+.share-stat span { display: block; color: #666d9c; font-size: 11px; }
+.share-stat strong { display: block; margin-top: 4px; font-size: 21px; line-height: 1.2; }
+.share-stat small { color: #7178a5; font-size: 11px; }
+.milestone-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+}
 .milestone-card {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 10px;
-  border: 1px solid var(--ui-border);
-  border-radius: 10px;
-  background: var(--ui-bg-soft);
+  padding: 11px;
+  border: 1px solid #e8d4b6;
+  border-radius: 12px;
+  background: #fffaf0;
+  color: #5c3a19;
   font-size: 12px;
 }
-.milestone-card.claimable { border-color: var(--ui-primary); }
+.milestone-card.claimable {
+  border-color: #e29a45;
+  box-shadow: 0 0 0 2px rgba(240, 164, 60, 0.16);
+}
 .milestone-card.claimed { opacity: 0.62; }
-.milestone-threshold { font-weight: 700; }
+.milestone-threshold { font-weight: 800; }
 .milestone-rewards { display: flex; flex-wrap: wrap; gap: 6px; }
 .milestone-rewards span { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; }
-.milestone-rewards img { width: 20px; height: 20px; }
-.milestone-card small { color: var(--ui-primary); font-size: 11px; }
-.logs-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.logs-tabs { display: flex; gap: 4px; }
+.milestone-rewards img { width: 22px; height: 22px; object-fit: contain; }
+.milestone-card small { color: #b06a20; font-size: 11px; font-weight: 700; }
+.logs-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.logs-head h3 { margin: 0; }
+.logs-tabs { display: flex; gap: 5px; }
 .logs-tabs button {
-  padding: 4px 10px;
-  border: 1px solid var(--ui-border);
+  padding: 5px 12px;
+  border: 1px solid #e3cfb1;
   border-radius: 999px;
-  background: transparent;
-  color: var(--ui-muted);
+  color: #917353;
+  background: #fff9ee;
   font-size: 11px;
+  font-weight: 600;
   cursor: pointer;
 }
-.logs-tabs button.active { color: var(--ui-primary); border-color: var(--ui-primary); background: var(--ui-primary-soft); }
-.logs-limit { margin: 6px 0 10px; color: var(--ui-muted); font-size: 12px; }
-.logs-empty { padding: 14px 0; color: var(--ui-muted); font-size: 12px; text-align: center; }
+.logs-tabs button.active {
+  border-color: #e59a42;
+  color: #8e4f12;
+  background: #ffe9c7;
+}
+.logs-limit { margin: 6px 0 10px; color: #937757; font-size: 12px; }
+.logs-empty { padding: 16px 0; color: #a58b6d; font-size: 12px; text-align: center; }
 .logs-list { margin: 0; padding: 0; list-style: none; }
 .logs-list li {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 0;
-  border-top: 1px solid var(--ui-border);
+  padding: 9px 0;
+  border-top: 1px dashed rgba(196, 163, 120, 0.45);
+  color: #5c3a19;
   font-size: 12px;
 }
-.logs-actor { font-weight: 700; }
-.logs-kind { color: var(--ui-muted); }
-.logs-score { color: var(--ui-primary); }
-.logs-list time { margin-left: auto; color: var(--ui-muted); font-size: 11px; }
-.rule-list { margin: 0; padding-left: 18px; color: var(--ui-ink); font-size: 13px; line-height: 1.85; }
-@media (max-width: 720px) {
-  .winter-tabs { left: 12px; right: 12px; }
-  .winter-content { inset: calc(126px + env(safe-area-inset-top)) 12px 12px; padding: 10px; }
-  .wish-hero__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .share-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .winter-banner { margin: 0 12px 8px; }
+.logs-actor { font-weight: 800; }
+.logs-kind { color: #937757; }
+.logs-score { color: #5e479b; font-weight: 700; }
+.logs-list time { margin-left: auto; color: #a58b6d; font-size: 11px; }
+.rule-list { margin: 0; padding-left: 20px; color: #5c3a19; font-size: 13px; line-height: 1.9; }
+.rule-list li::marker { color: #d9903f; }
+@keyframes snowFloat {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(6px) rotate(8deg); }
+}
+@media (max-width: 900px) {
+  .wish-page {
+    inset: calc(72px + env(safe-area-inset-top)) 0 0;
+    padding: 12px 12px 22px;
+  }
+  .wish-scene { min-height: 148px; border-radius: 16px; }
+  .wish-scene__logo { left: 18px; width: clamp(150px, 40%, 210px); }
+  .wish-scene__caption { left: 20px; bottom: 16px; font-size: 11px; }
+  .wish-scene__wallet { right: 12px; top: 12px; padding: 5px 10px 5px 7px; }
+  .wish-scene__wallet img { width: 28px; height: 28px; }
+  .wish-scene__wallet strong { font-size: 15px; }
+  .wish-tabs { margin: 12px 0 10px; gap: 4px; padding: 5px; border-radius: 14px; }
+  .wish-tabs button { min-height: 34px; padding: 5px 6px; font-size: 12px; }
+  .wish-tabs__icon { display: none; }
+  .wish-panel { padding: 14px 12px; border-radius: 15px; }
+  .wish-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wish-stat strong { font-size: 18px; }
+  .special-progress { flex-direction: column; align-items: stretch; gap: 8px; }
+  .special-progress__track { padding-right: 12px; box-sizing: border-box; }
+  .wish-action { flex: 1; min-width: 140px; padding: 0 14px; }
+  .reward-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 7px; }
+  .reward-card__icon { width: 48px; height: 48px; }
+  .reward-card__icon img { width: 44px; height: 44px; }
+  .share-summary { gap: 7px; }
+  .share-stat strong { font-size: 18px; }
+  .shop-header { flex-direction: column; align-items: flex-start; }
+  .shop-grid { grid-template-columns: 1fr; }
+  .wish-result { padding: 16px 16px 14px; }
 }
 </style>
