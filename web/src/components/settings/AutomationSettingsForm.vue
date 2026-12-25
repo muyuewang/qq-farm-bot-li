@@ -499,6 +499,12 @@ const ranchFeedStages = [
           <div class="automation-setting-item">
             <BaseSwitch v-model="settings.automation.friend_help_protect_dog_ignore_exp_limit" label="护主犬经验满仍帮忙" />
           </div>
+          <div class="automation-setting-item">
+            <BaseSwitch v-model="settings.automation.friend_close_help_harvest" label="密友4级自动帮收" />
+          </div>
+          <div class="automation-setting-item">
+            <BaseSwitch v-model="settings.automation.friend_close_help_plant" label="密友4级自动帮种（用背包种子）" />
+          </div>
         </template>
       </div>
 

@@ -35,6 +35,8 @@ interface FriendVisitPlanInput {
     badBudget: number;
     /** 纯捣乱访问的数量上限（按等级降序取前 N 位）。 */
     maxBadOnlyVisits: number;
+    /** 密友帮收/帮种权限表：关系等级 >= 4 且对方未关闭对应权限的密友。 */
+    closeFriendHelp?: Map<number, { harvest?: boolean; plant?: boolean }> | Record<string, { harvest?: boolean; plant?: boolean }> | null;
 }
 
 interface FriendVisitTarget {
@@ -49,6 +51,8 @@ interface FriendVisitTarget {
     wantSteal: boolean;
     wantHelp: boolean;
     wantBad: boolean;
+    wantCloseHelpHarvest: boolean;
+    wantCloseHelpPlant: boolean;
 }
 
 interface FriendVisitPlan {
@@ -56,10 +60,21 @@ interface FriendVisitPlan {
     stealCount: number;
     helpCount: number;
     badOnlyCount: number;
+    closeHelpCount: number;
     /** 经验已满而被跳过（未进农场）的好友数。 */
     skippedExpLimit: number;
     /** 其中因为「宠物还没同步」无法确认护主犬的好友数。 */
     skippedUnknownDog: number;
+}
+
+function getCloseHelpPermission(input: FriendVisitPlanInput, gid: number): { harvest: boolean; plant: boolean } {
+    const source: any = input && input.closeFriendHelp;
+    if (!source) return { harvest: false, plant: false };
+    const value = typeof source.get === 'function' ? source.get(gid) : source[String(gid)] || source[gid];
+    return {
+        harvest: !!value?.harvest,
+        plant: !!value?.plant,
+    };
 }
 
 function toInt(value: any): number {
@@ -114,6 +129,10 @@ function buildFriendVisitPlan(input: FriendVisitPlanInput): FriendVisitPlan {
             }
         }
 
+        const closeHelp = getCloseHelpPermission(input, gid);
+        const wantCloseHelpHarvest: boolean = closeHelp.harvest;
+        const wantCloseHelpPlant: boolean = closeHelp.plant;
+
         const target: FriendVisitTarget = {
             gid,
             name,
@@ -126,9 +145,11 @@ function buildFriendVisitPlan(input: FriendVisitPlanInput): FriendVisitPlan {
             wantSteal,
             wantHelp,
             wantBad: false,
+            wantCloseHelpHarvest,
+            wantCloseHelpPlant,
         };
 
-        if (wantSteal || wantHelp) {
+        if (wantSteal || wantHelp || wantCloseHelpHarvest || wantCloseHelpPlant) {
             primary.push(target);
             continue;
         }
@@ -152,6 +173,7 @@ function buildFriendVisitPlan(input: FriendVisitPlanInput): FriendVisitPlan {
         stealCount: primary.filter(item => item.wantSteal).length,
         helpCount: primary.filter(item => item.wantHelp).length,
         badOnlyCount: badTargets.length,
+        closeHelpCount: primary.filter(item => item.wantCloseHelpHarvest || item.wantCloseHelpPlant).length,
         skippedExpLimit,
         skippedUnknownDog,
     };
