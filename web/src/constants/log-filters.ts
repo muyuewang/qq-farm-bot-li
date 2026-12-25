@@ -48,7 +48,7 @@ export const SUBMODULE_BY_TAG: Record<string, string> = {
 export const SUBMODULE_EVENTS: Record<string, string[]> = {
   'farm:land': ['farm_cycle', 'plant_seed', '土地推送通知', '种植种子', '农场循环', '铲除植物', '收获后状态分类'],
   'ranch:friend': ['ranch_cleanFriend', 'ranch_steal', 'ranch_produceFriend', '好友牧场清理', '牧场产物偷取'],
-  'ranch:warehouse': ['ranch_sell', 'ranch_feed', '出售牧场产物', '牧场罐头喂养'],
+  'ranch:warehouse': ['ranch_sell', 'ranch_feed', 'ranch_useItem', '出售牧场产物', '牧场罐头喂养'],
 }
 
 // 一级模块 -> 后端 module 参数（逗号分隔支持多选）；农场需含降级为子模块的 friend/warehouse
