@@ -3,11 +3,45 @@ export {};
 const { getItemById, getItemImageById } = require('../config/gameConfig');
 const fs = require('node:fs');
 const path = require('node:path');
-const { resolveGameConfigFile, getDataFile } = require('../config/runtime-paths');
-// 一律走覆盖层解析：官方资源热同步把新版藏品表写进 data/game-config-sync，
-// 这里读到的就是同步后的那份。表在模块初始化时加载，热同步之后再调
-// reloadCollectionsConfigs() 重新赋值即可生效（下面的函数都引用这两个模块级绑定）。
-const config = (name: string) => JSON.parse(fs.readFileSync(resolveGameConfigFile('collections', `${name}.json`), 'utf8'));
+const { getResourcePath, resolveGameConfigFile, getDataFile } = require('../config/runtime-paths');
+/**
+ * 藏品配置同时有内置版本和官方资源同步覆盖层（data/game-config-sync）。
+ * 覆盖层可能来自旧版 CDN，缺少后续新增的系列/藏品（例如「蜀不胜数」3002 与 730011~730016），
+ * 直接优先读覆盖层会让这些藏品在 GetCollections 归一化时被整段丢掉，前端就永远是「未收集」。
+ * 这里按主键合并：内置完整表打底，覆盖层覆盖同主键行并补充新行。
+ */
+const COLLECTION_CONFIG_KEYS: Record<string, (row: any) => string> = {
+    CollectionCondition: row => String(row.condition_id),
+    CollectionGroup: row => `${row.series_id}|${row.group_name}`,
+    CollectionItem: row => String(row.item_id),
+    CollectionParams: row => String(row.key),
+    CollectionPedestal: row => String(row.pedestal_id),
+    CollectionScore: row => `${row.category}|${row.star_level}`,
+    CollectionScoreReward: row => `${row.category}|${row.level}`,
+    CollectionSeries: row => String(row.series_id),
+    CollectionStarLevelNeed: row => `${row.series_id}|${row.star_level}`,
+    MutantPublicity: row => `${row.mutant_id}|${row.rarity}`,
+};
+function mergeCollectionRows(builtinRows: any[], overlayRows: any[], keyOf: (row: any) => string): any[] {
+    const overlay = new Map<string, any>(overlayRows.map((row: any) => [keyOf(row), row]));
+    const builtin = new Set<string>(builtinRows.map((row: any) => keyOf(row)));
+    const merged = builtinRows.map((row: any) => overlay.get(keyOf(row)) ?? row);
+    for (const row of overlayRows) {
+        const key = keyOf(row);
+        if (!builtin.has(key)) merged.push(row);
+    }
+    return merged;
+}
+function config(name: string): any {
+    const builtinPath = getResourcePath('gameConfig', 'collections', `${name}.json`);
+    const activePath = resolveGameConfigFile('collections', `${name}.json`);
+    const builtin = JSON.parse(fs.readFileSync(builtinPath, 'utf8'));
+    if (activePath === builtinPath) return builtin;
+    const overlay = JSON.parse(fs.readFileSync(activePath, 'utf8'));
+    if (!Array.isArray(builtin) || !Array.isArray(overlay)) return overlay;
+    const keyOf = COLLECTION_CONFIG_KEYS[name] || ((row: any) => JSON.stringify(row));
+    return mergeCollectionRows(builtin, overlay, keyOf);
+}
 let seriesConfig = config('CollectionSeries');
 let itemConfig = config('CollectionItem');
 let starConfig = config('CollectionStarLevelNeed');
