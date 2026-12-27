@@ -11,12 +11,13 @@ export {};
  * core/src/proto/travelpb.proto。这里只做三件事：读状态、DTO 化、发动作。
  *
  * 已实测的动作：
- *   PlaceItem   出发（28B 请求，回包全量状态）
+ *   PlaceItem   出发（单人 28B 请求；结伴接受同游也走这一帧，回包全量状态）
  *   SendInvite  邀请好友（uid 用 varint 字节塞进 bytes 字段）
  *   ClaimInitialItem 领初始道具（幂等）
  *
- * 同游的「接受 / 拒绝」抓包里没有出现过（当时没人邀请），方法名与参数
- * 未证实，集中放在 INVITE_ACTIONS 里，等一次真机抓包再改这一处即可。
+ * 同游接受：实网与参考实现均证实没有独立 AcceptInvite 帧。受邀方接受同游
+ * 就是发 PlaceItem，只带狗 + 邀请人 uid + 对方行程号 + 邀请码，不带 food/toy。
+ * 游戏收到邀请只有「不点」或「接受」，没有拒绝动作。
  */
 
 
@@ -45,15 +46,6 @@ const ACTIVITY_END = 1799510399;
 const DEFAULT_DOG_ID = '90031';
 const DEFAULT_FOOD_ID = '8010011';
 const DEFAULT_TOY_ID = '70110003';
-
-/**
- * 同游接受的方法名未经抓包证实（游戏客户端里接受同游的真实动作是 PlaceItem
- * 带 companion_uid + invite_code，抓包从未出现独立 AcceptInvite 帧）。
- * 服务端若不存在该方法会返回非 0 error_code，错误信息会带上方法名便于定位。
- *
- * 游戏收到邀请只有「不点」或「接受」，没有拒绝动作，所以这里只保留 accept。
- */
-const ACCEPT_INVITE_METHOD = 'AcceptInvite';
 
 /**
  * 好友状态位（ListSentInvites 的 entry.field 5）。
@@ -839,18 +831,22 @@ function createTravelService(deps: any) {
     /** 收到的邀请是扁平结构：没有 friend 子消息，也没有等级字段。 */
     function receivedDto(row: any): any {
         const now = getServerTimeSec();
+        // field 1 是对方行程号 trip（结伴 PlaceItem.field 5 回填）；field 8 才是状态位 state。
+        const trip = num(row?.state) || 0;
+        const state = num(row?.field_8) || 0;
         return {
             uid: str(row?.uid),
             nickname: String(row?.nickname || ''),
             avatar: String(row?.avatar || ''),
             level: 0,
-            state: num(row?.state) || 0,
+            trip,
+            state,
             durationSec: num(row?.duration_sec) || 0,
             durationMin: num(row?.duration_min) || 0,
             inviteCode: String(row?.invite_code || ''),
             beginTime: 0,
             endTime: 0,
-            elapsedSec: 0,
+            elapsedSec: num(row?.field_6) || 0,
             remainingSec: 0,
             invitedAt: now,
             gifts: [],
@@ -1333,14 +1329,18 @@ function createTravelService(deps: any) {
      * 玩具是可选行囊位：自动化在「玩具库存全为 0」时不带玩具出发，
      * 所以这里允许 toyId 为空串 / 0 / null，空值时请求里直接省略 toy 子消息。
      */
-    function normalizePlaceInput(input: any) {
+    function normalizePlaceInput(input: any, requireSupplies: boolean) {
+        const dogId = str(input?.dogId) || DEFAULT_DOG_ID;
+        if (!dogById.has(dogId)) fail('宠物犬不存在', 'TRAVEL_INPUT_INVALID');
         const foodId = str(input?.foodId) || DEFAULT_FOOD_ID;
         const rawToy = input?.toyId == null ? '' : str(input.toyId);
         const toyId = rawToy === '0' ? '' : rawToy;
-        const dogId = str(input?.dogId) || DEFAULT_DOG_ID;
-        if (!foodById.has(foodId)) fail('食物不存在', 'TRAVEL_INPUT_INVALID');
-        if (toyId && !toyById.has(toyId)) fail('玩具不存在', 'TRAVEL_INPUT_INVALID');
-        if (!dogById.has(dogId)) fail('宠物犬不存在', 'TRAVEL_INPUT_INVALID');
+        // 同游受邀方不装行囊：只有单人出发才校验食物/玩具库存，同游时省略行囊位，
+        // 避免被服务端判 1049001「不是行囊道具」（参考实现 guestPlan 只选狗）。
+        if (requireSupplies) {
+            if (!foodById.has(foodId)) fail('食物不存在', 'TRAVEL_INPUT_INVALID');
+            if (toyId && !toyById.has(toyId)) fail('玩具不存在', 'TRAVEL_INPUT_INVALID');
+        }
         return {
             foodId,
             toyId,
@@ -1351,33 +1351,40 @@ function createTravelService(deps: any) {
     }
 
     async function placeItem(input: any) {
-        const picking = normalizePlaceInput(input);
-        // 守护中的狗不能出游：界面会先调 WithdrawDog 收回（DogService），
-        // 这里不再额外读一次 DogInfo，避免每次出发多一发 RPC。
-        // 同游出发：field 4/5/6 分别是邀请人 uid、标志位 1、邀请码（2026-12-11 实测 68B 报文）。
+        // 同游凭据先解析：同游受邀方不装行囊，行囊校验要按是否同游跳过。
         // 注意 str(undefined) 会给出 '0'，这里必须显式判空，否则单人出发会被当成 uid 非法。
         const rawCompanion = input?.companionUid == null ? '' : String(input.companionUid).trim();
         const companionUid = rawCompanion === '0' ? '' : rawCompanion;
         const inviteCode = companionUid ? String(input?.inviteCode || '') : '';
+        const companionTrip = companionUid ? Number(input?.companionTrip) || 0 : 0;
         if (companionUid && !/^[1-9]\d{4,19}$/.test(companionUid))
             fail('同游好友 uid 无效', 'TRAVEL_INPUT_INVALID');
         if (companionUid && !inviteCode)
             fail('同游出发缺少邀请码', 'TRAVEL_INPUT_INVALID');
+        if (companionUid && companionTrip <= 0)
+            fail('同游邀请缺少行程号', 'TRAVEL_INPUT_INVALID');
+        const picking = normalizePlaceInput(input, !companionUid);
+        // 守护中的狗不能出游：界面会先调 WithdrawDog 收回（DogService），
+        // 这里不再额外读一次 DogInfo，避免每次出发多一发 RPC。
         // 出发请求体：1049003 兜底时要用同一份行囊原样重发，所以单独抽出来。
-        const sendPlace = () => rpc('PlaceItem', 'TravelPlaceItemRequest', 'TravelPlaceItemReply', {
-            food: { id: picking.foodId, count: picking.foodCount },
-            // 没玩具就不发这个子消息：proto3 会省略 undefined，服务端按空行囊位处理。
-            toy: picking.toyId ? { id: picking.toyId, count: picking.toyCount } : undefined,
-            dog_id: picking.dogId,
-            companion_uid: companionUid || 0,
-            companion_flag: companionUid ? 1 : 0,
-            invite_code: companionUid ? inviteCode : '',
-        });
+        // 同游受邀方只带狗，省略 food/toy；单人出发才带食物/玩具。
+        const sendPlace = (companion: string, code: string, trip: number) => {
+            const joined = Boolean(companion);
+            return rpc('PlaceItem', 'TravelPlaceItemRequest', 'TravelPlaceItemReply', {
+                food: joined ? undefined : { id: picking.foodId, count: picking.foodCount },
+                // 没玩具就不发这个子消息：proto3 会省略 undefined，服务端按空行囊位处理。
+                toy: joined ? undefined : (picking.toyId ? { id: picking.toyId, count: picking.toyCount } : undefined),
+                dog_id: picking.dogId,
+                companion_uid: companion || 0,
+                companion_flag: joined ? trip : 0,
+                invite_code: joined ? code : '',
+            });
+        };
         return serializeMutation(async () => {
             let reply: any;
             let autoSettled = false;
             try {
-                reply = await sendPlace();
+                reply = await sendPlace(companionUid, inviteCode, companionTrip);
             } catch (error: any) {
                 // 1049003「当前不能调整行囊」在实网就是「上一趟游历结算没领」（2026-12-12 复现：
                 // status=4 待结算时点出发必报这个码，手动 ClaimSettle 后立刻能出发）。
@@ -1390,7 +1397,7 @@ function createTravelService(deps: any) {
                 if (!claim.claimed) throw error;
                 autoSettled = true;
                 try {
-                    reply = await sendPlace();
+                    reply = await sendPlace(companionUid, inviteCode, companionTrip);
                 } catch (retryError: any) {
                     // 补领成功但重发仍被 1049003 拒：给一句能照做的提示，别只留服务端原文。
                     if (/code=1049003/.test(String(retryError?.message || '')))
@@ -1499,21 +1506,35 @@ function createTravelService(deps: any) {
     }
 
     /**
-     * 接受同游邀请。方法名未经抓包证实（见 ACCEPT_INVITE_METHOD 注释），
-     * 这里按 SendInvite 的同构假设发送 {uid: varint}，失败时把服务端错误原样抛出。
+     * 接受同游邀请。实网与参考实现均证实没有独立 AcceptInvite 帧：受邀方接受同游
+     * 就是发 PlaceItem，只带狗 + 邀请人 uid + 对方行程号 + 邀请码，不带 food/toy。
+     * 这里从收件箱取这条邀请的行程号与邀请码，挑一只可出游的狗，复用 placeItem 结伴。
      * 游戏没有「拒绝」动作，收到邀请要么不点、要么接受，所以不提供 refuse。
      */
     async function acceptInvite(uid: any) {
         const target = str(uid);
         if (!/^[1-9]\d{4,19}$/.test(target)) fail('邀请 uid 无效', 'TRAVEL_INPUT_INVALID');
-        return serializeMutation(async () => {
-            const typeName = 'TravelSendInviteRequest';
-            const replyName = 'TravelSendInviteReply';
-            const reply = await rpc(ACCEPT_INVITE_METHOD, typeName, replyName, { uid: encodeUidVarint(target) });
-            // 接受邀请后名单变了，作废缓存。
-            invalidateInvitesCache();
-            return { method: ACCEPT_INVITE_METHOD, status: num(reply?.status) || 0, inviteCode: String(reply?.invite_code || '') };
+        const { received } = await readInvites();
+        const offer = (received || []).find(row => str(row.uid) === target);
+        if (!offer) fail('没找到这条同游邀请，可能已失效，请刷新后重试', 'TRAVEL_REJECTED');
+        const inviteCode = String(offer.inviteCode || '');
+        const companionTrip = Number(offer.trip) || 0;
+        if (!inviteCode) fail('这条邀请缺少邀请码，无法接受', 'TRAVEL_INPUT_INVALID');
+        if (companionTrip <= 0) fail('这条邀请缺少行程号，无法接受', 'TRAVEL_INPUT_INVALID');
+        // 选一只可出游的狗：复用面板组装出的狗状态（空闲、不在旅行/休息/疲劳/守护）。
+        const activity = await buildTravelActivity('trip');
+        const candidate = (activity.dogs || []).find(dog =>
+            dog.unlocked === true && !dog.busy && !dog.resting && !dog.fatigued && !dog.guarding);
+        if (!candidate) fail('当前没有可出游的宠物犬，无法结伴', 'TRAVEL_REJECTED');
+        const result = await placeItem({
+            dogId: candidate.id,
+            companionUid: target,
+            inviteCode,
+            companionTrip,
         });
+        // 接受邀请后名单变了，作废缓存。
+        invalidateInvitesCache();
+        return result;
     }
 
     /**

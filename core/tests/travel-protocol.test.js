@@ -368,7 +368,7 @@ test('旅行路由用到的每个方法在 provider 与 worker 都有实现', ()
 
 const coop = fixture.coop;
 
-test('同游出发：PlaceItem 带邀请人 uid 与邀请码，报文与抓包 68B 逐字节一致', async () => {
+test('同游出发：受邀方只带狗与凭据，省略食物玩具行囊位', async () => {
     const types = await loadTypes();
     const { service, sent } = buildHarness(types, { PlaceItem: coop.replies.PlaceItem });
     const trip = await service.placeTravelItem(undefined, {
@@ -377,9 +377,17 @@ test('同游出发：PlaceItem 带邀请人 uid 与邀请码，报文与抓包 6
         dogId: '90031',
         companionUid: '1220537209',
         inviteCode: '9c5cdb1e-3f0c-483b-8b7a-035e1e84c03b',
+        companionTrip: 1,
     });
     const call = sent.find(entry => entry.method === 'PlaceItem');
-    assert.equal(call.body.toString('hex'), coop.requests.PlaceItem, 'field 4/5/6 = 邀请人 uid / 1 / 邀请码');
+    const decoded = decode(types, 'PlaceItemRequest', call.body);
+    assert.equal(String(decoded.dog_id), '90031');
+    assert.equal(String(decoded.companion_uid), '1220537209', 'field 4 = 邀请人 uid');
+    assert.equal(String(decoded.companion_flag), '1', 'field 5 = 对方行程号 companionTrip');
+    assert.equal(decoded.invite_code, '9c5cdb1e-3f0c-483b-8b7a-035e1e84c03b', 'field 6 = 邀请码');
+    // 参考实现 guestPlan 只选狗：同游受邀方不装行囊，food/toy 位必须省略（否则服务端判 1049001）。
+    assert.ok(!decoded.food, '同游受邀方省略食物行囊位');
+    assert.ok(!decoded.toy, '同游受邀方省略玩具行囊位');
     assert.equal(trip.status, 1);
 });
 
@@ -395,10 +403,24 @@ test('同游出发缺少邀请码时直接拒绝，不发请求', async () => {
     assert.equal(sent.length, 0);
 });
 
-test('收到邀请是扁平结构：uid / 昵称 / 总时长 / 邀请码', async () => {
+test('同游出发缺少行程号时直接拒绝，不发请求', async () => {
+    const types = await loadTypes();
+    const { service, sent } = buildHarness(types, { PlaceItem: coop.replies.PlaceItem });
+    await assert.rejects(
+        () => service.placeTravelItem(undefined, {
+            dogId: '90031', companionUid: '1220537209',
+            inviteCode: '9c5cdb1e-3f0c-483b-8b7a-035e1e84c03b',
+        }),
+        /缺少行程号/,
+    );
+    assert.equal(sent.length, 0);
+});
+
+test('收到邀请是扁平结构：行程号 / uid / 昵称 / 总时长 / 邀请码', async () => {
     const types = await loadTypes();
     const decoded = decode(types, 'ListReceivedInvitesReply', hex(coop.replies.ListReceivedInvites));
     const row = decoded.invites[0];
+    assert.equal(String(row.state), '1', 'field 1 = 对方行程号 trip');
     assert.equal(String(row.uid), '1220537209');
     assert.equal(row.nickname, '沐月');
     assert.equal(String(row.duration_sec), '11952', '总秒数，界面显示「总时长 3.3时」');
