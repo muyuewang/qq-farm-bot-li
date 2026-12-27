@@ -8,7 +8,7 @@ export {};
 const { RANCH_SWITCH_KEYS, RANCH_MARKET_SWITCH_KEYS, RANCH_MARKET_SWITCH_BY_CURRENCY, RANCH_NEAR_HARVEST_MS, isRanchMarketEnabled } = require('../../config/ranch-automation');
 const { getAutomation, getRanchFriendBlacklist } = require('../../models/store');
 const { inScene, isUnlocked } = require('./transport');
-const { loadRaw, isPendingShed, shedAwaitingActivation, snapshot, inventory, catalog, market, readMarketRotation, balance } = require('./state');
+const { loadRaw, loadBag, isPendingShed, shedAwaitingActivation, snapshot, inventory, catalog, market, readMarketRotation, balance } = require('./state');
 const { cubMap, quantity, canMap } = require('./model');
 const { prepareAction, operate } = require('./actions');
 const { getServerTimeSec, log, randomDelay } = require('../../utils/utils');
@@ -47,6 +47,8 @@ let shedNotifyRevision = 0;
 const PATROL_SLICE_MS = 5000;
 const SCENE_REENTRY_MS = 20_000;
 const FRIEND_STATUS_FRESH_MS = 10_000;
+/** 闪耀礼包（牧场背包道具，开箱得闪耀幼崽/动物）。 */
+const SHINY_GIFT_PACK_ID = 300001;
 const FRIEND_ENTRY_RETRY_MS = 30 * 60_000;
 const MARKET_EXCHANGES = [
     { currencyId: 7002, rewardPriority: [80012, 80011], minBalance: 3n },
@@ -428,6 +430,20 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
                 }
             });
 
+            await phase('open-shiny-gift', async () => {
+                if (!enabled('ranch_open_shiny_gift')) return;
+                // 闪耀礼包在牧场背包（scene 2），不能读农场背包；逐堆走既有 useItem 链路开箱。
+                const bag = await loadBag();
+                const gifts = (bag.physical_items || []).filter((row: any) =>
+                    Number(quantity(row.id)) === SHINY_GIFT_PACK_ID && !row.is_locked && Number(quantity(row.count)) > 0);
+                for (const gift of gifts) {
+                    await act('ranch_open_shiny_gift', 'useItem', {
+                        uid: quantity(gift.uid),
+                        count: Number(quantity(gift.count)),
+                    });
+                }
+            });
+
             // 成熟动物腾栏后，在补栏前核对一次。让路时保留尚未核对的图鉴。
             // 巨大图鉴没有可靠的奖励通知；定期重新报价，兼顾登录前已可领的档位。
             if (enabled('ranch_illustrated') && Date.now() >= nextBookCheckAt) {
@@ -638,7 +654,7 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
                                 markStep();
                                 friendRetryAt.set(friend.gid, Date.now() + FRIEND_ENTRY_RETRY_MS);
                                 // 仅在服务端明确给出非好友原因时请求主进程持久化。
-                                const nonFriend = error.code === 1002002 && /不是(?:你的)?好友|非好友|(?:没有|不存在)好友|\bnot (?:a |your )?friend\b/i.test(error.errorMessage);
+                                const nonFriend = error.code === 1002002 && /不是(?:你的)?好友|非好友|(?:没有|不存在)好友关系|\bnot (?:a |your )?friend\b/i.test(error.errorMessage);
                                 if (!nonFriend || !postToMaster({ type: 'ranch_friend_blacklist_add', gid: friend.gid, friendName: friend.name })) {
                                     log('牧场', `暂不能拜访 ${friend.name}：${error.message}`, { module: 'ranch', event: 'ranch_friend', result: 'skipped' });
                                 }
