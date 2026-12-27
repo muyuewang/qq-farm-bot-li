@@ -15,7 +15,11 @@ const props = withDefaults(defineProps<{
   submitText?: string
   /** 额外条件未满足时（如未选设施）禁止下一步。 */
   ready?: boolean
-}>(), { image: '', caption: '', submitText: '下一步', ready: true })
+  /** 数量行左侧文案，默认「数量」，加入罐头桶等场景可传「添加数量」。 */
+  label?: string
+  /** 打开弹窗时的默认数量，缺省 1；传入后收敛到 1 ~ max 区间。 */
+  defaultCount?: number
+}>(), { image: '', caption: '', submitText: '下一步', ready: true, label: '数量', defaultCount: 1 })
 
 const emit = defineEmits<{ submit: [count: number], close: [] }>()
 const quantityId = useId()
@@ -24,8 +28,10 @@ const limit = computed(() => Math.max(0, Math.min(2147483647, Math.floor(props.m
 const quantity = computed(() => count.value !== null && Number.isSafeInteger(count.value) && count.value >= 1 && count.value <= limit.value ? count.value : null)
 
 watch(() => props.show, (show) => {
-  if (show)
-    count.value = 1
+  if (show) {
+    const wanted = Math.floor(Number(props.defaultCount) || 1)
+    count.value = Math.max(1, Math.min(limit.value, wanted))
+  }
 })
 watch(limit, (maximum) => {
   if (count.value !== null && count.value > maximum)
@@ -54,7 +60,7 @@ watch(limit, (maximum) => {
       </div>
       <slot />
       <div class="amount__row">
-        <label :for="quantityId">数量</label>
+        <label :for="quantityId">{{ label }}</label>
         <div class="amount__stepper">
           <NInputNumber v-model:value="count" :min="1" :max="limit || 1" :precision="0" :disabled="limit < 1" :input-props="{ id: quantityId, inputmode: 'numeric' }" class="w-32" />
           <NButton size="small" secondary :disabled="limit < 1 || count === limit" @click="count = limit">

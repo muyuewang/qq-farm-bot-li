@@ -9,7 +9,7 @@ const { RANCH_SWITCH_KEYS, RANCH_MARKET_SWITCH_KEYS, RANCH_MARKET_SWITCH_BY_CURR
 const { getAutomation, getRanchFriendBlacklist } = require('../../models/store');
 const { inScene, isUnlocked } = require('./transport');
 const { loadRaw, loadBag, isPendingShed, shedAwaitingActivation, snapshot, inventory, catalog, market, readMarketRotation, balance } = require('./state');
-const { cubMap, quantity } = require('./model');
+const { cubMap, quantity, canMap } = require('./model');
 const { prepareAction, operate } = require('./actions');
 const { getServerTimeSec, log, randomDelay } = require('../../utils/utils');
 const { getShopGoodsById } = require('../../config/gameConfig');
@@ -33,6 +33,13 @@ let ownRecheckUsed = false;
 const completedPhases = new Set<string>();
 const completedSteps = new Set<string>();
 const pendingBookKinds = new Set<'normal' | 'giant'>();
+/** 罐头桶满记忆：bucketId(7003 普通 / 7004 有机) -> 记满时桶内剩余秒数。
+ *  桶被喂养消耗、剩余秒数下降后自动解除；未下降前跳过该桶的所有罐头，避免每轮空打 1003002。 */
+const canBucketFullAt = new Map<number, bigint>();
+function canBucketId(itemId: number): number {
+    const config = canMap.get(Number(itemId));
+    return config?.feed_type === '有机罐头' ? 7004 : 7003;
+}
 const BOOK_CHECK_INTERVAL_MS = 5 * 60_000;
 let nextBookCheckAt = 0;
 let shedCheckPending = true;
@@ -295,6 +302,13 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
                     const canBucketFull = action === 'useCan' && error.code === 1003002
                         && /罐头容器已(?:达到上限|满)/.test(error.errorMessage ?? error.message);
                     if (canBucketFull || ['INSUFFICIENT_BALANCE', 'RESERVE_PROTECTED', 'PENDING_CONFIRMATION', 'RANCH_OFFER_CHANGED', 'RANCH_EXCHANGE_UNAVAILABLE', 'GOODS_UNAVAILABLE', 'RANCH_STATE_CHANGED', 'RANCH_DECOR_FULL', 'RANCH_DECOR_NOT_FOUND', 'RANCH_DECOR_NO_GIFT', 'RANCH_LAB_LOCKED', 'RANCH_LAB_EXHAUSTED'].includes(error.code)) {
+                        if (canBucketFull) {
+                            const itemId = Number(input.itemId);
+                            if (canMap.has(itemId)) {
+                                const bucketId = canBucketId(itemId);
+                                canBucketFullAt.set(bucketId, available(bucketId));
+                            }
+                        }
                         if (action === 'claimIllustrated' && error.code === 'RANCH_OFFER_CHANGED') pendingBookKinds.add(input.kind);
                         completedSteps.add(step);
                         markStep(action);
@@ -525,8 +539,16 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
             await phase('cans', async () => {
                 if (enabled('ranch_fill_cans')) {
                     for (const item of inventory(raw).filter((item: any) => item.can && !item.locked)) {
+                        const bucketId = canBucketId(Number(item.id));
+                        const bucketRemaining = available(bucketId);
+                        const fullAt = canBucketFullAt.get(bucketId);
+                        // 桶满记忆：记满后若剩余秒数还没被喂养消耗下来，跳过该桶；已下降则解除记忆允许重试。
+                        if (fullAt !== undefined) {
+                            if (bucketRemaining >= fullAt) continue;
+                            canBucketFullAt.delete(bucketId);
+                        }
                         const count = Number(BigInt(item.count) < available(item.id) ? BigInt(item.count) : available(item.id));
-                        if (count > 0) await act('ranch_fill_cans', 'useCan', { uid: item.uid, count });
+                        if (count > 0) await act('ranch_fill_cans', 'useCan', { uid: item.uid, count, itemId: item.id });
                     }
                 }
             });
@@ -667,13 +689,14 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
 }
 
 module.exports = {
-    run, getRoutineState, selectAnimal, requestMarketCheck, noteMarketVisit, noteBookReward, noteRanchFacilities,
+    run, getRoutineState, selectAnimal, requestMarketCheck, noteMarketVisit, noteBookReward, noteRanchFacilities, canBucketId,
     resetSchedule: () => {
         requestMarketCheck();
         nextCheckAt = 0;
         lastMarketRotation = null;
         lastMarketBalances.clear();
         friendRetryAt.clear();
+        canBucketFullAt.clear();
         shedCheckPending = true;
         nextBookCheckAt = 0;
         shedNotifyRevision++;
