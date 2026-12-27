@@ -301,12 +301,12 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
                         && /罐头容器已(?:达到上限|满)/.test(error.errorMessage ?? error.message);
                     if (canBucketFull || ['INSUFFICIENT_BALANCE', 'RESERVE_PROTECTED', 'PENDING_CONFIRMATION', 'RANCH_OFFER_CHANGED', 'RANCH_EXCHANGE_UNAVAILABLE', 'GOODS_UNAVAILABLE', 'RANCH_STATE_CHANGED', 'RANCH_DECOR_FULL', 'RANCH_DECOR_NOT_FOUND', 'RANCH_DECOR_NO_GIFT', 'RANCH_LAB_LOCKED', 'RANCH_LAB_EXHAUSTED'].includes(error.code)) {
                         if (canBucketFull) {
-                            const itemId = Number(input.itemId);
-                            if (canMap.has(itemId)) {
-                                const bucketId = canBucketId(itemId);
-                                canBucketFullAt.set(bucketId, available(bucketId));
-                            }
+                        const itemId = Number(input.itemId);
+                        if (canMap.has(itemId)) {
+                            const bucketId = canBucketId(itemId);
+                            canBucketFullAt.set(bucketId, available(bucketId));
                         }
+                    }
                         if (action === 'claimIllustrated' && error.code === 'RANCH_OFFER_CHANGED') pendingBookKinds.add(input.kind);
                         completedSteps.add(step);
                         markStep(action);
@@ -638,7 +638,7 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
                                 markStep();
                                 friendRetryAt.set(friend.gid, Date.now() + FRIEND_ENTRY_RETRY_MS);
                                 // 仅在服务端明确给出非好友原因时请求主进程持久化。
-                                const nonFriend = error.code === 1002002 && /不是(?:你的)?好友|非好友|(?:没有|不存在)好友关系|\bnot (?:a |your )?friend\b/i.test(error.errorMessage);
+                                const nonFriend = error.code === 1002002 && /不是(?:你的)?好友|非好友|(?:没有|不存在)好友|\bnot (?:a |your )?friend\b/i.test(error.errorMessage);
                                 if (!nonFriend || !postToMaster({ type: 'ranch_friend_blacklist_add', gid: friend.gid, friendName: friend.name })) {
                                     log('牧场', `暂不能拜访 ${friend.name}：${error.message}`, { module: 'ranch', event: 'ranch_friend', result: 'skipped' });
                                 }
