@@ -17,6 +17,8 @@ interface SectionTab { key: RestaurantSection, label: string, icon: string, path
 
 const TABS: SectionTab[] = [
   { key: 'overview', label: '概览', icon: 'i-carbon-dashboard', path: '/restaurant' },
+  { key: 'opening', label: '开业大吉', icon: 'i-carbon-gift', path: '/restaurant/opening' },
+  { key: 'battlePass', label: '爆单计划', icon: 'i-carbon-growth', path: '/restaurant/battlepass' },
   { key: 'personal', label: '个人', icon: 'i-carbon-sprout', path: '/restaurant/personal' },
   { key: 'recipes', label: '菜谱', icon: 'i-carbon-book', path: '/restaurant/recipes' },
   { key: 'warehouse', label: '仓库', icon: 'i-carbon-cube', path: '/restaurant/warehouse' },
@@ -691,106 +693,6 @@ function hasBuildItem(category: string) {
             </div>
           </div>
 
-          <div v-if="state.activityError" class="rest-alert rest-alert--error">
-            <span>活动数据读取失败：{{ state.activityError }}</span>
-            <NButton size="tiny" :loading="loading || busy" @click="reload">重试</NButton>
-          </div>
-
-          <!-- 开业大吉 -->
-          <section v-if="opening" class="rest-card activity-card">
-            <div class="rest-card__head">
-              <div>
-                <div class="rest-kicker">餐厅七日签到</div>
-                <h3 class="rest-card__title">开业大吉 <small>星点 {{ fmt(opening.tierPoints) }}/{{ fmt(openingTierMax) }} · 可领 {{ opening.claimableTaskCount + opening.claimableTierCount }} 项</small></h3>
-              </div>
-              <NButton size="small" type="primary" :loading="busy" :disabled="!opening.claimableTaskCount && !opening.claimableTierCount" @click="claimOpeningAll">一键领取</NButton>
-            </div>
-            <div class="activity-progress"><div :style="{ width: `${openingStarPercent}%` }" /></div>
-            <div v-if="opening.tiers.length" class="opening-tiers">
-              <div v-for="tier in opening.tiers" :key="tier.tierId" class="opening-tier" :class="{ 'opening-tier--claimed': tier.claimed, 'opening-tier--ready': tier.canClaim }">
-                <span class="opening-tier__icon">{{ tier.claimed ? '✅' : '🎁' }}</span>
-                <b>{{ fmt(tier.threshold) }} 星</b>
-                <div class="task-row__rewards">
-                  <span v-for="r in tier.rewards" :key="`${tier.tierId}:${r.itemId}`" class="reward-chip">
-                    <img v-if="itemIcon(r.itemId) && !failedImages[`item-${r.itemId}`]" :src="itemIcon(r.itemId)" :alt="r.name" @error="failedImages[`item-${r.itemId}`] = true">
-                    {{ r.name }}×{{ fmt(r.amount) }}
-                  </span>
-                </div>
-                <NButton v-if="tier.canClaim" size="tiny" type="primary" :loading="busy" @click="claimOpeningTier(tier)">领取</NButton>
-                <span v-else class="rest-tag" :class="{ 'rest-tag--muted': !tier.claimed }">{{ tier.claimed ? '已领取' : (tier.locked ? '未达成' : '待达成') }}</span>
-              </div>
-            </div>
-            <div v-if="!opening.tasks.length" class="rest-empty">暂无可展示的开业大吉任务</div>
-            <div v-else class="task-list">
-              <div v-for="task in opening.tasks" :key="task.taskId" class="task-row">
-                <div class="task-row__main">
-                  <b><span v-if="task.unlockDay" class="rest-tag rest-tag--muted">第{{ task.unlockDay }}天</span> {{ task.desc || `任务 #${task.taskId}` }}</b>
-                  <div class="task-row__progress">
-                    <div class="decor-progress__bar"><div :style="{ width: `${Math.min(100, task.target ? task.progress / task.target * 100 : 0)}%` }" /></div>
-                    <span>{{ fmt(task.progress) }}/{{ fmt(task.target) }}</span>
-                  </div>
-                </div>
-                <div class="task-row__rewards">
-                  <span v-for="r in task.rewards" :key="`o-${task.taskId}:${r.itemId}`" class="reward-chip">
-                    <img v-if="itemIcon(r.itemId) && !failedImages[`item-${r.itemId}`]" :src="itemIcon(r.itemId)" :alt="r.name" @error="failedImages[`item-${r.itemId}`] = true">
-                    {{ r.name }}×{{ fmt(r.amount) }}
-                  </span>
-                </div>
-                <NButton v-if="task.canClaim" size="small" type="primary" :loading="busy" @click="claimOpeningTask(task)">领取</NButton>
-                <span v-else-if="task.claimed" class="rest-tag rest-tag--muted">已领取</span>
-                <span v-else class="rest-tag rest-tag--muted">{{ task.locked ? '未解锁' : '进行中' }}</span>
-              </div>
-            </div>
-          </section>
-
-          <!-- 爆单计划 -->
-          <section v-if="battlePass" class="rest-card activity-card battle-pass-card">
-            <div class="rest-card__head">
-              <div>
-                <div class="rest-kicker">餐厅成长基金</div>
-                <h3 class="rest-card__title">爆单计划 <small>Lv.{{ battlePass.level }} · {{ battleScoreText }} 积分 · 可领 {{ battlePass.claimableCount }} 档</small></h3>
-              </div>
-              <NButton size="small" type="primary" :loading="busy" :disabled="!battlePass.claimableCount" @click="claimBattlePassAll">一键领取</NButton>
-            </div>
-            <div class="activity-progress"><div :style="{ width: `${battleScorePercent}%` }" /></div>
-            <div class="rest-muted-text">当前积分 {{ fmt(battlePass.score) }}{{ battlePass.scoreItemName ? ` · 积分道具：${battlePass.scoreItemName}` : '' }}{{ battlePass.unlocked ? ' · 已解锁进阶奖励' : ' · 进阶奖励未解锁' }}</div>
-            <div v-if="!battlePass.tiers.length" class="rest-empty">暂无可展示的爆单计划奖励</div>
-            <div v-else class="bp-tier-grid">
-              <div v-for="tier in battlePass.tiers" :key="`${tier.groupId}:${tier.tierId}`" class="bp-tier" :class="{ 'bp-tier--ready': tier.canClaim, 'bp-tier--claimed': tier.freeClaimed && (tier.paidClaimed || !battlePass.unlocked) }">
-                <div class="bp-tier__head">
-                  <b>Lv.{{ tier.tierId }}</b>
-                  <span v-if="tier.canClaim" class="rest-tag rest-tag--warn">可领取</span>
-                  <span v-else-if="tier.freeClaimed || tier.paidClaimed" class="rest-tag rest-tag--muted">已领取</span>
-                  <span v-else class="rest-tag rest-tag--muted">未达成</span>
-                </div>
-                <div class="bp-tier__row">
-                  <span class="bp-tier__label">免费</span>
-                  <div class="task-row__rewards">
-                    <span v-for="r in tier.freeRewards" :key="`bf-${tier.tierId}:${r.itemId}`" class="reward-chip">
-                      <img v-if="itemIcon(r.itemId) && !failedImages[`item-${r.itemId}`]" :src="itemIcon(r.itemId)" :alt="r.name" @error="failedImages[`item-${r.itemId}`] = true">
-                      {{ r.name }}×{{ fmt(r.amount) }}
-                    </span>
-                    <span v-if="!tier.freeRewards.length" class="rest-muted-text">—</span>
-                  </div>
-                  <span v-if="tier.freeClaimed" class="rest-muted-text">已领</span>
-                </div>
-                <div class="bp-tier__row">
-                  <span class="bp-tier__label bp-tier__label--paid">进阶</span>
-                  <div class="task-row__rewards">
-                    <span v-for="r in tier.paidRewards" :key="`bp-${tier.tierId}:${r.itemId}`" class="reward-chip">
-                      <img v-if="itemIcon(r.itemId) && !failedImages[`item-${r.itemId}`]" :src="itemIcon(r.itemId)" :alt="r.name" @error="failedImages[`item-${r.itemId}`] = true">
-                      {{ r.name }}×{{ fmt(r.amount) }}
-                    </span>
-                    <span v-if="!tier.paidRewards.length" class="rest-muted-text">—</span>
-                  </div>
-                  <span v-if="tier.paidClaimed" class="rest-muted-text">已领</span>
-                  <span v-else-if="!battlePass.unlocked" class="rest-muted-text">未解锁</span>
-                </div>
-                <NButton v-if="tier.canClaim" size="small" type="primary" :loading="busy" @click="claimBattlePass(tier)">领取</NButton>
-              </div>
-            </div>
-          </section>
-
           <!-- 偷师进行中 -->
           <section v-if="activeDispatches.length" class="rest-card study-banner">
             <div v-for="d in activeDispatches" :key="d.dispatchId" class="study-banner__item">
@@ -911,6 +813,122 @@ function hasBuildItem(category: string) {
           </section>
         </template>
 
+        <!-- 开业大吉 -->
+        <template v-else-if="section === 'opening'">
+          <div v-if="state.activityError" class="rest-alert rest-alert--error">
+            <span>活动数据读取失败：{{ state.activityError }}</span>
+            <NButton size="tiny" :loading="loading || busy" @click="reload">重试</NButton>
+          </div>
+          <!-- 开业大吉 -->
+          <section v-if="opening" class="rest-card activity-card">
+            <div class="rest-card__head">
+              <div>
+                <div class="rest-kicker">餐厅七日签到</div>
+                <h3 class="rest-card__title">开业大吉 <small>星点 {{ fmt(opening.tierPoints) }}/{{ fmt(openingTierMax) }} · 可领 {{ opening.claimableTaskCount + opening.claimableTierCount }} 项</small></h3>
+              </div>
+              <NButton size="small" type="primary" :loading="busy" :disabled="!opening.claimableTaskCount && !opening.claimableTierCount" @click="claimOpeningAll">一键领取</NButton>
+            </div>
+            <div class="activity-progress"><div :style="{ width: `${openingStarPercent}%` }" /></div>
+            <div v-if="opening.tiers.length" class="opening-tiers">
+              <div v-for="tier in opening.tiers" :key="tier.tierId" class="opening-tier" :class="{ 'opening-tier--claimed': tier.claimed, 'opening-tier--ready': tier.canClaim }">
+                <span class="opening-tier__icon">{{ tier.claimed ? '✅' : '🎁' }}</span>
+                <b>{{ fmt(tier.threshold) }} 星</b>
+                <div class="task-row__rewards">
+                  <span v-for="r in tier.rewards" :key="`${tier.tierId}:${r.itemId}`" class="reward-chip">
+                    <img v-if="itemIcon(r.itemId) && !failedImages[`item-${r.itemId}`]" :src="itemIcon(r.itemId)" :alt="r.name" @error="failedImages[`item-${r.itemId}`] = true">
+                    {{ r.name }}×{{ fmt(r.amount) }}
+                  </span>
+                </div>
+                <NButton v-if="tier.canClaim" size="tiny" type="primary" :loading="busy" @click="claimOpeningTier(tier)">领取</NButton>
+                <span v-else class="rest-tag" :class="{ 'rest-tag--muted': !tier.claimed }">{{ tier.claimed ? '已领取' : (tier.locked ? '未达成' : '待达成') }}</span>
+              </div>
+            </div>
+            <div v-if="!opening.tasks.length" class="rest-empty">暂无可展示的开业大吉任务</div>
+            <div v-else class="task-list">
+              <div v-for="task in opening.tasks" :key="task.taskId" class="task-row">
+                <div class="task-row__main">
+                  <b><span v-if="task.unlockDay" class="rest-tag rest-tag--muted">第{{ task.unlockDay }}天</span> {{ task.desc || `任务 #${task.taskId}` }}</b>
+                  <div class="task-row__progress">
+                    <div class="decor-progress__bar"><div :style="{ width: `${Math.min(100, task.target ? task.progress / task.target * 100 : 0)}%` }" /></div>
+                    <span>{{ fmt(task.progress) }}/{{ fmt(task.target) }}</span>
+                  </div>
+                </div>
+                <div class="task-row__rewards">
+                  <span v-for="r in task.rewards" :key="`o-${task.taskId}:${r.itemId}`" class="reward-chip">
+                    <img v-if="itemIcon(r.itemId) && !failedImages[`item-${r.itemId}`]" :src="itemIcon(r.itemId)" :alt="r.name" @error="failedImages[`item-${r.itemId}`] = true">
+                    {{ r.name }}×{{ fmt(r.amount) }}
+                  </span>
+                </div>
+                <NButton v-if="task.canClaim" size="small" type="primary" :loading="busy" @click="claimOpeningTask(task)">领取</NButton>
+                <span v-else-if="task.claimed" class="rest-tag rest-tag--muted">已领取</span>
+                <span v-else class="rest-tag rest-tag--muted">{{ task.locked ? '未解锁' : '进行中' }}</span>
+              </div>
+            </div>
+          </section>
+          <section v-else-if="!loading" class="rest-card">
+            <div class="rest-empty">当前没有进行中的开业大吉活动</div>
+            <div class="rest-actions"><NButton size="small" :loading="loading || busy" @click="reload">刷新</NButton></div>
+          </section>
+        </template>
+
+        <!-- 爆单计划 -->
+        <template v-else-if="section === 'battlePass'">
+          <div v-if="state.activityError" class="rest-alert rest-alert--error">
+            <span>活动数据读取失败：{{ state.activityError }}</span>
+            <NButton size="tiny" :loading="loading || busy" @click="reload">重试</NButton>
+          </div>
+          <!-- 爆单计划 -->
+          <section v-if="battlePass" class="rest-card activity-card battle-pass-card">
+            <div class="rest-card__head">
+              <div>
+                <div class="rest-kicker">餐厅成长基金</div>
+                <h3 class="rest-card__title">爆单计划 <small>Lv.{{ battlePass.level }} · {{ battleScoreText }} 积分 · 可领 {{ battlePass.claimableCount }} 档</small></h3>
+              </div>
+              <NButton size="small" type="primary" :loading="busy" :disabled="!battlePass.claimableCount" @click="claimBattlePassAll">一键领取</NButton>
+            </div>
+            <div class="activity-progress"><div :style="{ width: `${battleScorePercent}%` }" /></div>
+            <div class="rest-muted-text">当前积分 {{ fmt(battlePass.score) }}{{ battlePass.scoreItemName ? ` · 积分道具：${battlePass.scoreItemName}` : '' }}{{ battlePass.unlocked ? ' · 已解锁进阶奖励' : ' · 进阶奖励未解锁' }}</div>
+            <div v-if="!battlePass.tiers.length" class="rest-empty">暂无可展示的爆单计划奖励</div>
+            <div v-else class="bp-tier-grid">
+              <div v-for="tier in battlePass.tiers" :key="`${tier.groupId}:${tier.tierId}`" class="bp-tier" :class="{ 'bp-tier--ready': tier.canClaim, 'bp-tier--claimed': tier.freeClaimed && (tier.paidClaimed || !battlePass.unlocked) }">
+                <div class="bp-tier__head">
+                  <b>Lv.{{ tier.tierId }}</b>
+                  <span v-if="tier.canClaim" class="rest-tag rest-tag--warn">可领取</span>
+                  <span v-else-if="tier.freeClaimed || tier.paidClaimed" class="rest-tag rest-tag--muted">已领取</span>
+                  <span v-else class="rest-tag rest-tag--muted">未达成</span>
+                </div>
+                <div class="bp-tier__row">
+                  <span class="bp-tier__label">免费</span>
+                  <div class="task-row__rewards">
+                    <span v-for="r in tier.freeRewards" :key="`bf-${tier.tierId}:${r.itemId}`" class="reward-chip">
+                      <img v-if="itemIcon(r.itemId) && !failedImages[`item-${r.itemId}`]" :src="itemIcon(r.itemId)" :alt="r.name" @error="failedImages[`item-${r.itemId}`] = true">
+                      {{ r.name }}×{{ fmt(r.amount) }}
+                    </span>
+                    <span v-if="!tier.freeRewards.length" class="rest-muted-text">—</span>
+                  </div>
+                  <span v-if="tier.freeClaimed" class="rest-muted-text">已领</span>
+                </div>
+                <div class="bp-tier__row">
+                  <span class="bp-tier__label bp-tier__label--paid">进阶</span>
+                  <div class="task-row__rewards">
+                    <span v-for="r in tier.paidRewards" :key="`bp-${tier.tierId}:${r.itemId}`" class="reward-chip">
+                      <img v-if="itemIcon(r.itemId) && !failedImages[`item-${r.itemId}`]" :src="itemIcon(r.itemId)" :alt="r.name" @error="failedImages[`item-${r.itemId}`] = true">
+                      {{ r.name }}×{{ fmt(r.amount) }}
+                    </span>
+                    <span v-if="!tier.paidRewards.length" class="rest-muted-text">—</span>
+                  </div>
+                  <span v-if="tier.paidClaimed" class="rest-muted-text">已领</span>
+                  <span v-else-if="!battlePass.unlocked" class="rest-muted-text">未解锁</span>
+                </div>
+                <NButton v-if="tier.canClaim" size="small" type="primary" :loading="busy" @click="claimBattlePass(tier)">领取</NButton>
+              </div>
+            </div>
+          </section>
+          <section v-else-if="!loading" class="rest-card">
+            <div class="rest-empty">当前没有进行中的爆单计划活动</div>
+            <div class="rest-actions"><NButton size="small" :loading="loading || busy" @click="reload">刷新</NButton></div>
+          </section>
+        </template>
         <!-- 个人 -->
         <template v-else-if="section === 'personal'">
           <section class="rest-grid">

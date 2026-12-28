@@ -10,7 +10,7 @@ export interface MenuItem {
     fullBleed?: boolean
     gameSpace?: GameSpace
     ranchSection?: 'personal' | 'illustrated' | 'mall' | 'friends' | 'activity'
-    restaurantSection?: 'overview' | 'personal' | 'recipes' | 'warehouse' | 'work' | 'friends' | 'mall'
+    restaurantSection?: 'overview' | 'opening' | 'battlePass' | 'personal' | 'recipes' | 'warehouse' | 'work' | 'friends' | 'mall'
   }
 }
 
@@ -93,6 +93,8 @@ export const ranchMenuRoutes: MenuItem[] = [
 
 export const restaurantMenuRoutes: MenuItem[] = [
   { path: 'restaurant', name: 'restaurant-overview', label: '概览', icon: 'i-carbon-dashboard', component: () => import('@/views/Restaurant.vue'), meta: { gameSpace: 'restaurant', restaurantSection: 'overview' } },
+  { path: 'restaurant/opening', name: 'restaurant-opening', label: '开业大吉', icon: 'i-carbon-gift', component: () => import('@/views/Restaurant.vue'), meta: { gameSpace: 'restaurant', restaurantSection: 'opening' } },
+  { path: 'restaurant/battlepass', name: 'restaurant-battlepass', label: '爆单计划', icon: 'i-carbon-growth', component: () => import('@/views/Restaurant.vue'), meta: { gameSpace: 'restaurant', restaurantSection: 'battlePass' } },
   { path: 'restaurant/personal', name: 'restaurant-personal', label: '个人', icon: 'i-carbon-sprout', component: () => import('@/views/Restaurant.vue'), meta: { gameSpace: 'restaurant', restaurantSection: 'personal' } },
   { path: 'restaurant/recipes', name: 'restaurant-recipes', label: '菜谱', icon: 'i-carbon-book', component: () => import('@/views/Restaurant.vue'), meta: { gameSpace: 'restaurant', restaurantSection: 'recipes' } },
   { path: 'restaurant/warehouse', name: 'restaurant-warehouse', label: '仓库', icon: 'i-carbon-cube', component: () => import('@/views/Restaurant.vue'), meta: { gameSpace: 'restaurant', restaurantSection: 'warehouse' } },

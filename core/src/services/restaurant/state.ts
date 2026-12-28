@@ -38,7 +38,7 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     const needBag = view === 'overview' || view === 'recipes' || view === 'personal' || view === 'mall' || view === 'warehouse';
     const needBuild = view === 'personal';
     const needMall = view === 'mall';
-    const needActivities = view === 'overview';
+    const needActivities = view === 'opening' || view === 'battlePass';
 
     const recipeResult = needRecipes ? await optional('菜谱进度', () => rpc('recipeAll')) : { ok: true, data: null };
     const employResult = needEmploy ? await optional('员工概览', () => rpc('employOverview')) : { ok: true, data: null };
