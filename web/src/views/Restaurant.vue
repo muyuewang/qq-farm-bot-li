@@ -17,14 +17,14 @@ interface SectionTab { key: RestaurantSection, label: string, icon: string, path
 
 const TABS: SectionTab[] = [
   { key: 'overview', label: '概览', icon: 'i-carbon-dashboard', path: '/restaurant' },
-  { key: 'opening', label: '开业大吉', icon: 'i-carbon-gift', path: '/restaurant/opening' },
-  { key: 'battlePass', label: '爆单计划', icon: 'i-carbon-growth', path: '/restaurant/battlepass' },
   { key: 'personal', label: '个人', icon: 'i-carbon-sprout', path: '/restaurant/personal' },
   { key: 'recipes', label: '菜谱', icon: 'i-carbon-book', path: '/restaurant/recipes' },
   { key: 'warehouse', label: '仓库', icon: 'i-carbon-cube', path: '/restaurant/warehouse' },
   { key: 'mall', label: '商城', icon: 'i-carbon-shopping-cart', path: '/restaurant/mall' },
   { key: 'work', label: '工作', icon: 'i-carbon-user-multiple', path: '/restaurant/work' },
   { key: 'friends', label: '好友', icon: 'i-carbon-user-avatar', path: '/restaurant/friends' },
+  { key: 'opening', label: '开业大吉', icon: 'i-carbon-gift', path: '/restaurant/opening' },
+  { key: 'battlePass', label: '爆单计划', icon: 'i-carbon-growth', path: '/restaurant/battlepass' },
 ]
 
 const CATALOG: any = catalogData
@@ -90,17 +90,20 @@ const platformLabel = computed(() => getPlatformLabel(currentAccount.value?.plat
 watch(avatar, () => { failedAvatar.value = '' })
 const claimableTasks = computed(() => (state.value?.tasks || []).filter((t: any) => t.canClaim).length)
 const ITEM_EMOJI: Record<string, string> = { '1004': '💎', '1034': '🪙', '1035': '⏱️', '1036': '🎫', '80041': '🥡' }
-const assetTiles = computed(() => [1034, 1036, 1004, 1035].map((id) => {
-  const bagItems = state.value?.bag?.allItems || state.value?.bag?.items || []
-  const found = bagItems.find((item: any) => Number(item.itemId) === id)
+const CURRENCY_DEFS = [
+  { id: 1034, name: '美食金币', icon: '/restaurant-assets/items/1034.png', emoji: '🪙', duration: false },
+  { id: 1036, name: '厨神券', icon: '/restaurant-assets/items/1036.png', emoji: '🎫', duration: false },
+  { id: 1004, name: '钻石', icon: '/restaurant-assets/items/1004.png', emoji: '💎', duration: false },
+  { id: 1035, name: '时钟', icon: '/restaurant-assets/items/1035.png', emoji: '⏱️', duration: true },
+]
+const assetTiles = computed(() => CURRENCY_DEFS.map((item) => {
+  const bagItems = state.value?.bag?.allItems || state.value?.bag?.virtualItems || state.value?.bag?.items || []
+  const found = bagItems.find((entry: any) => Number(entry.itemId ?? entry.id) === item.id)
   const count = Number(found?.count || 0)
   return {
-    id,
-    name: found?.name || itemName(id),
+    ...item,
     count,
-    display: id === 1035 ? formatDurationSec(count) : fmt(count),
-    icon: found?.icon || itemIcon(id),
-    emoji: ITEM_EMOJI[String(id)] || '📦',
+    display: item.duration ? formatDurationSec(count) : fmt(count),
   }
 }))
 const mallBalances = computed(() => assetTiles.value.filter(item => item.id !== 1035))
@@ -171,7 +174,6 @@ const slotGroups = computed(() => {
     { key: 'side', label: '配餐', slots: slots.filter((slot: any) => slot.kind === 2) },
   ].filter(group => group.slots.length)
 })
-const masteredRecipes = computed(() => (state.value?.recipes || []).filter((recipe: any) => recipe.status === 2))
 const activeDispatches = computed(() => (state.value?.studyDispatches || []).filter((d: any) => d.status === 1))
 const tasksGrowth = computed(() => (state.value?.tasks || []).filter((t: any) => t.groupName === '成长任务').sort((a: any, b: any) => a.taskId - b.taskId))
 const tasksDaily = computed(() => (state.value?.tasks || []).filter((t: any) => t.groupName === '每日任务').sort((a: any, b: any) => a.taskId - b.taskId))
@@ -189,35 +191,96 @@ const warehousePercent = computed(() => {
   return Math.min(100, Math.round(bag.usedSlots / bag.capacity * 100))
 })
 
+function catalogDishLevel(dishId: unknown): number {
+  const meta = CATALOG.dishes?.[String(Number(dishId || 0))]
+  return Number(meta?.level || 0)
+}
+
+function resolveRecipeSlotState(recipe: any): any {
+  const kind = recipe.type === 'side' ? 2 : 1
+  const slots = (state.value?.slots || []).filter((slot: any) => Number(slot.kind) === kind)
+  const currentSlot = slots.find((slot: any) => slot.active && Number(slot.dishId || 0) > 0 && Number(slot.dishId) === Number(recipe.recipeId))
+  if (currentSlot) {
+    const full = Number(currentSlot.maxStock || 0) > 0 && Number(currentSlot.stock || 0) >= Number(currentSlot.maxStock || 0)
+    return full
+      ? { kind: 'full', label: '已满', slotId: currentSlot.slotId }
+      : { kind: 'restock', label: '补货', slotId: currentSlot.slotId }
+  }
+  const unlockedSlots = slots.filter((slot: any) => slot.unlocked)
+  const emptySlot = unlockedSlots.find((slot: any) => Number(slot.dishId || 0) <= 0)
+  if (emptySlot)
+    return { kind: 'place', label: '上架', slotId: emptySlot.slotId }
+  const occupiedSlots = unlockedSlots.filter((slot: any) => Number(slot.dishId || 0) > 0)
+  if (!occupiedSlots.length)
+    return { kind: 'slotFull', label: '槽位已满' }
+  const target = occupiedSlots
+    .filter((slot: any) => catalogDishLevel(slot.dishId) <= Number(recipe.level || 1))
+    .sort((a: any, b: any) => catalogDishLevel(a.dishId) - catalogDishLevel(b.dishId) || Number(a.slotId) - Number(b.slotId))[0]
+  return target
+    ? { kind: 'replace', label: '替换', slotId: target.slotId, replaceDishName: target.dishName }
+    : { kind: 'slotFull', label: '槽位已满' }
+}
+
 const completedRecipes = computed(() => {
   const map = new Map<number, any>()
   for (const p of state.value?.recipes || [])
     map.set(Number(p.recipeId), p)
+  const currentLevel = Number(state.value?.info?.level || 0)
   return Object.entries(CATALOG.dishes || {}).map(([id, raw]: [string, any]) => {
     const recipeId = Number(id)
     const progress = map.get(recipeId) || null
     const status = Number(progress?.status ?? 0)
-    return {
+    const isSide = raw.type === 'side'
+    const levelLocked = Number(progress?.levelLocked ? 1 : 0) === 1 || status === 3 || Number(raw.level || 1) > currentLevel
+    const mastered = !levelLocked && (isSide || status === 2)
+    const base = {
       ...raw,
       ...(progress || {}),
       recipeId,
       name: raw.name,
       type: raw.type,
+      isSide,
+      levelLocked,
+      mastered,
       ingredients: Array.isArray(raw.ingredients) ? raw.ingredients : [],
-      typeName: raw.type === 'side' ? '配餐' : '主菜',
+      typeName: isSide ? '配餐' : '主菜',
       cuisineName: raw.cuisineId ? (CATALOG.cuisines?.[String(raw.cuisineId)] || `菜系 ${raw.cuisineId}`) : '通用配餐',
       icon: `/restaurant-assets/dishes/${recipeId}.png`,
       progress,
       status,
-      statusName: RECIPE_STATUS_NAMES[status] || '未掌握',
+      statusName: isSide ? (levelLocked ? '等级不足' : '可上架') : (RECIPE_STATUS_NAMES[status] || '未掌握'),
       trialProgress: progress?.trialProgress || { failCount: 0, canReveal: false, ingredientIds: [] },
-      canResearch: status === 1,
+      canResearch: !isSide && status === 1,
+      proficiencyMax: Number(progress?.proficiencyMax || (isSide ? 0 : 4)) || 4,
+    }
+    let cardState: any
+    if (levelLocked) {
+      cardState = { kind: 'locked', label: `需餐厅${Number(raw.level || 1)}级` }
+    } else if (isSide || status === 2) {
+      cardState = resolveRecipeSlotState(base)
+    } else if (status === 4) {
+      cardState = { kind: 'researching' }
+    } else if (status === 1) {
+      cardState = { kind: 'research' }
+    } else {
+      cardState = { kind: 'proficiency' }
+    }
+    const currentProficiency = Math.max(0, Number(base.proficiency || 0))
+    const proficiencyMax = Math.max(1, Number(base.proficiencyMax || 4))
+    return {
+      ...base,
+      cardState,
+      proficiencyPercent: cardState.kind === 'proficiency'
+        ? Math.min(100, Math.round(currentProficiency / proficiencyMax * 100))
+        : 0,
     }
   }).sort((a: any, b: any) => {
-    const rank = (x: any) => (x.status === 4 ? 0 : x.status === 1 ? 1 : x.status === 2 ? 2 : 3)
+    const rank = (x: any) => (x.cardState.kind === 'researching' ? 0 : x.cardState.kind === 'research' ? 1 : x.levelLocked ? 3 : 2)
     return rank(a) - rank(b) || Number(a.level || 0) - Number(b.level || 0) || a.recipeId - b.recipeId
   })
 })
+
+const masteredRecipes = computed(() => completedRecipes.value.filter((recipe: any) => recipe.mastered))
 
 const filteredRecipes = computed(() => completedRecipes.value.filter((recipe: any) => {
   if (recipe.type !== recipeKind.value)
@@ -310,7 +373,20 @@ function replaceDish(slot: any) {
   void act('replaceDish', { slotId: slot.slotId, dishId })
 }
 function masteredChoices(slot: any) {
-  return masteredRecipes.value.filter((recipe: any) => Number(recipe.type === 'side' ? 2 : 1) === Number(slot.kind))
+  const kind = Number(slot.kind) === 2 ? 2 : 1
+  return masteredRecipes.value.filter((recipe: any) => (recipe.type === 'side' ? 2 : 1) === kind)
+}
+function restockRecipe(recipe: any) {
+  const slotId = Number(recipe?.cardState?.slotId || 0)
+  if (!slotId)
+    return
+  void act('restock', { slotId })
+}
+function replaceRecipe(recipe: any) {
+  const slotId = Number(recipe?.cardState?.slotId || 0)
+  if (!slotId)
+    return
+  void act('replaceDish', { slotId, dishId: recipe.recipeId })
 }
 function hire(candidate: any, option: any) {
   const role = Number(hireRoles[candidate.staffCfgId] || candidate.workingJob || 2)
@@ -677,14 +753,14 @@ function hasBuildItem(category: string) {
               <!-- 餐厅资产 -->
               <section class="ov-card">
                 <h3 class="ov-card__title">货币总览</h3>
-                <div class="ov-tiles">
-                  <div v-for="item in assetTiles" :key="item.id" class="ov-tile">
-                    <span class="ov-tile__label">
-                      <img v-if="item.icon && !failedImages[`asset-${item.id}`]" class="ov-tile__img" :src="item.icon" :alt="item.name" @error="failedImages[`asset-${item.id}`] = true">
-                      <span v-else class="ov-tile__emoji">{{ item.emoji }}</span>
-                      {{ item.name }}
-                    </span>
-                    <strong class="ov-tile__value" :title="item.display">{{ item.display }}</strong>
+                <div class="currency-list">
+                  <div v-for="item in assetTiles" :key="item.id" class="currency-row">
+                    <img v-if="!failedImages[`asset-${item.id}`]" class="currency-row__icon" :src="item.icon" :alt="item.name" @error="failedImages[`asset-${item.id}`] = true">
+                    <span v-else class="currency-row__emoji">{{ item.emoji }}</span>
+                    <div class="currency-row__body">
+                      <span class="currency-row__label">{{ item.name }}</span>
+                      <strong class="currency-row__value" :title="item.display">{{ item.display }}</strong>
+                    </div>
                   </div>
                 </div>
               </section>
@@ -1136,26 +1212,71 @@ function hasBuildItem(category: string) {
             <div v-else class="rest-muted-text">配餐为全菜系通用，可从好友餐厅偷师获得新配餐。</div>
 
             <div class="recipe-grid">
-              <div v-for="recipe in filteredRecipes" :key="recipe.recipeId" class="recipe-card" :class="{ 'recipe-card--locked': recipe.status === 0 || recipe.status === 3 }">
+              <div v-for="recipe in filteredRecipes" :key="recipe.recipeId" class="recipe-card" :class="{ 'recipe-card--locked': recipe.levelLocked, 'recipe-card--side': recipe.isSide }">
                 <div class="recipe-card__top">
-                  <img class="recipe-card__img" :src="recipe.icon" :alt="recipe.name" loading="lazy" @error="markImageFailed(`recipe-${recipe.recipeId}`)">
-                  <div>
-                    <b>{{ recipe.name }}</b>
-                    <div class="rest-muted-text">{{ recipe.typeName }} · {{ recipe.cuisineName }}</div>
+                  <div class="recipe-card__thumb">
+                    <img class="recipe-card__img" :src="recipe.icon" :alt="recipe.name" loading="lazy" @error="markImageFailed(`recipe-${recipe.recipeId}`)">
+                    <span v-if="recipe.levelLocked" class="recipe-card__lock"><span class="i-carbon-locked" /></span>
+                  </div>
+                  <div class="recipe-card__info">
+                    <div class="recipe-card__name-row">
+                      <b>{{ recipe.name }}</b>
+                      <span class="recipe-level-chip">Lv.{{ recipe.level || 1 }}</span>
+                    </div>
+                    <div class="rest-muted-text recipe-card__sub">{{ recipe.typeName }}<template v-if="!recipe.isSide"> · {{ recipe.cuisineName }}</template></div>
+                    <div class="recipe-card__benefits">
+                      <span>利润 <b>{{ fmt(recipe.profit) }}</b></span>
+                      <span>经验 <b>{{ fmt(recipe.exp) }}</b></span>
+                    </div>
                   </div>
                 </div>
-                <div class="recipe-card__meta">
-                  <span :class="{ 'recipe-card__unlock--locked': recipe.status === 3 }">{{ unlockLabel(recipe) }}</span>
-                  <span v-if="recipe.profit">利润 {{ fmt(recipe.profit) }}</span>
-                  <span v-if="recipe.exp">经验 {{ fmt(recipe.exp) }}</span>
-                  <span v-if="recipe.proficiency">熟练度 {{ fmt(recipe.proficiency) }}</span>
-                </div>
                 <div class="recipe-card__foot">
-                  <span class="rest-tag" :class="{ 'rest-tag--warn': recipe.status === 4 || recipe.status === 3, 'rest-tag--muted': recipe.status === 0 }">{{ recipe.statusName }}</span>
-                  <NButton v-if="recipe.status === 1" size="tiny" :loading="busy" @click="detailDish = recipe">试做</NButton>
-                  <NButton v-if="recipe.status === 1" size="tiny" type="primary" :loading="busy" @click="research(recipe)">开始研发</NButton>
-                  <span v-else-if="recipe.status === 4" class="rest-muted-text">{{ fmtRemaining(researchRemaining(recipe)) }}</span>
-                  <button v-else type="button" class="link-btn" @click="detailDish = recipe">详情</button>
+                  <template v-if="recipe.cardState.kind === 'locked'">
+                    <span class="recipe-state-pill recipe-state-pill--locked"><span class="i-carbon-locked" />{{ recipe.cardState.label }}</span>
+                  </template>
+                  <template v-else-if="recipe.cardState.kind === 'proficiency'">
+                    <div class="recipe-proficiency">
+                      <div class="recipe-proficiency__bar"><span :style="{ width: `${recipe.proficiencyPercent}%` }" /></div>
+                      <span class="recipe-proficiency__text">熟练度 {{ Math.max(0, Number(recipe.proficiency || 0)) }}/{{ recipe.proficiencyMax }}</span>
+                    </div>
+                  </template>
+                  <template v-else-if="recipe.cardState.kind === 'researching'">
+                    <span class="recipe-state-pill recipe-state-pill--warn">研发中</span>
+                    <span class="rest-muted-text">{{ fmtRemaining(researchRemaining(recipe)) }}</span>
+                  </template>
+                  <template v-else-if="recipe.cardState.kind === 'research'">
+                    <span class="recipe-state-pill recipe-state-pill--warn">待研发</span>
+                    <NButton v-if="recipe.status === 1" size="tiny" :loading="busy" @click="detailDish = recipe">试做</NButton>
+                    <NButton v-if="recipe.status === 1" size="tiny" type="primary" :loading="busy" @click="research(recipe)">研发</NButton>
+                  </template>
+                  <template v-else-if="recipe.cardState.kind === 'full' || recipe.cardState.kind === 'slotFull'">
+                    <span class="recipe-state-pill recipe-state-pill--full">{{ recipe.cardState.label }}</span>
+                  </template>
+                  <template v-else>
+                    <span class="recipe-card__slot-hint">{{ recipe.cardState.kind === 'replace' && recipe.cardState.replaceDishName ? `替换 ${recipe.cardState.replaceDishName}` : recipe.cardState.kind === 'place' ? `槽位 ${recipe.cardState.slotId}` : `槽位 ${recipe.cardState.slotId}` }}</span>
+                    <button
+                      v-if="recipe.cardState.kind === 'restock'"
+                      type="button"
+                      class="recipe-action-btn recipe-action-btn--restock"
+                      :disabled="busy"
+                      @click="restockRecipe(recipe)"
+                    >{{ recipe.cardState.label }}</button>
+                    <button
+                      v-else-if="recipe.cardState.kind === 'replace'"
+                      type="button"
+                      class="recipe-action-btn recipe-action-btn--replace"
+                      :disabled="busy"
+                      @click="replaceRecipe(recipe)"
+                    >{{ recipe.cardState.label }}</button>
+                    <button
+                      v-else-if="recipe.cardState.kind === 'place'"
+                      type="button"
+                      class="recipe-action-btn recipe-action-btn--place"
+                      :disabled="busy"
+                      @click="replaceRecipe(recipe)"
+                    >{{ recipe.cardState.label }}</button>
+                  </template>
+                  <button type="button" class="recipe-card__detail-link" @click="detailDish = recipe">详情</button>
                 </div>
               </div>
             </div>
@@ -1638,13 +1759,38 @@ function hasBuildItem(category: string) {
 .slot-card input { width: 100px; height: 28px; font-size: 12px; }
 .slot-card select { flex: 1 1 130px; height: 28px; font-size: 12px; }
 
-.recipe-grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); max-height: 640px; overflow: auto; padding-right: 4px; }
-.recipe-card { display: flex; flex-direction: column; gap: 7px; padding: 10px; border: 1px solid var(--rest-line); border-radius: 14px; background: #fffaf2; }
-.recipe-card--locked { opacity: 0.72; }
-.recipe-card__top { display: flex; align-items: center; gap: 8px; }
-.recipe-card__img { width: 54px; height: 54px; flex: 0 0 auto; border-radius: 12px; background: #fff; object-fit: contain; }
-.recipe-card__meta { display: flex; flex-wrap: wrap; gap: 4px 8px; color: var(--rest-muted); font-size: 11px; }
-.recipe-card__foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 24px; }
+.recipe-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); max-height: 640px; overflow: auto; padding-right: 4px; }
+.recipe-card { display: flex; flex-direction: column; gap: 8px; padding: 11px; border: 1px solid var(--rest-line); border-radius: 15px; background: linear-gradient(180deg, #fffdf7, #fff7e8); box-shadow: 0 2px 8px rgba(119, 82, 45, 0.05); }
+.recipe-card--locked { opacity: 0.72; background: #f7f0e5; }
+.recipe-card__top { display: flex; align-items: flex-start; gap: 10px; }
+.recipe-card__thumb { position: relative; display: grid; width: 58px; height: 58px; flex: 0 0 58px; place-items: center; overflow: hidden; border: 1px solid rgba(226, 154, 85, 0.25); border-radius: 14px; background: #fff; }
+.recipe-card__img { width: 52px; height: 52px; flex: 0 0 auto; object-fit: contain; }
+.recipe-card--locked .recipe-card__img { filter: grayscale(0.35); }
+.recipe-card__lock { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(74, 46, 20, 0.36); color: #fff; font-size: 22px; }
+.recipe-card__info { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; }
+.recipe-card__name-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.recipe-card__name-row b { overflow: hidden; color: var(--rest-ink); font-size: 14px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.recipe-level-chip { flex: none; padding: 1px 6px; border-radius: 999px; background: #fff0d8; color: #b35d1f; font-size: 11px; font-weight: 600; }
+.recipe-card__sub { overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.recipe-card__benefits { display: flex; gap: 8px; color: var(--rest-muted); font-size: 11px; }
+.recipe-card__benefits b { color: var(--rest-ink); font-weight: 600; }
+.recipe-card__foot { display: flex; align-items: center; gap: 7px; min-height: 30px; padding-top: 7px; border-top: 1px dashed var(--rest-line); }
+.recipe-card__slot-hint { min-width: 0; margin-right: auto; overflow: hidden; color: var(--rest-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.recipe-state-pill { display: inline-flex; align-items: center; gap: 4px; margin-right: auto; padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
+.recipe-state-pill--locked { background: #efe6da; color: #a98d72; }
+.recipe-state-pill--full { background: #efe4d8; color: #7a6858; }
+.recipe-state-pill--warn { background: #fde8e4; color: #b42318; }
+.recipe-action-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 64px; height: 29px; padding: 0 14px; border: 0; border-radius: 999px; color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer; box-shadow: 0 2px 6px rgba(90, 50, 20, 0.14); transition: filter 0.15s ease, transform 0.15s ease; }
+.recipe-action-btn:hover:not(:disabled) { filter: brightness(1.04); transform: translateY(-1px); }
+.recipe-action-btn:disabled { opacity: 0.6; cursor: default; }
+.recipe-action-btn--restock, .recipe-action-btn--place { background: linear-gradient(180deg, #f6b34f, #e08332); }
+.recipe-action-btn--replace { background: linear-gradient(180deg, #9ccf42, #72a92c); }
+.recipe-proficiency { display: flex; min-width: 0; flex: 1; align-items: center; gap: 8px; }
+.recipe-proficiency__bar { height: 10px; flex: 1; overflow: hidden; border-radius: 999px; background: #e9ddcb; }
+.recipe-proficiency__bar > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #b5dc4e, #7db631); transition: width 0.3s ease; }
+.recipe-proficiency__text { flex: none; color: #6d8f2d; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.recipe-card__detail-link { flex: none; padding: 0; border: 0; background: none; color: var(--rest-muted); font-size: 11px; cursor: pointer; text-decoration: underline; }
+.recipe-card__detail-link:hover { color: var(--rest-ink); }
 
 .rest-card--staff { background-image: linear-gradient(135deg, rgba(255, 253, 247, 0.96), rgba(255, 245, 229, 0.9)), url('/restaurant-assets/ui/bg-staff.png'); background-size: cover; background-position: center; }
 .employee-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid rgba(119, 82, 45, 0.08); }

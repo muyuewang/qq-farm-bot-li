@@ -312,6 +312,8 @@ function mapRecipeProgress(rp: any): any {
     const status = num(rp.recipe_state);
     const dishId = num(rp.dish_id);
     const dish = dishInfo(dishId);
+    const isSide = dish.type === 'side';
+    const mastered = isSide ? status !== 3 : status === 2;
     return {
         recipeId: dishId,
         name: dish.name,
@@ -329,10 +331,12 @@ function mapRecipeProgress(rp: any): any {
         ingredients: dish.ingredients,
         icon: dish.icon,
         status,
-        statusName: recipeStatusName(status),
+        statusName: isSide ? (status === 3 ? '等级不足' : '可上架') : recipeStatusName(status),
+        isSide,
         hasRedDot: !!rp.has_red_dot,
         learnSource: num(rp.learn_source),
         proficiency: num(rp.proficiency),
+        proficiencyMax: isSide ? 0 : 4,
         seen: !!rp.researchable_red_dot_viewed,
         researchStartMs: startMs,
         researchDurationMs: durationMs,
@@ -343,9 +347,10 @@ function mapRecipeProgress(rp: any): any {
             canReveal: !!trial.can_reveal,
             ingredientIds: (trial.ingredient_ids || []).map(num),
         } : { failCount: 0, canReveal: false, ingredientIds: [] },
-        canResearch: status === 1,
-        canTrial: status === 1,
-        mastered: status === 2,
+        canResearch: !isSide && status === 1,
+        canTrial: !isSide && status === 1,
+        mastered,
+        notMastered: !isSide && status === 0,
         levelLocked: status === 3,
     };
 }
