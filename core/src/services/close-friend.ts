@@ -130,7 +130,7 @@ function describeWire(bytes: Buffer, depth: number = 0): any[] {
 // ============ 映射 ============
 
 function num(value: any): number {
-    const n = toNum(value);
+    const n = Number(toNum(value));
     return Number.isFinite(n) ? n : 0;
 }
 

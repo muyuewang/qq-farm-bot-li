@@ -185,6 +185,36 @@ test('服务层：服务端省略 f10 时关系等级按默认 1 级处理', asy
     assert.equal(friend.relationTypeName, '兄弟');
 });
 
+test('服务层：4 级密友写入缓存并进入帮收帮种清单', async () => {
+    closeFriend.resetCloseFriendCache();
+    captured.length = 0;
+    failures.clear();
+    replies.clear();
+    const Type = types.GetCloseFriendsReply;
+    const body = Type.encode(Type.fromObject({
+        friends: [{
+            gid: '1220537209',
+            name: '沐月',
+            level: 158,
+            relation_type: 3,
+            relation_level: 4,
+            intimacy: 230,
+            intimacy_next: 270,
+            privilege_setting: { disable_help_plant: false, disable_help_harvest: false },
+        }],
+    })).finish();
+    replies.set('GetCloseFriends', Buffer.from(body).toString('hex'));
+
+    const data = await closeFriend.fetchFriends();
+    assert.equal(data.friends[0].gid, '1220537209');
+    assert.equal(data.friends[0].relationLevel, 4);
+    const cached = closeFriend.getCachedCloseFriendMap();
+    assert.equal(cached.get(1220537209)?.relationLevel, 4);
+    const helpable = await closeFriend.fetchHelpableCloseFriends();
+    assert.equal(helpable.get(1220537209)?.harvest, true);
+    assert.equal(helpable.get(1220537209)?.plant, true);
+});
+
 test('选项：关系类型与称谓由后端配置下发，前端不再写死', () => {
     // 服务端没有下发列表的接口，两组文案统一收在 config/closeFriendOptions，
     // 通过 GET /api/close-friend/options 给前端。
