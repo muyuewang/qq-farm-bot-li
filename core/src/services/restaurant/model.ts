@@ -47,6 +47,7 @@ const FURNITURE_TYPE_CODES: Record<string, number> = {
     '学艺台': 7, '地毯': 8, '摆件': 9, '墙饰': 10, '招牌': 11,
 };
 const ITEM_ICONS: Record<string, string> = {
+    '1004': '/restaurant-assets/items/1004.png',
     '1034': '/restaurant-assets/items/1034.png',
     '1035': '/restaurant-assets/items/1035.png',
     '1036': '/restaurant-assets/items/1036.png',
@@ -555,20 +556,29 @@ function mapTasks(root: any): any[] {
 
 function mapBag(reply: any, bagType = 3): any {
     const physical = Array.isArray(reply?.physical_items) ? reply.physical_items : [];
+    const virtual = Array.isArray(reply?.virtual_items) ? reply.virtual_items : [];
+    const mapItem = (x: any) => {
+        const id = num(x.id ?? x.item_id);
+        return {
+            itemId: id,
+            name: itemName(id),
+            count: num(x.count),
+            icon: itemIcon(id),
+            tabId: num(x.tab_id),
+        };
+    };
+    const physicalItems = physical.map(mapItem);
+    const virtualItems = virtual.map(mapItem);
+    const allItemsMap = new Map<number, any>();
+    for (const item of [...physicalItems, ...virtualItems])
+        allItemsMap.set(item.itemId, item);
     return {
         bagType: num(reply?.global_scene_id) || bagType,
         capacity: num(reply?.max_grid_num),
         usedSlots: num(reply?.curr_grid_num),
-        items: physical.map((x: any) => {
-            const id = num(x.id ?? x.item_id);
-            return {
-                itemId: id,
-                name: itemName(id),
-                count: num(x.count),
-                icon: itemIcon(id),
-                tabId: num(x.tab_id),
-            };
-        }),
+        items: physicalItems,
+        virtualItems,
+        allItems: Array.from(allItemsMap.values()),
     };
 }
 

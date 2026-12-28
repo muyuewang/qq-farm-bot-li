@@ -255,3 +255,28 @@ test('餐厅开业大吉与爆单计划活动协议', async () => {
     assert.equal(Number(fund.growth_fund.groups[0].tiers[0].tier_id), 4);
     assert.equal(Number(fund.growth_fund.tiers[0].free_reward[0].id), 1036);
 });
+
+test('餐厅仓库同时解析实体道具与虚拟货币', () => {
+    const model = require('../dist/services/restaurant/model');
+    const bag = model.mapBag({
+        physical_items: [{ id: 80041, count: 2, tab_id: 1 }],
+        virtual_items: [
+            { id: 1034, count: 23960 },
+            { id: 1036, count: 476 },
+            { id: 1004, count: 12 },
+            { id: 1035, count: 3600 },
+        ],
+        max_grid_num: 210,
+        curr_grid_num: 1,
+        global_scene_id: 3,
+    });
+    assert.equal(bag.items.length, 1);
+    assert.equal(bag.items[0].itemId, 80041);
+    assert.equal(bag.capacity, 210);
+    assert.equal(bag.usedSlots, 1);
+    assert.equal(bag.virtualItems.length, 4);
+    assert.equal(bag.allItems.find(item => item.itemId === 1034).count, 23960);
+    assert.equal(bag.allItems.find(item => item.itemId === 1036).count, 476);
+    assert.equal(bag.allItems.find(item => item.itemId === 1004).icon, '/restaurant-assets/items/1004.png');
+    assert.equal(bag.allItems.find(item => item.itemId === 1035).count, 3600);
+});

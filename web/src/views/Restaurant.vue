@@ -32,6 +32,7 @@ const CUISINES = Object.entries(CATALOG.cuisines || {}).map(([id, name]) => ({ i
 const ITEM_NAMES: Record<string, string> = Object.fromEntries(Object.entries(CATALOG.items || {}).map(([id, meta]: [string, any]) => [id, String(meta?.name || '')]))
 const RECIPE_STATUS_NAMES: Record<number, string> = { 0: '未掌握', 1: '待研发', 2: '已掌握', 3: '等级不足', 4: '研发中' }
 const ITEM_ICONS: Record<string, string> = {
+  '1004': '/restaurant-assets/items/1004.png',
   '1034': '/restaurant-assets/items/1034.png',
   '1035': '/restaurant-assets/items/1035.png',
   '1036': '/restaurant-assets/items/1036.png',
@@ -90,7 +91,8 @@ watch(avatar, () => { failedAvatar.value = '' })
 const claimableTasks = computed(() => (state.value?.tasks || []).filter((t: any) => t.canClaim).length)
 const ITEM_EMOJI: Record<string, string> = { '1004': '💎', '1034': '🪙', '1035': '⏱️', '1036': '🎫', '80041': '🥡' }
 const assetTiles = computed(() => [1034, 1036, 1004, 1035].map((id) => {
-  const found = (state.value?.bag?.items || []).find((item: any) => Number(item.itemId) === id)
+  const bagItems = state.value?.bag?.allItems || state.value?.bag?.items || []
+  const found = bagItems.find((item: any) => Number(item.itemId) === id)
   const count = Number(found?.count || 0)
   return {
     id,
@@ -162,6 +164,13 @@ const activeMallTab = computed<any>(() => mallTabs.value.find((tab: any) => Numb
 const mallProducts = computed<any[]>(() => activeMallTab.value?.products || [])
 
 const lowStockSlots = computed(() => (state.value?.slots || []).filter((slot: any) => slot.active && slot.dishId > 0 && slot.maxStock > 0 && slot.stock < slot.maxStock))
+const slotGroups = computed(() => {
+  const slots = state.value?.slots || []
+  return [
+    { key: 'main', label: '主菜', slots: slots.filter((slot: any) => slot.kind === 1) },
+    { key: 'side', label: '配餐', slots: slots.filter((slot: any) => slot.kind === 2) },
+  ].filter(group => group.slots.length)
+})
 const masteredRecipes = computed(() => (state.value?.recipes || []).filter((recipe: any) => recipe.status === 2))
 const activeDispatches = computed(() => (state.value?.studyDispatches || []).filter((d: any) => d.status === 1))
 const tasksGrowth = computed(() => (state.value?.tasks || []).filter((t: any) => t.groupName === '成长任务').sort((a: any, b: any) => a.taskId - b.taskId))
@@ -1064,12 +1073,18 @@ function hasBuildItem(category: string) {
           <!-- 在售菜品 -->
           <section class="rest-card">
             <div class="rest-card__head">
-              <h3 class="rest-card__title">在售菜品 <small>主菜 / 配餐槽位 · 可直接补货或更换</small></h3>
+              <h3 class="rest-card__title">在售菜品 <small>主菜 / 配餐槽位分区展示 · 可直接补货或更换</small></h3>
               <NButton size="small" :loading="busy" :disabled="!lowStockSlots.length" @click="act('restock', { all: true })">一键补货</NButton>
             </div>
             <div v-if="!state.slots.length" class="rest-empty">未读取到菜品槽位</div>
-            <div class="slot-grid">
-              <div v-for="slot in state.slots" :key="slot.slotId" class="slot-card" :class="{ 'slot-card--locked': !slot.unlocked }">
+            <div v-else class="slot-groups">
+              <section v-for="group in slotGroups" :key="group.key" class="slot-group" :class="`slot-group--${group.key}`">
+                <div class="slot-group__head">
+                  <h4>{{ group.label }}槽位</h4>
+                  <span>{{ group.slots.length }} 个槽位 · 已开放 {{ group.slots.filter((slot: any) => slot.unlocked).length }} 个</span>
+                </div>
+                <div class="slot-grid">
+                  <div v-for="slot in group.slots" :key="slot.slotId" class="slot-card" :class="{ 'slot-card--locked': !slot.unlocked }">
                 <div class="slot-card__head">
                   <span class="rest-tag">{{ slot.kindName }} · 槽位 {{ slot.slotId }}</span>
                   <span class="rest-muted-text">{{ !slot.unlocked ? `需餐厅${slot.unlockLevel}级解锁` : (slot.active && slot.dishId > 0 ? `库存 ${slot.stock}/${slot.maxStock}` : '未上架') }}</span>
@@ -1095,6 +1110,8 @@ function hasBuildItem(category: string) {
                   <NButton size="small" :loading="busy" :disabled="!masteredChoices(slot).length" @click="replaceDish(slot)">{{ slot.active && slot.dishId > 0 ? '更换' : '上架' }}</NButton>
                 </div>
               </div>
+            </div>
+              </section>
             </div>
           </section>
 
@@ -1606,6 +1623,12 @@ function hasBuildItem(category: string) {
 .link-btn { border: 0; background: transparent; color: #b35d1f; font-size: 13px; cursor: pointer; padding: 0; }
 .link-btn:hover { text-decoration: underline; }
 
+.slot-groups { display: flex; flex-direction: column; gap: 18px; }
+.slot-group { display: flex; flex-direction: column; gap: 9px; }
+.slot-group + .slot-group { padding-top: 16px; border-top: 1px dashed var(--rest-line); }
+.slot-group__head { display: flex; align-items: baseline; gap: 8px; }
+.slot-group__head h4 { margin: 0; color: var(--rest-ink); font-size: 14px; font-weight: 700; }
+.slot-group__head span { color: var(--rest-muted); font-size: 12px; }
 .slot-grid { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
 .slot-card { display: flex; flex-direction: column; gap: 9px; padding: 12px; border: 1px solid var(--rest-line); border-radius: 14px; background: #fffaf2; }
 .slot-card__head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
@@ -1690,7 +1713,8 @@ function hasBuildItem(category: string) {
 .mall-price del { color: #a78a70; font-size: 11px; }
 .mall-buy-controls { display: flex; align-items: center; gap: 6px; }
 .mall-qty { width: 56px; height: 28px; padding: 0 6px; border: 1px solid #e6cfb4; border-radius: 8px; background: #fff; color: #4b2e18; font-size: 13px; text-align: center; }
-.ov-tile__emoji { font-size: 15px; line-height: 1; }
+.ov-tile__img { width: 18px; height: 18px; flex: none; object-fit: contain; }
+.ov-tile__emoji { display: inline-flex; width: 18px; height: 18px; flex: none; align-items: center; justify-content: center; font-size: 15px; line-height: 1; }
 .activity-card { gap: 10px; }
 .activity-progress { height: 9px; overflow: hidden; border-radius: 999px; background: #f4e3cf; }
 .activity-progress > div { height: 100%; border-radius: inherit; background: linear-gradient(90deg, #f0a24a, #e07a3a); transition: width 0.3s ease; }
