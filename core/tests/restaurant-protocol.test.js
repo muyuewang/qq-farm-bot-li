@@ -8,6 +8,8 @@ async function loadRestaurant() {
     await root.load([
         path.join(__dirname, '../src/proto/restaurantpb.proto'),
         path.join(__dirname, '../src/proto/taskpb.proto'),
+        path.join(__dirname, '../src/proto/mallpb.proto'),
+        path.join(__dirname, '../src/proto/activitypb.proto'),
     ], { keepCase: true });
     return root.lookup('gamepb.restaurantpb');
 }
@@ -135,4 +137,121 @@ test('偷师、访客餐厅、装修与任务协议字段可编码/解码', asyn
     assert.equal(Number(task.task_info.tasks[0].id), 600002);
     assert.equal(task.task_info.tasks[0].is_claimed, true);
     assert.equal(Number(task.task_info.tasks[0].rewards[0].id), 1036);
+});
+
+test('餐厅商城场景入口、商城列表与购买协议', async () => {
+    const ns = await loadRestaurant();
+    const mall = ns.root.lookup('gamepb.mallpb');
+
+    const profilesReq = roundTrip(mall, 'GetMallProfilesRequest', { global_scene_id: 3 });
+    assert.equal(Number(profilesReq.global_scene_id), 3);
+    const profiles = roundTrip(mall, 'GetMallProfilesReply', {
+        mall_profiles: [
+            { id: 1, mall_type: 8, show_name: '餐厅礼包' },
+            { id: 2, mall_type: 9, show_name: '餐厅限时' },
+        ],
+    });
+    assert.equal(Number(profiles.mall_profiles[0].mall_type), 8);
+    assert.equal(profiles.mall_profiles[1].show_name, '餐厅限时');
+
+    assert.equal(hex(mall, 'GetMallListBySlotTypeRequest', { slot_type: 8, is_manual_open: true, global_scene_id: 3 }), '080810011803');
+    const list = roundTrip(mall, 'GetMallListBySlotTypeResponse', {
+        goods_list: [{
+            goods_id: 2026122801,
+            name: '10份小份外卖',
+            slot_type: 8,
+            reward_items: [{ id: 80041, count: 10 }],
+            price: { id: 1034, count: 84 },
+            purchase_limit: { limit_type: 4, bought_count: 2, limit_count: 5 },
+            is_available: true,
+            discount_text: '8.4折',
+            discount_price: 71,
+            promotion_end_time: 1800000000,
+        }],
+        refresh_countdown: 300,
+    });
+    const goods = list.goods_list[0];
+    assert.equal(Number(goods.goods_id), 2026122801);
+    assert.equal(Number(goods.reward_items[0].count), 10);
+    assert.equal(Number(goods.price.id), 1034);
+    assert.equal(Number(goods.purchase_limit.limit_count), 5);
+    assert.equal(Number(goods.discount_price), 71);
+
+    const buyReq = roundTrip(mall, 'PurchaseRequest', { goods_id: 2026122801, count: 2 });
+    assert.equal(Number(buyReq.goods_id), 2026122801);
+    assert.equal(Number(buyReq.count), 2);
+    const bought = roundTrip(mall, 'PurchaseResponse', {
+        goods_id: 2026122801,
+        success: true,
+        reward_items: [{ id: 80041, count: 20 }],
+        purchase_limit: { limit_type: 4, bought_count: 4, limit_count: 5 },
+    });
+    assert.equal(bought.success, true);
+    assert.equal(Number(bought.reward_items[0].count), 20);
+    assert.equal(Number(bought.purchase_limit.bought_count), 4);
+});
+
+test('餐厅开业大吉与爆单计划活动协议', async () => {
+    const ns = await loadRestaurant();
+    const activity = ns.root.lookup('gamepb.activitypb');
+
+    const taskReq = roundTrip(activity, 'RestaurantActivityOperateRequest', {
+        activity_id: 301,
+        operate_type: 82,
+        task_claim: { task_id: 1001 },
+    });
+    assert.equal(Number(taskReq.activity_id), 301);
+    assert.equal(Number(taskReq.operate_type), 82);
+    assert.equal(Number(taskReq.task_claim.task_id), 1001);
+
+    const tierReq = roundTrip(activity, 'RestaurantActivityOperateRequest', {
+        activity_id: 301,
+        operate_type: 83,
+        task_tier_claim: { tier_id: 3 },
+    });
+    assert.equal(Number(tierReq.task_tier_claim.tier_id), 3);
+
+    const passReq = roundTrip(activity, 'RestaurantActivityOperateRequest', {
+        activity_id: 222,
+        operate_type: 76,
+        growth_fund_claim: { tier_id: 4 },
+    });
+    assert.equal(Number(passReq.activity_id), 222);
+    assert.equal(Number(passReq.growth_fund_claim.tier_id), 4);
+
+    const body = roundTrip(activity, 'ActivityData', {
+        task: {
+            tier_points: 30,
+            tasks: [{ task_id: 1001, progress: 4, target: 4, status: 2, desc: '累计摆放4套桌椅', unlock_day: 1, reward: [{ id: 1036, count: 10 }] }],
+            tiers: [{ tier_id: 1, threshold: 10, status: 2, reward: [{ id: 80041, count: 1 }] }],
+        },
+    });
+    assert.equal(Number(body.task.tier_points), 30);
+    assert.equal(Number(body.task.tasks[0].task_id), 1001);
+    assert.equal(body.task.tasks[0].desc, '累计摆放4套桌椅');
+    assert.equal(Number(body.task.tiers[0].threshold), 10);
+
+    const claimReply = roundTrip(activity, 'ActivityOperateReply', {
+        task_claim: { claimed_task_ids: [1001], awards: [{ id: 1036, count: 10 }] },
+        task_tier_claim: { claimed_tier_ids: [1], awards: [{ id: 80041, count: 1 }] },
+        growth_fund_claim: { claimed_tier_ids: [4], awards: [{ id: 1036, count: 20 }], claimed_tiers: [{ group_id: 1, tier_id: 4 }] },
+    });
+    assert.equal(Number(claimReply.task_claim.claimed_task_ids[0]), 1001);
+    assert.equal(Number(claimReply.task_tier_claim.awards[0].id), 80041);
+    assert.equal(Number(claimReply.growth_fund_claim.claimed_tiers[0].group_id), 1);
+    assert.equal(Number(claimReply.growth_fund_claim.awards[0].count), 20);
+
+    const fund = roundTrip(activity, 'ActivityData', {
+        growth_fund: {
+            unlocked: false,
+            score: 150,
+            level: 4,
+            groups: [{ group_id: 1, unlocked: true, level: 4, has_claimable_reward: true, tiers: [{ tier_id: 4, free_reward: [{ id: 1036, count: 20 }], reached: true, claimable: true }] }],
+            tiers: [{ tier_id: 4, group_id: 1, free_reward: [{ id: 1036, count: 20 }], reached: true, claimable: true }],
+        },
+    });
+    assert.equal(Number(fund.growth_fund.score), 150);
+    assert.equal(Number(fund.growth_fund.level), 4);
+    assert.equal(Number(fund.growth_fund.groups[0].tiers[0].tier_id), 4);
+    assert.equal(Number(fund.growth_fund.tiers[0].free_reward[0].id), 1036);
 });

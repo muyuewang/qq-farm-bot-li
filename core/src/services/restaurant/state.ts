@@ -35,8 +35,10 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     const needEmploy = view === 'work';
     const needTasks = view === 'overview' || view === 'personal';
     const needStudy = view === 'overview' || view === 'recipes';
-    const needBag = view === 'overview' || view === 'recipes' || view === 'personal';
+    const needBag = view === 'overview' || view === 'recipes' || view === 'personal' || view === 'mall' || view === 'warehouse';
     const needBuild = view === 'personal';
+    const needMall = view === 'mall';
+    const needActivities = view === 'overview';
 
     const recipeResult = needRecipes ? await optional('菜谱进度', () => rpc('recipeAll')) : { ok: true, data: null };
     const employResult = needEmploy ? await optional('员工概览', () => rpc('employOverview')) : { ok: true, data: null };
@@ -48,6 +50,34 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     const buildResult = needBuild ? await optional('装修仓库', () => rpc('buildInventory')) : { ok: true, data: null };
     const limitResult = needBuild ? await optional('装修上限', () => rpc('furnitureLimits')) : { ok: true, data: null };
     const learnersResult = view === 'personal' ? await optional('偷师收益', () => rpc('hostLearners')) : { ok: true, data: null };
+    const activityResult = needActivities ? await optional('餐厅活动', () => rpc('activityList', { game_scene_id: 3 })) : { ok: true, data: null };
+    const activities = activityResult.ok ? model.mapRestaurantActivities(activityResult.data) : { opening: null, battlePass: null };
+    const mallResult: any = needMall ? await optional('餐厅商城', async () => {
+        let profilesReply: any = null;
+        try {
+            profilesReply = await rpc('mallProfiles', { global_scene_id: 3 });
+        } catch { /* 旧版可只尝试餐厅固定两个商城页签 */ }
+        const profiles = model.mapMallProfiles(profilesReply);
+        const tabs: any[] = [];
+        for (const profile of profiles) {
+            const tab: any = { ...profile, products: [], refreshSec: 0, refreshAtMs: 0, error: '' };
+            try {
+                const reply = await rpc('mallList', {
+                    slot_type: profile.slotType,
+                    is_manual_open: true,
+                    global_scene_id: 3,
+                });
+                const list = model.mapMallList(reply, profile.slotType);
+                tab.products = list.products;
+                tab.refreshSec = list.refreshSec;
+                tab.refreshAtMs = list.refreshAtMs;
+            } catch (cause: any) {
+                tab.error = String(cause?.message || cause || '读取失败');
+            }
+            tabs.push(tab);
+        }
+        return { profiles, tabs };
+    }) : { ok: true, data: null };
 
     const recipeOverview = recipeResult.ok ? model.mapRecipeOverview(recipeResult.data) : null;
     const recipesReply = recipeOverview;
@@ -110,6 +140,12 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
         studyError: studyResult.ok ? '' : studyResult.error,
         bag: bagResult.ok ? model.mapBag(bagResult.data, 3) : { capacity: 0, usedSlots: 0, items: [] },
         bagError: bagResult.ok ? '' : bagResult.error,
+        mall: mallResult.ok && mallResult.data
+            ? { profiles: mallResult.data.profiles || [], tabs: mallResult.data.tabs || [], error: '' }
+            : { profiles: [], tabs: [], error: mallResult.ok ? '' : mallResult.error },
+        opening: activities.opening || null,
+        battlePass: activities.battlePass || null,
+        activityError: activityResult.ok ? '' : activityResult.error,
         build: buildResult.ok ? model.mapBuildInventory(buildResult.data) : { owned: [], items: [], categories: ['全部', '基础设施', '摆件', '墙饰', '地毯'] },
         buildError: buildResult.ok ? '' : buildResult.error,
         furnitureLimits: limits,

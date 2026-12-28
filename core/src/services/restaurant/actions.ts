@@ -22,6 +22,12 @@ const LABELS: Record<string, string> = {
     visitFriend: '查看好友餐厅',
     previewLayout: '预览装修布局',
     saveLayout: '保存装修布局',
+    buyMallGoods: '购买餐厅商城商品',
+    claimOpeningTask: '领取开业大吉任务奖励',
+    claimOpeningTier: '领取开业大吉阶段奖励',
+    claimOpeningAll: '一键领取开业大吉奖励',
+    claimBattlePass: '领取爆单计划奖励',
+    claimBattlePassAll: '一键领取爆单计划奖励',
 };
 
 function intValue(value: any, label: string, min = 0, max = Number.MAX_SAFE_INTEGER): number {
@@ -34,6 +40,21 @@ function gidValue(value: any): string {
     const gid = String(value ?? '').trim();
     if (!gid || !/^\d{1,20}$/.test(gid)) throw error('RESTAURANT_INVALID_INPUT', '好友 GID 无效');
     return gid;
+}
+
+function mergeRewards(list: any[]): any[] {
+    const map = new Map<number, any>();
+    for (const item of list) {
+        if (!item || !item.itemId) continue;
+        const prev = map.get(item.itemId);
+        if (prev) {
+            prev.amount += item.amount;
+            prev.amountText = String(prev.amount);
+        } else {
+            map.set(item.itemId, { ...item });
+        }
+    }
+    return Array.from(map.values());
 }
 
 function snapshotCosts(reply: any): any[] {
@@ -314,6 +335,131 @@ async function operate(action: string, input: any = {}): Promise<any> {
             notice = `装修已保存，共摆放 ${placements.length} 件${costs.length ? `，消耗 ${costText(costs)}` : ''}`;
             event = 'restaurant_layout_save';
             completed = placements.length;
+            break;
+        }
+        case 'buyMallGoods': {
+            const goodsId = intValue(payload.goodsId ?? payload.goods_id ?? payload.productId ?? payload.product_id ?? payload.id, '商品', 1);
+            let buyNum = intValue(payload.count ?? payload.buyNum ?? payload.buy_num ?? 1, '购买数量', 1, 999);
+            const requestedSlot = Number(payload.slotType ?? payload.slot_type ?? 0);
+            const slots = Number.isSafeInteger(requestedSlot) && requestedSlot > 0 ? [requestedSlot] : [8, 9];
+            let product: any = null;
+            let productSlot = 0;
+            for (const slotType of slots) {
+                let reply: any;
+                try {
+                    reply = await rpc('mallList', { slot_type: slotType, is_manual_open: true, global_scene_id: 3 });
+                } catch {
+                    continue;
+                }
+                const list = model.mapMallList(reply, slotType);
+                const found = list.products.find((p: any) => p.productId === goodsId);
+                if (found) {
+                    product = found;
+                    productSlot = slotType;
+                    break;
+                }
+            }
+            if (!product) throw error('RESTAURANT_MALL_PRODUCT_NOT_FOUND', '餐厅商城商品不存在或已下架');
+            if (!product.canBuy) throw error('RESTAURANT_MALL_UNAVAILABLE', product.unavailableReason || '商品当前不可购买');
+            if (product.isFree) buyNum = 1;
+            if (product.remaining !== null && buyNum > product.remaining) {
+                throw error('RESTAURANT_MALL_LIMIT', `该商品剩余可购 ${product.remaining} 份`);
+            }
+            const reply = await rpc('mallBuy', { goods_id: goodsId, count: buyNum }, true);
+            if (reply.success !== true) throw error('RESTAURANT_MALL_BUY_FAILED', '商城未确认购买成功，请刷新核对');
+            rewards = model.mapItemChanges(reply.reward_items || product.rewards || []);
+            if (!product.isFree && product.price?.itemId > 0) {
+                costs = [{
+                    itemId: product.price.itemId,
+                    name: product.price.name,
+                    amount: Number(product.price.count || 0) * buyNum,
+                    amountText: String(Number(product.price.count || 0) * buyNum),
+                    icon: product.price.icon,
+                }];
+            }
+            notice = product.isFree
+                ? `已领取 ${product.name} ×${buyNum}${rewards.length ? `，获得 ${rewards.map((r: any) => `${r.name} ×${r.amount}`).join('、')}` : ''}`
+                : `已购买 ${product.name} ×${buyNum}${costs.length ? `，消耗 ${costText(costs)}` : ''}${rewards.length ? `，获得 ${rewards.map((r: any) => `${r.name} ×${r.amount}`).join('、')}` : ''}`;
+            event = 'restaurant_mall_buy';
+            completed = buyNum;
+            void productSlot;
+            break;
+        }
+        case 'claimOpeningTask':
+        case 'claimOpeningTier':
+        case 'claimOpeningAll': {
+            const list = await rpc('activityList', { game_scene_id: 3 });
+            const opening = model.mapOpeningActivity(list);
+            if (!opening) throw error('RESTAURANT_ACTIVITY_NOT_FOUND', '未找到开业大吉活动');
+            const targets = action === 'claimOpeningAll'
+                ? [
+                    ...opening.tasks.filter((t: any) => t.canClaim).map((t: any) => ({ kind: 'task', id: t.taskId })),
+                    ...opening.tiers.filter((t: any) => t.canClaim).map((t: any) => ({ kind: 'tier', id: t.tierId })),
+                ]
+                : action === 'claimOpeningTask'
+                    ? [{ kind: 'task', id: intValue(payload.taskId ?? payload.task_id, '任务', 1) }]
+                    : [{ kind: 'tier', id: intValue(payload.tierId ?? payload.tier_id, '阶段奖励', 1) }];
+            if (!targets.length) throw error('RESTAURANT_NOTHING_TO_CLAIM', '暂无可领取的开业大吉奖励');
+            let claimed = 0;
+            let lastError: any = null;
+            for (const target of targets) {
+                try {
+                    const reply = target.kind === 'task'
+                        ? await rpc('activityOperate', {
+                            activity_id: opening.activityId,
+                            operate_type: 82,
+                            task_claim: { task_id: target.id },
+                        }, true)
+                        : await rpc('activityOperate', {
+                            activity_id: opening.activityId,
+                            operate_type: 83,
+                            task_tier_claim: { tier_id: target.id },
+                        }, true);
+                    const awardRaw = target.kind === 'task' ? reply?.task_claim?.awards : reply?.task_tier_claim?.awards;
+                    rewards.push(...model.mapItemChanges(awardRaw || []));
+                    claimed += 1;
+                } catch (err) {
+                    lastError = err;
+                    if (targets.length === 1) throw err;
+                }
+            }
+            if (!claimed && lastError) throw lastError;
+            rewards = mergeRewards(rewards);
+            notice = `已领取开业大吉奖励 ${claimed} 项${rewards.length ? `，获得 ${rewards.map((r: any) => `${r.name} ×${r.amount}`).join('、')}` : ''}`;
+            event = 'restaurant_activity_claim';
+            completed = claimed;
+            break;
+        }
+        case 'claimBattlePass':
+        case 'claimBattlePassAll': {
+            const list = await rpc('activityList', { game_scene_id: 3 });
+            const battlePass = model.mapBattlePassActivity(list);
+            if (!battlePass) throw error('RESTAURANT_ACTIVITY_NOT_FOUND', '未找到爆单计划活动');
+            const tierIds = action === 'claimBattlePassAll'
+                ? battlePass.claimableTierIds
+                : [intValue(payload.tierId ?? payload.tier_id, '奖励等级', 1)];
+            if (!tierIds.length) throw error('RESTAURANT_NOTHING_TO_CLAIM', '暂无可领取的爆单计划奖励');
+            let claimed = 0;
+            let lastError: any = null;
+            for (const tierId of tierIds) {
+                try {
+                    const reply = await rpc('activityOperate', {
+                        activity_id: battlePass.activityId,
+                        operate_type: 76,
+                        growth_fund_claim: { tier_id: tierId },
+                    }, true);
+                    rewards.push(...model.mapItemChanges(reply?.growth_fund_claim?.awards || []));
+                    claimed += 1;
+                } catch (err) {
+                    lastError = err;
+                    if (tierIds.length === 1) throw err;
+                }
+            }
+            if (!claimed && lastError) throw lastError;
+            rewards = mergeRewards(rewards);
+            notice = `已领取爆单计划奖励 ${claimed} 档${rewards.length ? `，获得 ${rewards.map((r: any) => `${r.name} ×${r.amount}`).join('、')}` : ''}`;
+            event = 'restaurant_battle_pass_claim';
+            completed = claimed;
             break;
         }
         default:

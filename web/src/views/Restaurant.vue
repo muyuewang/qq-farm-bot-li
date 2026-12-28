@@ -6,9 +6,11 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import PageTabs from '@/components/PageTabs.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
+import RunLogCard from '@/components/RunLogCard.vue'
 import catalogData from '@/data/restaurantCatalog.json'
-import { useAccountStore } from '@/stores/account'
+import { getPlatformLabel, useAccountStore } from '@/stores/account'
 import { useRestaurantStore, type RestaurantSection } from '@/stores/restaurant'
+import { useStatusStore } from '@/stores/status'
 import { useToastStore } from '@/stores/toast'
 
 interface SectionTab { key: RestaurantSection, label: string, icon: string, path: string }
@@ -17,6 +19,8 @@ const TABS: SectionTab[] = [
   { key: 'overview', label: '概览', icon: 'i-carbon-dashboard', path: '/restaurant' },
   { key: 'personal', label: '个人', icon: 'i-carbon-sprout', path: '/restaurant/personal' },
   { key: 'recipes', label: '菜谱', icon: 'i-carbon-book', path: '/restaurant/recipes' },
+  { key: 'warehouse', label: '仓库', icon: 'i-carbon-cube', path: '/restaurant/warehouse' },
+  { key: 'mall', label: '商城', icon: 'i-carbon-shopping-cart', path: '/restaurant/mall' },
   { key: 'work', label: '工作', icon: 'i-carbon-user-multiple', path: '/restaurant/work' },
   { key: 'friends', label: '好友', icon: 'i-carbon-user-avatar', path: '/restaurant/friends' },
 ]
@@ -39,7 +43,10 @@ const router = useRouter()
 const toast = useToastStore()
 const restaurant = useRestaurantStore()
 const { state, loading, busy, error, notice, visit, layoutPreview } = storeToRefs(restaurant)
-const { currentAccountId } = storeToRefs(useAccountStore())
+const accountStore = useAccountStore()
+const { currentAccountId, currentAccount } = storeToRefs(accountStore)
+const { status, currentAccountConnected: isOnline } = storeToRefs(useStatusStore())
+const failedAvatar = ref('')
 
 const section = computed<RestaurantSection>(() => {
   const raw = route.meta.restaurantSection as RestaurantSection | undefined
@@ -63,6 +70,94 @@ const buildCategory = ref('全部')
 const selectedFurniture = ref<any>(null)
 const placementForm = reactive({ zoneId: 102, x: 8, y: 8, direction: 1 })
 const trialSelections = reactive<Record<number, number[]>>({})
+const mallSlot = ref<number>(8)
+const mallQuantities = reactive<Record<number, string>>({})
+
+const displayName = computed(() => {
+  const account = currentAccount.value
+  const live = String(status.value?.accountId || '') === String(account?.id || '') ? status.value?.status?.name : ''
+  return live || account?.nick || account?.name || '我的餐厅'
+})
+const avatar = computed(() => {
+  const account = currentAccount.value
+  const live = String(status.value?.accountId || '') === String(account?.id || '') ? String(status.value?.status?.avatarUrl || '').trim() : ''
+  return live || String(account?.avatar || '').trim()
+})
+const platformLabel = computed(() => getPlatformLabel(currentAccount.value?.platform))
+watch(avatar, () => { failedAvatar.value = '' })
+const claimableTasks = computed(() => (state.value?.tasks || []).filter((t: any) => t.canClaim).length)
+const ITEM_EMOJI: Record<string, string> = { '1004': '💎', '1034': '🪙', '1035': '⏱️', '1036': '🎫', '80041': '🥡' }
+const assetTiles = computed(() => [1034, 1036, 1004, 1035].map((id) => {
+  const found = (state.value?.bag?.items || []).find((item: any) => Number(item.itemId) === id)
+  const count = Number(found?.count || 0)
+  return {
+    id,
+    name: found?.name || itemName(id),
+    count,
+    display: id === 1035 ? formatDurationSec(count) : fmt(count),
+    icon: found?.icon || itemIcon(id),
+    emoji: ITEM_EMOJI[String(id)] || '📦',
+  }
+}))
+const mallBalances = computed(() => assetTiles.value.filter(item => item.id !== 1035))
+const opening = computed(() => state.value?.opening || null)
+const battlePass = computed(() => state.value?.battlePass || null)
+const openingTierMax = computed(() => Math.max(1, ...(opening.value?.tiers || []).map((t: any) => Number(t.threshold || 0))))
+const openingStarPercent = computed(() => Math.min(100, Math.round(Number(opening.value?.tierPoints || 0) / openingTierMax.value * 100)))
+const battleScoreMax = computed(() => {
+  const pass = battlePass.value
+  if (!pass)
+    return 1
+  const tiers = pass.tiers || []
+  const reachedTier = tiers.filter((t: any) => Number(t.tierId) <= Number(pass.level || 0)).pop()
+  const nextTier = tiers.find((t: any) => Number(t.tierId) > Number(pass.level || 0))
+  const base = Number(reachedTier?.threshold || 0)
+  const target = Number(nextTier?.threshold || 0)
+  return target > base ? target - base : Math.max(1, Number(pass.score || 0), 1)
+})
+const battleScorePercent = computed(() => {
+  const pass = battlePass.value
+  if (!pass)
+    return 0
+  const tiers = pass.tiers || []
+  const reachedTier = tiers.filter((t: any) => Number(t.tierId) <= Number(pass.level || 0)).pop()
+  const nextTier = tiers.find((t: any) => Number(t.tierId) > Number(pass.level || 0))
+  const base = Number(reachedTier?.threshold || 0)
+  const target = Number(nextTier?.threshold || 0)
+  if (target > base)
+    return Math.min(100, Math.max(0, Math.round((Number(pass.score || 0) - base) / (target - base) * 100)))
+  return 100
+})
+const battleScoreText = computed(() => {
+  const pass = battlePass.value
+  if (!pass)
+    return ''
+  const tiers = pass.tiers || []
+  const reachedTier = tiers.filter((t: any) => Number(t.tierId) <= Number(pass.level || 0)).pop()
+  const nextTier = tiers.find((t: any) => Number(t.tierId) > Number(pass.level || 0))
+  const base = Number(reachedTier?.threshold || 0)
+  const target = Number(nextTier?.threshold || 0)
+  if (target > base)
+    return `${Math.max(0, Number(pass.score || 0) - base)}/${target - base}`
+  return fmt(pass.score)
+})
+const overviewStats = computed(() => [
+  { key: 'slots', label: '在售菜品', value: `${(state.value?.slots || []).filter((slot: any) => slot.active && slot.dishId > 0).length} 道` },
+  { key: 'orders', label: '当前订单', value: `${state.value?.orders?.length || 0} 单` },
+  { key: 'recipes', label: '已掌握菜谱', value: `${masteredRecipes.value.length} 道` },
+  { key: 'employees', label: '店铺员工', value: `${state.value?.employees?.length || 0} 人` },
+  { key: 'warehouse', label: '餐厅仓库', value: `${state.value?.bag?.usedSlots || 0}/${state.value?.bag?.capacity || '—'}` },
+  { key: 'study', label: '偷师进行中', value: `${activeDispatches.value.length} 个` },
+])
+const overviewTodo = computed(() => [
+  { label: '待补货', value: lowStockSlots.value.length, icon: 'i-carbon-inventory-management text-amber-500' },
+  { label: '待领任务', value: claimableTasks.value, icon: 'i-carbon-task text-primary' },
+  { label: '偷师进行中', value: activeDispatches.value.length, icon: 'i-carbon-education text-sky-500' },
+  { label: '可清理垃圾', value: state.value?.social?.trashes?.length || 0, icon: 'i-carbon-clean text-violet-400' },
+])
+const mallTabs = computed<any[]>(() => state.value?.mall?.tabs || [])
+const activeMallTab = computed<any>(() => mallTabs.value.find((tab: any) => Number(tab.slotType) === Number(mallSlot.value)) || mallTabs.value[0] || null)
+const mallProducts = computed<any[]>(() => activeMallTab.value?.products || [])
 
 const lowStockSlots = computed(() => (state.value?.slots || []).filter((slot: any) => slot.active && slot.dishId > 0 && slot.maxStock > 0 && slot.stock < slot.maxStock))
 const masteredRecipes = computed(() => (state.value?.recipes || []).filter((recipe: any) => recipe.status === 2))
@@ -137,6 +232,8 @@ watch(state, (next) => {
     if (candidate.hireable && !(candidate.staffCfgId in hireRoles))
       hireRoles[candidate.staffCfgId] = Number(candidate.workingJob || 2)
   }
+  if (Array.isArray(next.mall?.tabs) && next.mall.tabs.length && !next.mall.tabs.some((tab: any) => Number(tab.slotType) === Number(mallSlot.value)))
+    mallSlot.value = Number(next.mall.tabs[0].slotType || 8)
   detailDish.value = null
   selectedFurniture.value = null
   restaurant.clearLayoutPreview()
@@ -242,6 +339,85 @@ function claimTask(task: any) {
   if (!task?.canClaim)
     return
   void act('claimTask', { taskId: task.taskId })
+}
+function claimOpeningTask(task: any) {
+  if (!task?.canClaim)
+    return
+  void act('claimOpeningTask', { taskId: task.taskId })
+}
+function claimOpeningTier(tier: any) {
+  if (!tier?.canClaim)
+    return
+  void act('claimOpeningTier', { tierId: tier.tierId })
+}
+function claimOpeningAll() {
+  if (!(opening.value?.claimableTaskCount || opening.value?.claimableTierCount))
+    return
+  void act('claimOpeningAll')
+}
+function claimBattlePass(tier: any) {
+  if (!tier?.canClaim)
+    return
+  void act('claimBattlePass', { tierId: tier.tierId })
+}
+function claimBattlePassAll() {
+  if (!battlePass.value?.claimableCount)
+    return
+  void act('claimBattlePassAll')
+}
+function formatDurationSec(raw: unknown): string {
+  const total = Math.max(0, Math.floor(Number(raw) || 0))
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  const seconds = total % 60
+  return `${hours}时${minutes}分${seconds}秒`
+}
+function currencyEmoji(id: unknown): string {
+  return ITEM_EMOJI[String(Number(id || 0))] || '🪙'
+}
+function unlockLabel(recipe: any): string {
+  const level = Number(recipe?.level || 1)
+  const current = Number(state.value?.info?.level || 0)
+  if (Number(recipe?.status) === 3 || level > current)
+    return `需餐厅${level}级`
+  return `Lv.${level} 解锁`
+}
+function switchMallTab(slotType: number) {
+  if (busy.value || Number(slotType) === Number(mallSlot.value))
+    return
+  mallSlot.value = Number(slotType)
+}
+function mallQuantity(product: any): number {
+  const max = product?.remaining === null || product?.remaining === undefined ? 999 : Math.max(1, Number(product.remaining))
+  const raw = mallQuantities[product.productId]
+  const n = raw === undefined || raw === '' ? 1 : Math.floor(Number(raw) || 1)
+  return Math.min(max, Math.max(1, n))
+}
+function buyMallProduct(product: any) {
+  if (!product?.canBuy) {
+    toast.warning(product?.unavailableReason || '该商品当前不可购买')
+    return
+  }
+  void act('buyMallGoods', {
+    slotType: Number(activeMallTab.value?.slotType || mallSlot.value),
+    goodsId: product.productId,
+    count: product.isFree ? 1 : mallQuantity(product),
+  })
+}
+function mallButtonText(product: any): string {
+  if (!product?.isFree)
+    return '购买'
+  if (product.isOwned || product.remaining === 0)
+    return '已领取'
+  if (product.share?.shareOnly && product.share?.status !== 2)
+    return '需先分享'
+  return '免费领取'
+}
+function productIcon(product: any): string {
+  const pic = String(product?.pic || '').trim()
+  if (pic && /^(https?:)?\/\//.test(pic))
+    return pic
+  return product?.rewards?.[0]?.icon || ''
 }
 function recallStudy(d: any) {
   void act('recallStudy', { dispatchId: d.dispatchId })
@@ -386,6 +562,8 @@ function hasBuildItem(category: string) {
 }
 </script>
 
+<style scoped src="@/styles/overview.css"></style>
+
 <template>
   <div class="page-stack restaurant-page">
     <PageTabs :value="section" @update:value="selectSection">
@@ -442,43 +620,173 @@ function hasBuildItem(category: string) {
 
         <!-- 概览 -->
         <template v-if="section === 'overview'">
-          <section class="rest-grid rest-grid--hero">
-            <div class="rest-card rest-hero">
-              <div class="rest-hero__head">
-                <div>
-                  <div class="rest-kicker">我的餐厅</div>
-                  <div class="rest-hero__title">
-                    <h2>{{ state.info.name }}</h2>
-                    <span class="rest-badge">Lv.{{ state.info.level }}</span>
+          <div class="overview-band">
+            <div class="overview-grid">
+              <!-- 账号与餐厅信息 -->
+              <section class="ov-card ov-account">
+                <div class="ov-account__head">
+                  <div class="ov-avatar" :class="{ 'is-online': isOnline }">
+                    <img v-if="avatar && avatar !== failedAvatar" :key="avatar" :src="avatar" alt="" @error="failedAvatar = avatar">
+                    <span v-else class="i-carbon-user-avatar" />
+                    <i class="ov-avatar__dot" />
                   </div>
-                  <div class="rest-hero__meta">{{ state.cuisineName }} · 经验 {{ fmt(state.info.exp) }}</div>
+                  <div class="min-w-0 flex-1">
+                    <div class="ov-account__name-row">
+                      <strong class="ov-account__name" :title="displayName">{{ displayName }}</strong>
+                      <span class="ov-level">餐厅 Lv.{{ state.info.level }}</span>
+                    </div>
+                    <div class="ov-presence">
+                      <span class="ov-presence__state" :class="isOnline ? 'is-online' : 'is-offline'">{{ isOnline ? '在线' : '离线' }}</span>
+                      <span class="ov-presence__item"><span class="i-carbon-store" />{{ state.info.name }}</span>
+                      <span class="ov-presence__item">{{ state.cuisineName }}</span>
+                      <span v-if="platformLabel" class="ov-presence__item">{{ platformLabel }}</span>
+                    </div>
+                  </div>
+                  <NButton circle quaternary :loading="loading || busy" title="刷新餐厅" aria-label="刷新餐厅" @click="reload">
+                    <template #icon><span class="i-carbon-renew" /></template>
+                  </NButton>
                 </div>
-                <div class="rest-hero__medal">🍽️</div>
-              </div>
-              <div class="decor-progress">
-                <div class="decor-progress__head">
-                  <span>装修评分</span>
-                  <b>{{ fmt(state.decor.score) }} / {{ fmt(state.decor.nextLevelScore) }}</b>
+
+                <div class="ov-exp">
+                  <div class="ov-exp__labels">
+                    <span>装修评分</span>
+                    <span class="ov-exp__value">{{ fmt(state.decor.score) }} / {{ fmt(state.decor.nextLevelScore) }}<b>{{ decorPercent }}%</b></span>
+                  </div>
+                  <div class="ov-exp__track">
+                    <div class="ov-exp__bar" :style="{ width: `${decorPercent}%` }" />
+                  </div>
                 </div>
-                <div class="decor-progress__bar"><div :style="{ width: `${decorPercent}%` }" /></div>
-                <div class="rest-muted-text">装修等级 {{ state.decor.level }} · 距下一档还需 {{ fmt(Math.max(0, state.decor.nextLevelScore - state.decor.score)) }} 评分</div>
+
+                <div class="ov-account__foot">
+                  <span>当前经验 <b>{{ fmt(state.info.exp) }}</b> · 装修等级 <b>{{ state.decor.level }}</b></span>
+                  <span>{{ state.info.createdAtMs ? `开店时间 ${new Date(state.info.createdAtMs).toLocaleDateString('zh-CN')}` : '餐厅经营中' }} · 距下一装修档还需 {{ fmt(Math.max(0, state.decor.nextLevelScore - state.decor.score)) }} 评分</span>
+                </div>
+              </section>
+
+              <!-- 餐厅资产 -->
+              <section class="ov-card">
+                <h3 class="ov-card__title">货币总览</h3>
+                <div class="ov-tiles">
+                  <div v-for="item in assetTiles" :key="item.id" class="ov-tile">
+                    <span class="ov-tile__label">
+                      <img v-if="item.icon && !failedImages[`asset-${item.id}`]" class="ov-tile__img" :src="item.icon" :alt="item.name" @error="failedImages[`asset-${item.id}`] = true">
+                      <span v-else class="ov-tile__emoji">{{ item.emoji }}</span>
+                      {{ item.name }}
+                    </span>
+                    <strong class="ov-tile__value" :title="item.display">{{ item.display }}</strong>
+                  </div>
+                </div>
+              </section>
+
+              <!-- 经营速览 -->
+              <section class="ov-card">
+                <h3 class="ov-card__title">经营速览</h3>
+                <div class="ov-tiles">
+                  <div v-for="item in overviewStats" :key="item.key" class="ov-tile">
+                    <span class="ov-tile__label">{{ item.label }}</span>
+                    <strong class="ov-tile__value">{{ item.value }}</strong>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+
+          <div v-if="state.activityError" class="rest-alert rest-alert--error">
+            <span>活动数据读取失败：{{ state.activityError }}</span>
+            <NButton size="tiny" :loading="loading || busy" @click="reload">重试</NButton>
+          </div>
+
+          <!-- 开业大吉 -->
+          <section v-if="opening" class="rest-card activity-card">
+            <div class="rest-card__head">
+              <div>
+                <div class="rest-kicker">餐厅七日签到</div>
+                <h3 class="rest-card__title">开业大吉 <small>星点 {{ fmt(opening.tierPoints) }}/{{ fmt(openingTierMax) }} · 可领 {{ opening.claimableTaskCount + opening.claimableTierCount }} 项</small></h3>
               </div>
-              <div class="rest-actions">
-                <NButton type="primary" :loading="busy" :disabled="!lowStockSlots.length" @click="act('restock', { all: true })">一键补货</NButton>
-                <NButton :loading="busy" @click="act('cleanTrash', { gid: '' })">清理自家垃圾</NButton>
-                <NButton :disabled="loading || busy" @click="reload">刷新</NButton>
+              <NButton size="small" type="primary" :loading="busy" :disabled="!opening.claimableTaskCount && !opening.claimableTierCount" @click="claimOpeningAll">一键领取</NButton>
+            </div>
+            <div class="activity-progress"><div :style="{ width: `${openingStarPercent}%` }" /></div>
+            <div v-if="opening.tiers.length" class="opening-tiers">
+              <div v-for="tier in opening.tiers" :key="tier.tierId" class="opening-tier" :class="{ 'opening-tier--claimed': tier.claimed, 'opening-tier--ready': tier.canClaim }">
+                <span class="opening-tier__icon">{{ tier.claimed ? '✅' : '🎁' }}</span>
+                <b>{{ fmt(tier.threshold) }} 星</b>
+                <div class="task-row__rewards">
+                  <span v-for="r in tier.rewards" :key="`${tier.tierId}:${r.itemId}`" class="reward-chip">
+                    <img v-if="itemIcon(r.itemId) && !failedImages[`item-${r.itemId}`]" :src="itemIcon(r.itemId)" :alt="r.name" @error="failedImages[`item-${r.itemId}`] = true">
+                    {{ r.name }}×{{ fmt(r.amount) }}
+                  </span>
+                </div>
+                <NButton v-if="tier.canClaim" size="tiny" type="primary" :loading="busy" @click="claimOpeningTier(tier)">领取</NButton>
+                <span v-else class="rest-tag" :class="{ 'rest-tag--muted': !tier.claimed }">{{ tier.claimed ? '已领取' : (tier.locked ? '未达成' : '待达成') }}</span>
               </div>
             </div>
+            <div v-if="!opening.tasks.length" class="rest-empty">暂无可展示的开业大吉任务</div>
+            <div v-else class="task-list">
+              <div v-for="task in opening.tasks" :key="task.taskId" class="task-row">
+                <div class="task-row__main">
+                  <b><span v-if="task.unlockDay" class="rest-tag rest-tag--muted">第{{ task.unlockDay }}天</span> {{ task.desc || `任务 #${task.taskId}` }}</b>
+                  <div class="task-row__progress">
+                    <div class="decor-progress__bar"><div :style="{ width: `${Math.min(100, task.target ? task.progress / task.target * 100 : 0)}%` }" /></div>
+                    <span>{{ fmt(task.progress) }}/{{ fmt(task.target) }}</span>
+                  </div>
+                </div>
+                <div class="task-row__rewards">
+                  <span v-for="r in task.rewards" :key="`o-${task.taskId}:${r.itemId}`" class="reward-chip">
+                    <img v-if="itemIcon(r.itemId) && !failedImages[`item-${r.itemId}`]" :src="itemIcon(r.itemId)" :alt="r.name" @error="failedImages[`item-${r.itemId}`] = true">
+                    {{ r.name }}×{{ fmt(r.amount) }}
+                  </span>
+                </div>
+                <NButton v-if="task.canClaim" size="small" type="primary" :loading="busy" @click="claimOpeningTask(task)">领取</NButton>
+                <span v-else-if="task.claimed" class="rest-tag rest-tag--muted">已领取</span>
+                <span v-else class="rest-tag rest-tag--muted">{{ task.locked ? '未解锁' : '进行中' }}</span>
+              </div>
+            </div>
+          </section>
 
-            <div class="rest-card">
-              <h3 class="rest-card__title">经营速览</h3>
-              <div class="stat-grid">
-                <div><span>在售菜品</span><b>{{ state.slots.filter((slot: any) => slot.active && slot.dishId > 0).length }} 道</b></div>
-                <div><span>当前订单</span><b>{{ state.orders.length }} 单</b></div>
-                <div><span>已掌握菜谱</span><b>{{ masteredRecipes.length }} 道</b></div>
-                <div><span>店铺员工</span><b>{{ state.employees.length }} 人</b></div>
-                <div><span>餐厅仓库</span><b>{{ state.bag.usedSlots }}/{{ state.bag.capacity || '—' }}</b></div>
-                <div><span>偷师进行中</span><b>{{ activeDispatches.length }} 个</b></div>
+          <!-- 爆单计划 -->
+          <section v-if="battlePass" class="rest-card activity-card battle-pass-card">
+            <div class="rest-card__head">
+              <div>
+                <div class="rest-kicker">餐厅成长基金</div>
+                <h3 class="rest-card__title">爆单计划 <small>Lv.{{ battlePass.level }} · {{ battleScoreText }} 积分 · 可领 {{ battlePass.claimableCount }} 档</small></h3>
+              </div>
+              <NButton size="small" type="primary" :loading="busy" :disabled="!battlePass.claimableCount" @click="claimBattlePassAll">一键领取</NButton>
+            </div>
+            <div class="activity-progress"><div :style="{ width: `${battleScorePercent}%` }" /></div>
+            <div class="rest-muted-text">当前积分 {{ fmt(battlePass.score) }}{{ battlePass.scoreItemName ? ` · 积分道具：${battlePass.scoreItemName}` : '' }}{{ battlePass.unlocked ? ' · 已解锁进阶奖励' : ' · 进阶奖励未解锁' }}</div>
+            <div v-if="!battlePass.tiers.length" class="rest-empty">暂无可展示的爆单计划奖励</div>
+            <div v-else class="bp-tier-grid">
+              <div v-for="tier in battlePass.tiers" :key="`${tier.groupId}:${tier.tierId}`" class="bp-tier" :class="{ 'bp-tier--ready': tier.canClaim, 'bp-tier--claimed': tier.freeClaimed && (tier.paidClaimed || !battlePass.unlocked) }">
+                <div class="bp-tier__head">
+                  <b>Lv.{{ tier.tierId }}</b>
+                  <span v-if="tier.canClaim" class="rest-tag rest-tag--warn">可领取</span>
+                  <span v-else-if="tier.freeClaimed || tier.paidClaimed" class="rest-tag rest-tag--muted">已领取</span>
+                  <span v-else class="rest-tag rest-tag--muted">未达成</span>
+                </div>
+                <div class="bp-tier__row">
+                  <span class="bp-tier__label">免费</span>
+                  <div class="task-row__rewards">
+                    <span v-for="r in tier.freeRewards" :key="`bf-${tier.tierId}:${r.itemId}`" class="reward-chip">
+                      <img v-if="itemIcon(r.itemId) && !failedImages[`item-${r.itemId}`]" :src="itemIcon(r.itemId)" :alt="r.name" @error="failedImages[`item-${r.itemId}`] = true">
+                      {{ r.name }}×{{ fmt(r.amount) }}
+                    </span>
+                    <span v-if="!tier.freeRewards.length" class="rest-muted-text">—</span>
+                  </div>
+                  <span v-if="tier.freeClaimed" class="rest-muted-text">已领</span>
+                </div>
+                <div class="bp-tier__row">
+                  <span class="bp-tier__label bp-tier__label--paid">进阶</span>
+                  <div class="task-row__rewards">
+                    <span v-for="r in tier.paidRewards" :key="`bp-${tier.tierId}:${r.itemId}`" class="reward-chip">
+                      <img v-if="itemIcon(r.itemId) && !failedImages[`item-${r.itemId}`]" :src="itemIcon(r.itemId)" :alt="r.name" @error="failedImages[`item-${r.itemId}`] = true">
+                      {{ r.name }}×{{ fmt(r.amount) }}
+                    </span>
+                    <span v-if="!tier.paidRewards.length" class="rest-muted-text">—</span>
+                  </div>
+                  <span v-if="tier.paidClaimed" class="rest-muted-text">已领</span>
+                  <span v-else-if="!battlePass.unlocked" class="rest-muted-text">未解锁</span>
+                </div>
+                <NButton v-if="tier.canClaim" size="small" type="primary" :loading="busy" @click="claimBattlePass(tier)">领取</NButton>
               </div>
             </div>
           </section>
@@ -498,6 +806,62 @@ function hasBuildItem(category: string) {
               </div>
             </div>
           </section>
+
+          <div class="flex flex-1 flex-col items-stretch gap-6 md:flex-row">
+            <!-- 餐厅运行日志 -->
+            <RunLogCard default-module="restaurant" />
+
+            <div class="min-w-0 flex flex-col gap-6 md:w-1/4">
+              <section class="farm-card rounded-2xl p-5">
+                <h3 class="mb-3 flex items-center gap-2 text-lg font-display font-medium">
+                  <span class="i-carbon-task" aria-hidden="true" /> <span>待处理</span>
+                </h3>
+                <div class="grid grid-cols-2 gap-2">
+                  <div v-for="item in overviewTodo" :key="item.label" class="rest-todo" :class="{ 'rest-todo--zero': !item.value }">
+                    <div class="rest-todo__head">
+                      <span class="rest-todo__icon" :class="item.icon" />
+                      <span class="rest-muted-text">{{ item.label }}</span>
+                    </div>
+                    <b>{{ item.value }}</b>
+                  </div>
+                </div>
+                <div class="rest-actions rest-actions--todo">
+                  <NButton size="small" type="primary" :loading="busy" :disabled="!lowStockSlots.length" @click="act('restock', { all: true })">一键补货</NButton>
+                  <NButton size="small" :loading="busy" @click="act('cleanTrash', { gid: '' })">清理自家垃圾</NButton>
+                </div>
+              </section>
+
+              <section class="rest-card">
+                <h3 class="rest-card__title">库存预警 <small v-if="lowStockSlots.length">{{ lowStockSlots.length }} 个槽位待补货</small></h3>
+                <div v-if="!lowStockSlots.length" class="rest-empty">菜品库存充足，暂时不需要补货</div>
+                <div v-for="slot in lowStockSlots" :key="slot.slotId" class="rest-row">
+                  <div class="rest-row__dish">
+                    <img class="dish-icon" :src="slot.dishIcon" :alt="slot.dishName" @error="markImageFailed(`slot-${slot.slotId}`)">
+                    <div>
+                      <b>{{ slot.dishName }}</b>
+                      <div class="rest-muted-text">库存 {{ slot.stock }} / {{ slot.maxStock }}</div>
+                    </div>
+                  </div>
+                  <NButton size="tiny" :loading="busy" @click="act('restock', { slotId: slot.slotId })">补满</NButton>
+                </div>
+              </section>
+
+              <section class="rest-card">
+                <h3 class="rest-card__title">当前订单 <small v-if="state.orders.length">{{ state.orders.length }} 单</small></h3>
+                <div v-if="!state.orders.length" class="rest-empty">当前没有正在接待的订单</div>
+                <div v-for="order in state.orders" :key="`${order.orderId}:${order.tableId}`" class="rest-row">
+                  <div class="rest-row__dish">
+                    <img v-if="order.mainDishIcon" class="dish-icon dish-icon--sm" :src="order.mainDishIcon" :alt="order.mainDishName">
+                    <div>
+                      <b>订单 #{{ order.orderId }} · 桌号 {{ order.tableId }}</b>
+                      <div class="rest-muted-text">{{ order.mainDishName }} + {{ order.sideDishName }}</div>
+                    </div>
+                  </div>
+                  <span class="rest-tag">{{ order.remainingSec > 0 ? `剩余 ${order.remainingSec} 秒` : '已完成' }}</span>
+                </div>
+              </section>
+            </div>
+          </div>
 
           <!-- 餐厅任务 -->
           <section class="rest-card">
@@ -545,37 +909,6 @@ function hasBuildItem(category: string) {
               </div>
             </template>
           </section>
-
-          <section class="rest-card">
-            <h3 class="rest-card__title">库存预警 <small v-if="lowStockSlots.length">{{ lowStockSlots.length }} 个槽位待补货</small></h3>
-            <div v-if="!lowStockSlots.length" class="rest-empty">菜品库存充足，暂时不需要补货</div>
-            <div v-for="slot in lowStockSlots" :key="slot.slotId" class="rest-row">
-              <div class="rest-row__dish">
-                <img class="dish-icon" :src="slot.dishIcon" :alt="slot.dishName" @error="markImageFailed(`slot-${slot.slotId}`)">
-                <div>
-                  <b>{{ slot.dishName }}</b>
-                  <span class="rest-tag">{{ slot.kindName }} · 槽位 {{ slot.slotId }}</span>
-                  <div class="rest-muted-text">库存 {{ slot.stock }} / {{ slot.maxStock }}</div>
-                </div>
-              </div>
-              <NButton size="small" :loading="busy" @click="act('restock', { slotId: slot.slotId })">补满（{{ slot.maxStock - slot.stock }} 份）</NButton>
-            </div>
-          </section>
-
-          <section class="rest-card">
-            <h3 class="rest-card__title">当前订单 <small v-if="state.orders.length">{{ state.orders.length }} 单</small></h3>
-            <div v-if="!state.orders.length" class="rest-empty">当前没有正在接待的订单</div>
-            <div v-for="order in state.orders" :key="`${order.orderId}:${order.tableId}`" class="rest-row">
-              <div class="rest-row__dish">
-                <img v-if="order.mainDishIcon" class="dish-icon dish-icon--sm" :src="order.mainDishIcon" :alt="order.mainDishName">
-                <div>
-                  <b>订单 #{{ order.orderId }} · 桌号 {{ order.tableId }}</b>
-                  <div class="rest-muted-text">{{ order.mainDishName }} + {{ order.sideDishName }}</div>
-                </div>
-              </div>
-              <span class="rest-tag">{{ order.remainingSec > 0 ? `剩余 ${order.remainingSec} 秒` : '已完成' }}</span>
-            </div>
-          </section>
         </template>
 
         <!-- 个人 -->
@@ -604,25 +937,6 @@ function hasBuildItem(category: string) {
               <div v-if="state.hostLearners?.length" class="rest-muted-text">
                 好友偷师待结算：
                 <span v-for="r in state.hostLearners" :key="`${r.gid}:${r.dispatchId || r.dishId}`" class="reward-chip">{{ r.name }} · {{ r.dishName }} · {{ r.tuitionName || '学费' }}×{{ fmt(r.amount) }}</span>
-              </div>
-            </div>
-          </section>
-
-          <!-- 仓库 -->
-          <section class="rest-card">
-            <div class="rest-card__head">
-              <h3 class="rest-card__title">餐厅仓库 <small>{{ state.bag.usedSlots }}/{{ state.bag.capacity || '—' }} 格 · {{ state.bag.items.length }} 种道具</small></h3>
-              <span class="rest-tag">道具仓库</span>
-            </div>
-            <div v-if="state.bagError" class="rest-inline-error">仓库读取失败：{{ state.bagError }}</div>
-            <div class="warehouse-bar"><div :style="{ width: `${warehousePercent}%` }" /></div>
-            <div v-if="!state.bag.items.length" class="rest-empty">仓库里暂时没有餐厅道具</div>
-            <div v-else class="warehouse-grid">
-              <div v-for="item in state.bag.items" :key="item.itemId" class="warehouse-item">
-                <img v-if="item.icon && !failedImages[`bag-${item.itemId}`]" :src="item.icon" :alt="item.name" @error="failedImages[`bag-${item.itemId}`] = true">
-                <div v-else class="warehouse-item__fallback">📦</div>
-                <b>{{ item.name }}</b>
-                <span>×{{ fmt(item.count) }}</span>
               </div>
             </div>
           </section>
@@ -737,25 +1051,25 @@ function hasBuildItem(category: string) {
             </div>
             <div v-if="!state.slots.length" class="rest-empty">未读取到菜品槽位</div>
             <div class="slot-grid">
-              <div v-for="slot in state.slots" :key="slot.slotId" class="slot-card">
+              <div v-for="slot in state.slots" :key="slot.slotId" class="slot-card" :class="{ 'slot-card--locked': !slot.unlocked }">
                 <div class="slot-card__head">
                   <span class="rest-tag">{{ slot.kindName }} · 槽位 {{ slot.slotId }}</span>
-                  <span class="rest-muted-text">{{ slot.active && slot.dishId > 0 ? `库存 ${slot.stock}/${slot.maxStock}` : '未上架' }}</span>
+                  <span class="rest-muted-text">{{ !slot.unlocked ? `需餐厅${slot.unlockLevel}级解锁` : (slot.active && slot.dishId > 0 ? `库存 ${slot.stock}/${slot.maxStock}` : '未上架') }}</span>
                 </div>
                 <div class="slot-card__dish">
                   <img v-if="slot.dishIcon && slot.active && slot.dishId > 0" class="dish-icon" :src="slot.dishIcon" :alt="slot.dishName">
-                  <div v-else class="dish-icon dish-icon--empty">＋</div>
+                  <div v-else class="dish-icon dish-icon--empty">{{ slot.unlocked ? '＋' : '🔒' }}</div>
                   <div>
-                    <b>{{ slot.active && slot.dishId > 0 ? slot.dishName : '空槽位' }}</b>
-                    <div class="rest-muted-text">{{ slot.active && slot.dishId > 0 ? `#${slot.dishId}` : '从已掌握菜谱中选择上架' }}</div>
+                    <b>{{ !slot.unlocked ? `需餐厅${slot.unlockLevel}级` : (slot.active && slot.dishId > 0 ? slot.dishName : '空槽位') }}</b>
+                    <div class="rest-muted-text">{{ !slot.unlocked ? `餐厅达到 ${slot.unlockLevel} 级后开放此${slot.kindName}槽位` : (slot.active && slot.dishId > 0 ? `#${slot.dishId}` : '从已掌握菜谱中选择上架') }}</div>
                   </div>
                 </div>
                 <div class="slot-card__bar"><div :style="{ width: `${slot.maxStock > 0 ? Math.min(100, slot.stock / slot.maxStock * 100) : 0}%` }" /></div>
-                <div v-if="slot.active && slot.dishId > 0" class="slot-card__restock">
+                <div v-if="slot.unlocked && slot.active && slot.dishId > 0" class="slot-card__restock">
                   <input v-model="restockCounts[slot.slotId]" type="number" min="1" :max="Math.max(0, slot.maxStock - slot.stock)" :placeholder="`补满 ${Math.max(0, slot.maxStock - slot.stock)} 份`">
                   <NButton size="small" :loading="busy" :disabled="slot.stock >= slot.maxStock" @click="restock(slot)">补货</NButton>
                 </div>
-                <div class="slot-card__replace">
+                <div v-if="slot.unlocked" class="slot-card__replace">
                   <select v-model.number="replaceSelection[slot.slotId]">
                     <option :value="undefined">选择已掌握{{ slot.kindName }}菜谱</option>
                     <option v-for="recipe in masteredChoices(slot)" :key="recipe.recipeId" :value="recipe.recipeId">{{ recipe.name }}（Lv.{{ recipe.level || 1 }}）</option>
@@ -796,7 +1110,7 @@ function hasBuildItem(category: string) {
                   </div>
                 </div>
                 <div class="recipe-card__meta">
-                  <span>Lv.{{ recipe.level || 1 }} 解锁</span>
+                  <span :class="{ 'recipe-card__unlock--locked': recipe.status === 3 }">{{ unlockLabel(recipe) }}</span>
                   <span v-if="recipe.profit">利润 {{ fmt(recipe.profit) }}</span>
                   <span v-if="recipe.exp">经验 {{ fmt(recipe.exp) }}</span>
                   <span v-if="recipe.proficiency">熟练度 {{ fmt(recipe.proficiency) }}</span>
@@ -807,6 +1121,118 @@ function hasBuildItem(category: string) {
                   <NButton v-if="recipe.status === 1" size="tiny" type="primary" :loading="busy" @click="research(recipe)">开始研发</NButton>
                   <span v-else-if="recipe.status === 4" class="rest-muted-text">{{ fmtRemaining(researchRemaining(recipe)) }}</span>
                   <button v-else type="button" class="link-btn" @click="detailDish = recipe">详情</button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </template>
+
+        <!-- 仓库 -->
+        <template v-else-if="section === 'warehouse'">
+          <section class="rest-card">
+            <div class="rest-card__head">
+              <h3 class="rest-card__title">餐厅仓库 <small>{{ state.bag.usedSlots }}/{{ state.bag.capacity || '—' }} 格 · {{ state.bag.items.length }} 种道具</small></h3>
+              <span class="rest-tag">道具仓库</span>
+            </div>
+            <div v-if="state.bagError" class="rest-inline-error">仓库读取失败：{{ state.bagError }}</div>
+            <div class="warehouse-bar"><div :style="{ width: `${warehousePercent}%` }" /></div>
+            <div v-if="!state.bag.items.length" class="rest-empty">仓库里暂时没有餐厅道具</div>
+            <div v-else class="warehouse-grid">
+              <div v-for="item in state.bag.items" :key="item.itemId" class="warehouse-item">
+                <img v-if="item.icon && !failedImages[`bag-${item.itemId}`]" :src="item.icon" :alt="item.name" @error="failedImages[`bag-${item.itemId}`] = true">
+                <div v-else class="warehouse-item__fallback">{{ currencyEmoji(item.itemId) }}</div>
+                <b>{{ item.name }}</b>
+                <span>×{{ fmt(item.count) }}</span>
+              </div>
+            </div>
+          </section>
+        </template>
+
+        <!-- 商城 -->
+        <template v-else-if="section === 'mall'">
+          <section class="rest-card">
+            <div class="rest-card__head">
+              <div>
+                <div class="rest-kicker">餐厅商城</div>
+                <h2 class="rest-card__heading">用美食金币和厨神券选购餐厅好物</h2>
+              </div>
+              <NButton size="small" :loading="loading || busy" @click="reload">刷新</NButton>
+            </div>
+            <div class="mall-balance">
+              <span v-for="asset in mallBalances" :key="`mall-${asset.id}`" class="mall-balance__item">
+                <img v-if="asset.icon && !failedImages[`mall-balance-${asset.id}`]" :src="asset.icon" :alt="asset.name" @error="failedImages[`mall-balance-${asset.id}`] = true">
+                <span v-else>{{ asset.emoji }}</span>
+                {{ asset.name }} <b>{{ asset.display }}</b>
+              </span>
+            </div>
+            <div class="filter-bar">
+              <button
+                v-for="tab in mallTabs"
+                :key="tab.slotType"
+                type="button"
+                class="filter-chip"
+                :class="{ 'filter-chip--active': Number(activeMallTab?.slotType) === Number(tab.slotType) }"
+                :disabled="busy"
+                @click="switchMallTab(tab.slotType)"
+              >
+                {{ tab.name }}
+                <small>{{ tab.products?.length || 0 }}</small>
+              </button>
+            </div>
+            <div v-if="state.mall?.error" class="rest-inline-error">商城读取失败：{{ state.mall.error }}</div>
+            <div v-if="activeMallTab?.error" class="rest-inline-error">{{ activeMallTab.name }}读取失败：{{ activeMallTab.error }}</div>
+            <div v-if="activeMallTab?.refreshAtMs" class="rest-muted-text">商品列表自动刷新时间：{{ new Date(activeMallTab.refreshAtMs).toLocaleTimeString('zh-CN') }}</div>
+          </section>
+
+          <section class="rest-card">
+            <h3 class="rest-card__title">商品列表 <small>{{ activeMallTab?.name || '餐厅商城' }} · {{ mallProducts.length }} 件</small></h3>
+            <div v-if="!mallProducts.length" class="rest-empty">{{ loading ? '正在读取商城商品…' : '当前商城没有可展示的商品' }}</div>
+            <div v-else class="mall-grid">
+              <div v-for="product in mallProducts" :key="`${product.slotType}:${product.productId}`" class="mall-card" :class="{ 'mall-card--disabled': !product.canBuy }">
+                <div class="mall-card__icon">
+                  <img v-if="productIcon(product) && !failedImages[`mall-${product.productId}`]" :src="productIcon(product)" :alt="product.name" @error="failedImages[`mall-${product.productId}`] = true">
+                  <span v-else>🎁</span>
+                  <em v-if="product.hasDiscount && product.discountText" class="mall-card__discount">{{ product.discountText }}</em>
+                </div>
+                <div class="mall-card__body">
+                  <b class="mall-card__name">{{ product.name }}</b>
+                  <div class="mall-rewards">
+                    <span v-for="reward in product.rewards" :key="`${product.productId}:${reward.itemId}`" class="reward-chip">
+                      <img v-if="reward.icon && !failedImages[`mall-reward-${product.productId}-${reward.itemId}`]" :src="reward.icon" :alt="reward.name" @error="failedImages[`mall-reward-${product.productId}-${reward.itemId}`] = true">
+                      {{ reward.name }} ×{{ fmt(reward.amount) }}
+                    </span>
+                  </div>
+                  <div class="mall-card__meta">
+                    <span>{{ product.restrictionText }}</span>
+                    <span v-if="product.saleEndMs">截止 {{ new Date(product.saleEndMs).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) }}</span>
+                    <span v-if="!product.canBuy" class="rest-tag rest-tag--warn">{{ product.unavailableReason || '不可购买' }}</span>
+                  </div>
+                  <div class="mall-card__buy">
+                    <div class="mall-price">
+                      <template v-if="product.isFree">
+                        <b>免费</b>
+                      </template>
+                      <template v-else>
+                        <img v-if="product.price.icon && !failedImages[`mall-price-${product.productId}`]" :src="product.price.icon" :alt="product.price.name" @error="failedImages[`mall-price-${product.productId}`] = true">
+                        <span v-else>{{ currencyEmoji(product.price.itemId) }}</span>
+                        <b>{{ product.price.name }} ×{{ fmt(product.price.count) }}</b>
+                        <del v-if="product.hasDiscount && product.price.originalPrice > product.price.count">{{ fmt(product.price.originalPrice) }}</del>
+                      </template>
+                    </div>
+                    <div class="mall-buy-controls">
+                      <input
+                        v-if="!product.isFree"
+                        class="mall-qty"
+                        type="number"
+                        min="1"
+                        :max="product.remaining ?? 999"
+                        :value="mallQuantity(product)"
+                        :disabled="!product.canBuy || busy"
+                        @input="mallQuantities[product.productId] = ($event.target as HTMLInputElement).value"
+                      >
+                      <NButton size="small" type="primary" :loading="busy" :disabled="!product.canBuy" @click="buyMallProduct(product)">{{ mallButtonText(product) }}</NButton>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -995,7 +1421,7 @@ function hasBuildItem(category: string) {
             <div><span>售价</span><b>{{ fmt(detailDish.price) }}</b></div>
             <div><span>利润</span><b>{{ fmt(detailDish.profit) }}</b></div>
             <div><span>经验</span><b>{{ fmt(detailDish.exp) }}</b></div>
-            <div><span>解锁等级</span><b>Lv.{{ detailDish.level || 1 }}</b></div>
+            <div><span>解锁等级</span><b>{{ unlockLabel(detailDish) }}</b></div>
           </div>
           <div v-if="detailDish.status === 1" class="trial-box">
             <h4 class="rest-subtitle">试做配方（选择食材）</h4>
@@ -1220,4 +1646,49 @@ function hasBuildItem(category: string) {
 }
 .trial-box { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--rest-line); border-radius: 14px; background: #fff9ee; }
 .trial-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.rest-todo { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 1px solid var(--rest-line, #f1dfcb); border-radius: 12px; background: #fff8ee; }
+.rest-todo--zero { opacity: 0.55; }
+.rest-todo__head { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.rest-todo__icon { font-size: 15px; }
+.rest-todo b { color: var(--rest-ink, #4b2e18); font-size: 18px; }
+.rest-actions--todo { margin-top: 10px; }
+.mall-balance { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 10px; }
+.mall-balance__item { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border: 1px solid #f1dfcb; border-radius: 999px; background: #fff8ec; color: #6e4b2d; font-size: 12px; }
+.mall-balance__item img { width: 18px; height: 18px; object-fit: contain; }
+.mall-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
+.mall-card { display: flex; gap: 12px; padding: 12px; border: 1px solid #f1dfcb; border-radius: 14px; background: #fffaf2; }
+.mall-card--disabled { opacity: 0.72; }
+.mall-card__icon { position: relative; width: 64px; height: 64px; flex: 0 0 auto; display: grid; place-items: center; overflow: hidden; border-radius: 14px; background: linear-gradient(145deg, #fff2d8, #ffe0b5); font-size: 28px; }
+.mall-card__icon img { width: 52px; height: 52px; object-fit: contain; }
+.mall-card__discount { position: absolute; left: 0; bottom: 0; width: 100%; padding: 1px 0; background: #e06b3c; color: #fff; font-size: 10px; font-style: normal; text-align: center; }
+.mall-card__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+.mall-card__name { color: #4b2e18; font-size: 15px; }
+.mall-rewards { display: flex; flex-wrap: wrap; gap: 5px; }
+.mall-rewards .reward-chip img { width: 16px; height: 16px; margin-right: 2px; object-fit: contain; vertical-align: -3px; }
+.mall-card__meta { display: flex; flex-wrap: wrap; gap: 4px 8px; color: #8a6b50; font-size: 12px; }
+.mall-card__buy { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; }
+.mall-price { display: flex; align-items: center; gap: 4px; color: #4b2e18; font-size: 13px; }
+.mall-price img { width: 18px; height: 18px; object-fit: contain; }
+.mall-price del { color: #a78a70; font-size: 11px; }
+.mall-buy-controls { display: flex; align-items: center; gap: 6px; }
+.mall-qty { width: 56px; height: 28px; padding: 0 6px; border: 1px solid #e6cfb4; border-radius: 8px; background: #fff; color: #4b2e18; font-size: 13px; text-align: center; }
+.ov-tile__emoji { font-size: 15px; line-height: 1; }
+.activity-card { gap: 10px; }
+.activity-progress { height: 9px; overflow: hidden; border-radius: 999px; background: #f4e3cf; }
+.activity-progress > div { height: 100%; border-radius: inherit; background: linear-gradient(90deg, #f0a24a, #e07a3a); transition: width 0.3s ease; }
+.opening-tiers { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.opening-tier { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px; border: 1px solid #f1dfcb; border-radius: 12px; background: #fff8ee; }
+.opening-tier--ready { border-color: #f0a24a; box-shadow: 0 4px 12px rgba(224, 122, 58, 0.12); }
+.opening-tier--claimed { opacity: 0.68; }
+.opening-tier__icon { font-size: 18px; }
+.bp-tier-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+.bp-tier { display: flex; flex-direction: column; gap: 7px; padding: 10px; border: 1px solid #f1dfcb; border-radius: 12px; background: #fffaf2; }
+.bp-tier--ready { border-color: #f0a24a; box-shadow: 0 4px 12px rgba(224, 122, 58, 0.12); }
+.bp-tier--claimed { opacity: 0.72; }
+.bp-tier__head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.bp-tier__row { display: flex; align-items: flex-start; gap: 6px; }
+.bp-tier__label { flex: 0 0 auto; padding: 2px 6px; border-radius: 6px; background: #eaf6ee; color: #2b7a4b; font-size: 11px; }
+.bp-tier__label--paid { background: #fff0d9; color: #b06220; }
+.slot-card--locked { opacity: 0.78; background: #fffaf1; }
+.recipe-card__unlock--locked { color: #c05621; font-weight: 600; }
 </style>

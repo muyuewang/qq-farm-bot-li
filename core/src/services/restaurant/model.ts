@@ -225,7 +225,7 @@ function mapEmployment(e: any): any {
     };
 }
 
-function mapDishSlot(s: any, kindHint: number): any {
+function mapDishSlot(s: any, kindHint: number, unlockLevel: number = 0): any {
     const kind = num(s.slot_type) || kindHint;
     const dishId = num(s.dish_id);
     const dish = dishId ? dishInfo(dishId) : null;
@@ -233,6 +233,7 @@ function mapDishSlot(s: any, kindHint: number): any {
         slotId: num(s.slot_id),
         active: !!s.unlocked && num(s.capacity) > 0,
         unlocked: !!s.unlocked,
+        unlockLevel,
         kind,
         kindName: kind === 1 ? '主菜' : '配餐',
         dishId,
@@ -243,11 +244,16 @@ function mapDishSlot(s: any, kindHint: number): any {
     };
 }
 
+const SLOT_UNLOCK_LEVELS: Record<number, number[]> = {
+    1: [1, 10, 30],
+    2: [1, 20, 40],
+};
+
 function mapSlots(slots: any): any[] {
     if (!slots) return [];
     return [
-        ...(slots.main_slot || []).map((s: any) => mapDishSlot(s, 1)),
-        ...(slots.side_slot || []).map((s: any) => mapDishSlot(s, 2)),
+        ...(slots.main_slot || []).map((s: any, index: number) => mapDishSlot(s, 1, SLOT_UNLOCK_LEVELS[1][index] || 0)),
+        ...(slots.side_slot || []).map((s: any, index: number) => mapDishSlot(s, 2, SLOT_UNLOCK_LEVELS[2][index] || 0)),
     ].sort((a: any, b: any) => a.slotId - b.slotId);
 }
 
@@ -563,6 +569,145 @@ function mapBag(reply: any, bagType = 3): any {
                 tabId: num(x.tab_id),
             };
         }),
+    };
+}
+
+const MALL_SLOT_NAMES: Record<number, string> = {
+    1: '礼包商店', 2: '月卡商店', 3: '充值商店', 4: 'QQ会员商城', 5: '限时商店',
+    6: '牧场礼包商店', 7: '牧场限时商店', 8: '餐厅礼包商店', 9: '餐厅限时商店',
+};
+const MALL_RESTRICTION_NAMES: Record<number, string> = {
+    1: '每日限购', 2: '每周限购', 3: '每月限购', 4: '永久限购',
+};
+
+function mallSceneSlotType(mallType: number): number {
+    if (mallType === 8 || mallType === 9) return mallType;
+    if (mallType === 1 || mallType === 6) return 8;
+    if (mallType === 5 || mallType === 7) return 9;
+    return 0;
+}
+
+function defaultRestaurantMallTabs(): any[] {
+    return [
+        { id: 8, mallType: 8, slotType: 8, name: MALL_SLOT_NAMES[8], order: 0 },
+        { id: 9, mallType: 9, slotType: 9, name: MALL_SLOT_NAMES[9], order: 1 },
+    ];
+}
+
+function mapMallProfiles(reply: any): any[] {
+    const raw = Array.isArray(reply?.mall_profiles) ? reply.mall_profiles : [];
+    const tabs: any[] = [];
+    const seen = new Set<number>();
+    for (let i = 0; i < raw.length; i++) {
+        const p = raw[i] || {};
+        const mallType = num(p.mall_type);
+        const slotType = mallSceneSlotType(mallType);
+        if (!slotType || seen.has(slotType)) continue;
+        seen.add(slotType);
+        tabs.push({
+            id: num(p.id),
+            mallType,
+            slotType,
+            name: str(p.show_name) || MALL_SLOT_NAMES[slotType] || `商城 ${slotType}`,
+            order: tabs.length,
+        });
+    }
+    return tabs.length ? tabs : defaultRestaurantMallTabs();
+}
+
+function mapMallProduct(g: any, fallbackSlot: number = 0): any {
+    const productId = num(g?.goods_id ?? g?.id);
+    const rewards = mapItemChanges(Array.isArray(g?.reward_items) ? g.reward_items : (Array.isArray(g?.items) ? g.items : []));
+    const priceItem = g?.price || {};
+    const currencyId = num(priceItem.id);
+    const unitPrice = num(priceItem.count);
+    const isFree = !!g?.is_free;
+    const limitType = num(g?.purchase_limit?.limit_type ?? g?.restriction?.type);
+    const limitCurrent = num(g?.purchase_limit?.bought_count ?? g?.restriction?.current_count);
+    const limitMax = num(g?.purchase_limit?.limit_count ?? g?.restriction?.max_count);
+    const remaining = limitType && limitMax > 0 ? Math.max(0, limitMax - limitCurrent) : null;
+    const discountPrice = num(g?.discount_price);
+    const discountStartMs = tsMs(g?.promotion_start_time ?? g?.discount_start_time);
+    const discountEndMs = tsMs(g?.promotion_end_time ?? g?.discount_end_time);
+    const saleEndMs = tsMs(g?.discount_end_time ?? g?.end_time);
+    const hasDiscount = discountPrice > 0 && (discountEndMs > 0 || discountStartMs > 0) && (!discountEndMs || discountEndMs > Date.now());
+    const priceCount = isFree ? 0 : (hasDiscount ? discountPrice : unitPrice);
+    const shareRaw = g?.share || null;
+    const share = shareRaw ? {
+        shareId: num(shareRaw.share_id),
+        freeCount: num(shareRaw.share_free_count),
+        status: num(shareRaw.share_status),
+        shareOnly: !!shareRaw.share_only,
+        canReceive: num(shareRaw.share_status) === 2,
+    } : null;
+    const isOwned = !!g?.is_owned;
+    const adOnly = !!g?.ad_only;
+    const isAvailable = !!g?.is_available;
+    let unavailableReason = '';
+    if (!isAvailable) unavailableReason = '暂不可购买';
+    else if (isOwned) unavailableReason = '已拥有';
+    else if (adOnly) unavailableReason = '需通过广告获取';
+    else if (share?.shareOnly && share.status !== 2) unavailableReason = '需先分享';
+    else if (remaining !== null && remaining <= 0) unavailableReason = '已达限购';
+    const canBuy = !unavailableReason && (isFree || priceCount >= 0);
+    const discountText = str(g?.discount_text) || (hasDiscount && unitPrice > discountPrice && unitPrice > 0
+        ? `${(discountPrice / unitPrice * 10).toFixed(1)}折` : '');
+    const limitName = MALL_RESTRICTION_NAMES[limitType] || '';
+    return {
+        productId,
+        id: productId,
+        name: str(g?.name) || rewards.map((r: any) => r.name).join(' + ') || `商品 ${productId}`,
+        // 商城 wire 中 field3 为 slot_type；旧 proto 把它命名成 goods_type，按当前请求的 slot 兜底最可靠。
+        slotType: fallbackSlot || num(g?.slot_type) || num(g?.goods_type),
+        // wire 中 field12 为 goods_type（旧 proto 名为 product_type）。
+        goodsType: num(g?.product_type),
+        rewards,
+        price: {
+            itemId: currencyId,
+            name: itemName(currencyId),
+            count: priceCount,
+            unitPrice,
+            originalPrice: unitPrice,
+            icon: itemIcon(currencyId),
+            isFree,
+        },
+        isFree,
+        originalPrice: unitPrice,
+        hasDiscount,
+        discountText,
+        discountPrice,
+        discountStartMs,
+        discountEndMs,
+        saleEndMs,
+        displayCountdown: !!g?.is_discounted || hasDiscount,
+        limitType,
+        limitName,
+        limitCurrent,
+        limitMax,
+        remaining,
+        restrictionText: limitType && limitMax > 0
+            ? `${limitName || '限购'} ${limitCurrent}/${limitMax}`
+            : (limitMax > 0 ? `${limitCurrent}/${limitMax}` : '不限购'),
+        share,
+        isOwned,
+        adOnly,
+        adId: num(g?.ad_id),
+        pic: str(g?.pic),
+        bgPic: str(g?.bg_pic),
+        color: str(g?.color),
+        available: canBuy,
+        canBuy,
+        unavailableReason,
+    };
+}
+
+function mapMallList(reply: any, fallbackSlot: number = 0): any {
+    const raw = Array.isArray(reply?.goods_list) ? reply.goods_list : (Array.isArray(reply?.products) ? reply.products : []);
+    const refreshSec = num(reply?.refresh_time ?? reply?.refresh_countdown);
+    return {
+        products: raw.map((g: any) => mapMallProduct(g, fallbackSlot)).filter((p: any) => p.productId > 0),
+        refreshSec,
+        refreshAtMs: refreshSec > 0 ? Date.now() + (refreshSec + 2) * 1000 : 0,
     };
 }
 
@@ -937,6 +1082,150 @@ function mapEmploymentRecords(reply: any): any[] {
     });
 }
 
+function flattenActivities(reply: any): any[] {
+    const result: any[] = [];
+    const walk = (entries: any[]) => {
+        for (const entry of entries || []) {
+            if (!entry) continue;
+            result.push(entry);
+            if (Array.isArray(entry.children)) walk(entry.children);
+        }
+    };
+    walk(reply?.activities || []);
+    return result;
+}
+
+function mapOpeningActivity(reply: any): any {
+    const entry = flattenActivities(reply).find((e: any) => e?.task && (Array.isArray(e.task.tasks) || Array.isArray(e.task.tiers)));
+    if (!entry) return null;
+    const head = entry.activity || {};
+    const body = entry.task || {};
+    const tasks = (body.tasks || []).map((t: any) => {
+        const status = num(t.status);
+        return {
+            taskId: num(t.task_id),
+            progress: num(t.progress),
+            target: num(t.target),
+            status,
+            desc: str(t.desc),
+            unlockDay: num(t.unlock_day),
+            rewards: mapItemChanges(t.reward || []),
+            canClaim: status === 2,
+            claimed: status === 3,
+            locked: status === 4,
+        };
+    }).sort((a: any, b: any) => a.unlockDay - b.unlockDay || a.taskId - b.taskId);
+    const tiers = (body.tiers || []).map((t: any) => {
+        const status = num(t.status);
+        return {
+            tierId: num(t.tier_id),
+            threshold: num(t.threshold),
+            status,
+            rewards: mapItemChanges(t.reward || []),
+            canClaim: status === 2,
+            claimed: status === 3,
+            locked: status === 1,
+        };
+    }).sort((a: any, b: any) => a.threshold - b.threshold || a.tierId - b.tierId);
+    const days = Array.from(new Set<number>(tasks.map((t: any) => Number(t.unlockDay || 0)))).sort((a, b) => a - b);
+    const beginSec = num(head.begin_time);
+    const endSec = num(head.end_time);
+    return {
+        activityId: num(head.activity_id),
+        title: str(head.name) || '开业大吉',
+        beginSec,
+        endSec,
+        beginMs: tsMs(beginSec),
+        endMs: tsMs(endSec),
+        tierPoints: num(body.tier_points),
+        tasks,
+        tiers,
+        days,
+        claimableTaskCount: tasks.filter((t: any) => t.canClaim).length,
+        claimableTierCount: tiers.filter((t: any) => t.canClaim).length,
+    };
+}
+
+function mapBattlePassActivity(reply: any): any {
+    const entry = flattenActivities(reply).find((e: any) => e?.growth_fund && (num(e.growth_fund.score) > 0 || num(e.growth_fund.level) > 0 || (e.growth_fund.tiers || []).length || (e.growth_fund.groups || []).length));
+    if (!entry) return null;
+    const head = entry.activity || {};
+    const fund = entry.growth_fund || {};
+    const groups = (fund.groups || []).map((g: any) => ({
+        groupId: num(g.group_id),
+        unlocked: !!g.unlocked,
+        level: num(g.level),
+        hasClaimable: !!g.has_claimable_reward,
+        tiers: (g.tiers || []).map((t: any) => mapGrowthTier(t)).sort((a: any, b: any) => a.tierId - b.tierId),
+    }));
+    let rawTiers = Array.isArray(fund.tiers) && fund.tiers.length
+        ? fund.tiers
+        : groups.flatMap((g: any) => g.tiers.map((t: any) => ({ ...t, raw: true })));
+    if (!Array.isArray(fund.tiers) || !fund.tiers.length) {
+        rawTiers = (fund.groups || []).flatMap((g: any) => (g.tiers || []).map((t: any) => mapGrowthTier(t)));
+    }
+    const tiers = (Array.isArray(fund.tiers) && fund.tiers.length ? fund.tiers.map((t: any) => mapGrowthTier(t)) : rawTiers)
+        .sort((a: any, b: any) => a.groupId - b.groupId || a.tierId - b.tierId);
+    const claimableTierIds = Array.from(new Set(tiers.filter((t: any) => t.canClaim).map((t: any) => t.tierId)));
+    const beginSec = num(head.begin_time);
+    const endSec = num(head.end_time);
+    const scoreItemId = num(fund.score_item_id);
+    return {
+        activityId: num(head.activity_id),
+        title: str(head.name) || '爆单计划',
+        beginSec,
+        endSec,
+        beginMs: tsMs(beginSec),
+        endMs: tsMs(endSec),
+        unlocked: !!fund.unlocked,
+        level: num(fund.level),
+        score: num(fund.score),
+        passType: num(fund.pass_type),
+        expPerDiamond: num(fund.exp_per_diamond),
+        scoreItemId,
+        scoreItemName: scoreItemId ? itemName(scoreItemId) : '',
+        scoreItemIcon: scoreItemId ? itemIcon(scoreItemId) : '',
+        unlockCost: mapItemChanges(fund.unlock_cost || []),
+        groups,
+        tiers,
+        claimableTierIds,
+        claimableCount: claimableTierIds.length,
+    };
+}
+
+function mapGrowthTier(t: any): any {
+    const groupId = num(t.group_id);
+    const reached = !!t.reached || num(t.state) === 2 && !t.free_claimed && !t.paid_claimed;
+    const freeClaimed = !!t.free_claimed;
+    const paidClaimed = !!t.paid_claimed;
+    const freeRewards = mapItemChanges(t.free_reward || []);
+    const paidRewards = mapItemChanges(t.reward || []);
+    const canClaim = !!t.claimable || (num(t.state) === 2 && reached);
+    return {
+        tierId: num(t.tier_id),
+        groupId,
+        state: num(t.state),
+        reached,
+        freeClaimed,
+        paidClaimed,
+        freeRewards,
+        paidRewards,
+        reward: paidRewards,
+        claimable: canClaim,
+        canClaim,
+        conditions: (t.conditions || []).map((c: any) => ({
+            type: str(c.type), current: num(c.current_value), target: num(c.target_value), reached: !!c.reached,
+        })),
+    };
+}
+
+function mapRestaurantActivities(reply: any): any {
+    return {
+        opening: mapOpeningActivity(reply),
+        battlePass: mapBattlePassActivity(reply),
+    };
+}
+
 module.exports = {
     num, str, tsMs, cuisineName, dishInfo, dishName, itemName, itemIcon, furnitureInfo, roleName, recipeStatusName,
     sourceName, staffStateName, mapPerson, mapBuff, mapBuffs, mapEmployee, mapEmployment, mapSlots, mapDishSlot,
@@ -945,4 +1234,6 @@ module.exports = {
     mapStudyCandidate, mapStudyCandidates, mapStudyDispatch, mapHostLearners, mapHostTuition,
     mapFurnitureItem, mapBuildInventory, mapFurnitureLimits, mapDecorChange, mapLayoutPreview, mapTrash, mapSocial,
     mapLearners, mapVisitor, mapRestaurant, mapEmploymentRecords,
+    MALL_SLOT_NAMES, defaultRestaurantMallTabs, mapMallProfiles, mapMallProduct, mapMallList,
+    mapRestaurantActivities, mapOpeningActivity, mapBattlePassActivity,
 };
