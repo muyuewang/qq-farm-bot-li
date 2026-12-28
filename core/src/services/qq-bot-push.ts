@@ -155,7 +155,7 @@ interface ReloginSession {
 let activeService: any = null;
 
 const DEFAULT_APP_ID = '';
-const DEFAULT_EVENT_KEYS = ['sell_success', '照顾好友', '领取任务', 'ranch_task_claim', 'ranch_steal', 'ranch_cleanFriend', '收获作物', '神秘商人自动购买'];
+const DEFAULT_EVENT_KEYS = ['sell_success', '照顾好友', '领取任务', 'ranch_task_claim', 'ranch_steal', 'ranch_cleanFriend', '收获作物', '神秘商人自动购买', '餐厅开张', '餐厅补货', '餐厅研发', '餐厅雇佣', '餐厅清理'];
 
 function createQqBotPushService(options: any = {}) {
     const store = options.store;

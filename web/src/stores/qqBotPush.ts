@@ -76,6 +76,11 @@ export const QQ_BOT_EVENT_OPTIONS: QqBotEventOption[] = [
   { key: 'ranch_steal', label: '偷取好友牧场', desc: '从好友牧场偷取' },
   { key: 'ranch_cleanFriend', label: '清理好友牧场', desc: '清理好友牧场污物/蚊子' },
   { key: '收获作物', label: '收获作物', desc: '农场作物收获完成' },
+  { key: '餐厅开张', label: '餐厅开张', desc: '创建餐厅成功' },
+  { key: '餐厅补货', label: '餐厅补货', desc: '菜品槽位补货完成' },
+  { key: '餐厅研发', label: '餐厅研发', desc: '菜品开始研发' },
+  { key: '餐厅雇佣', label: '餐厅雇佣', desc: '雇佣餐厅员工' },
+  { key: '餐厅清理', label: '餐厅清理', desc: '清理餐厅垃圾' },
   { key: '神秘商人自动购买', label: '神秘商人', desc: '神秘商人自动购买成功' },
 ]
 

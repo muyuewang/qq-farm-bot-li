@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 
-export type GameSpace = 'farm' | 'ranch'
+export type GameSpace = 'farm' | 'ranch' | 'restaurant'
 
 export interface SpaceTransitionState {
   target: GameSpace

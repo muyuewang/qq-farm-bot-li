@@ -27,6 +27,17 @@ export const QQ_BOT_EVENT_LABELS: Record<string, string> = {
     '收获作物': '收获作物',
     harvest_crop: '收获作物',
     '施肥后收获作物': '收获作物',
+    // 餐厅操作
+    restaurant_create: '餐厅开张',
+    '餐厅开张': '餐厅开张',
+    restaurant_restock: '餐厅补货',
+    '餐厅补货': '餐厅补货',
+    restaurant_research: '餐厅研发',
+    '餐厅研发': '餐厅研发',
+    restaurant_hire: '餐厅雇佣',
+    '餐厅雇佣': '餐厅雇佣',
+    restaurant_clean: '餐厅清理',
+    '餐厅清理': '餐厅清理',
     // 神秘商人
     '神秘商人自动购买': '神秘商人',
     mystery_shop_purchase: '神秘商人',
@@ -38,6 +49,7 @@ export const QQ_BOT_EVENT_KEYS = new Set(Object.keys(QQ_BOT_EVENT_LABELS));
 export const DEFAULT_QQ_BOT_EVENT_KEYS = [
     'sell_success', '照顾好友', '领取任务', 'ranch_task_claim',
     'ranch_steal', '收获作物', '神秘商人自动购买',
+    '餐厅开张', '餐厅补货', '餐厅研发', '餐厅雇佣', '餐厅清理',
 ];
 
 export function defaultQqBotPushConfig(): QqBotPushConfig {

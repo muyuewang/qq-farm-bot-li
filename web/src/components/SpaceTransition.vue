@@ -2,7 +2,9 @@
 import { computed } from 'vue'
 import { SPACE_TRANSITION_STYLE, spaceTransition } from '@/components/space-transition'
 
-const inRanch = computed(() => spaceTransition.value?.target === 'ranch')
+const target = computed(() => spaceTransition.value?.target || 'farm')
+const label = computed(() => target.value === 'ranch' ? '牧场' : target.value === 'restaurant' ? '餐厅' : '农场')
+const icon = computed(() => target.value === 'ranch' ? 'i-fa-solid-paw' : target.value === 'restaurant' ? 'i-carbon-restaurant' : 'i-fa-solid-seedling')
 </script>
 
 <template>
@@ -15,8 +17,8 @@ const inRanch = computed(() => spaceTransition.value?.target === 'ranch')
       :style="SPACE_TRANSITION_STYLE"
     >
       <div class="space-transition__destination" role="status" aria-live="polite">
-        <span class="space-transition__icon" :class="inRanch ? 'i-fa-solid-paw' : 'i-fa-solid-seedling'" aria-hidden="true" />
-        <span>{{ inRanch ? '牧场' : '农场' }}</span>
+        <span class="space-transition__icon" :class="icon" aria-hidden="true" />
+        <span>{{ label }}</span>
       </div>
     </div>
   </Teleport>
@@ -38,6 +40,10 @@ const inRanch = computed(() => spaceTransition.value?.target === 'ranch')
 
 .space-transition[data-target='ranch'] {
   --space-accent: var(--ui-warning);
+}
+
+.space-transition[data-target='restaurant'] {
+  --space-accent: #c2712a;
 }
 
 .space-transition[data-phase='hold'] {

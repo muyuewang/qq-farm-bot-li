@@ -1,3 +1,5 @@
+export type GameSpace = 'farm' | 'ranch' | 'restaurant'
+
 export interface MenuItem {
   path: string
   name: string
@@ -6,8 +8,9 @@ export interface MenuItem {
   component: () => Promise<any>
   meta?: {
     fullBleed?: boolean
-    gameSpace?: 'ranch'
+    gameSpace?: GameSpace
     ranchSection?: 'personal' | 'illustrated' | 'mall' | 'friends' | 'activity'
+    restaurantSection?: 'overview' | 'personal' | 'recipes' | 'work' | 'friends'
   }
 }
 
@@ -88,7 +91,21 @@ export const ranchMenuRoutes: MenuItem[] = [
   { path: 'ranch/settings', name: 'ranch-Settings', label: '设置', icon: 'i-carbon-settings', component: () => import('@/views/Settings.vue'), meta: { gameSpace: 'ranch' } },
 ]
 
-export const allMenuRoutes = [...menuRoutes, ...ranchMenuRoutes]
-export function getSpaceMenu(inRanch: boolean) {
-  return inRanch ? ranchMenuRoutes : menuRoutes
+export const restaurantMenuRoutes: MenuItem[] = [
+  { path: 'restaurant', name: 'restaurant-overview', label: '概览', icon: 'i-carbon-dashboard', component: () => import('@/views/Restaurant.vue'), meta: { gameSpace: 'restaurant', restaurantSection: 'overview' } },
+  { path: 'restaurant/personal', name: 'restaurant-personal', label: '个人', icon: 'i-carbon-sprout', component: () => import('@/views/Restaurant.vue'), meta: { gameSpace: 'restaurant', restaurantSection: 'personal' } },
+  { path: 'restaurant/recipes', name: 'restaurant-recipes', label: '菜谱', icon: 'i-carbon-book', component: () => import('@/views/Restaurant.vue'), meta: { gameSpace: 'restaurant', restaurantSection: 'recipes' } },
+  { path: 'restaurant/work', name: 'restaurant-work', label: '工作', icon: 'i-carbon-user-multiple', component: () => import('@/views/Restaurant.vue'), meta: { gameSpace: 'restaurant', restaurantSection: 'work' } },
+  { path: 'restaurant/friends', name: 'restaurant-friends', label: '好友', icon: 'i-carbon-user-avatar', component: () => import('@/views/Restaurant.vue'), meta: { gameSpace: 'restaurant', restaurantSection: 'friends' } },
+]
+
+export const allMenuRoutes = [...menuRoutes, ...ranchMenuRoutes, ...restaurantMenuRoutes]
+
+export function spaceOfMeta(meta: any): GameSpace {
+  return meta?.gameSpace === 'ranch' ? 'ranch' : meta?.gameSpace === 'restaurant' ? 'restaurant' : 'farm'
+}
+
+export function getSpaceMenu(space: boolean | GameSpace) {
+  const key: GameSpace = space === true ? 'ranch' : space === false ? 'farm' : space
+  return key === 'ranch' ? ranchMenuRoutes : key === 'restaurant' ? restaurantMenuRoutes : menuRoutes
 }

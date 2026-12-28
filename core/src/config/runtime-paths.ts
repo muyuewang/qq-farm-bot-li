@@ -23,6 +23,7 @@ function getResourceRoot(): string {
                 'proto/activitypb.proto',
                 'proto/ranchlabpb.proto',
                 'proto/ranchdecorpb.proto',
+                'proto/restaurantpb.proto',
                 'proto/sharepb.proto',
                 'utils/tsdk.wasm',
                 'utils/tsdk-wx.wasm',

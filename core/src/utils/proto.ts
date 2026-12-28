@@ -25,6 +25,7 @@ async function loadProto(): Promise<void> {
         getResourcePath('proto', 'ranchpb.proto'),
         getResourcePath('proto', 'ranchlabpb.proto'),
         getResourcePath('proto', 'ranchdecorpb.proto'),
+        getResourcePath('proto', 'restaurantpb.proto'),
         getResourcePath('proto', 'plantpb.proto'),
         getResourcePath('proto', 'corepb.proto'),
         getResourcePath('proto', 'shoppb.proto'),
@@ -148,6 +149,12 @@ async function loadProto(): Promise<void> {
         const definitions = root.lookup(`gamepb.${namespace}`) as protobuf.Namespace;
         for (const definition of definitions.nestedArray) {
             if (definition instanceof protobufModule.Type) types[`Ranch${definition.name}`] = definition as protobuf.Type;
+        }
+    }
+    {
+        const definitions = root.lookup('gamepb.restaurantpb') as protobuf.Namespace;
+        for (const definition of definitions.nestedArray) {
+            if (definition instanceof protobufModule.Type) types[`Restaurant${definition.name}`] = definition as protobuf.Type;
         }
     }
 

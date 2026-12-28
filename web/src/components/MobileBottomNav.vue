@@ -1,17 +1,23 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { getSpaceMenu } from '@/router/menu'
+import { getSpaceMenu, spaceOfMeta } from '@/router/menu'
 
 const route = useRoute()
 
 // 与侧栏使用同一份名称和图标，只在底栏放最常用的五项。
-const MOBILE_ITEMS: Array<[string, string?]> = [['dashboard'], ['personal'], ['activity-center'], ['game-mall', '商城'], ['Settings']]
-const items = computed(() => MOBILE_ITEMS.flatMap(([name, shortLabel]) => {
-  const inRanch = route.meta.gameSpace === 'ranch'
-  const item = getSpaceMenu(inRanch).find(item => item.name === `${inRanch ? 'ranch-' : ''}${name}`)
-  return item ? [{ path: `/${item.path}`, label: shortLabel || item.label, icon: item.icon }] : []
-}))
+const MOBILE_ITEMS: Record<string, Array<[string, string?]>> = {
+  farm: [['dashboard'], ['personal'], ['activity-center'], ['game-mall', '商城'], ['Settings']],
+  ranch: [['ranch-dashboard'], ['ranch-personal'], ['ranch-activity-center'], ['ranch-game-mall', '商城'], ['ranch-Settings']],
+  restaurant: [['restaurant-overview', '概览'], ['restaurant-personal', '个人'], ['restaurant-recipes', '菜谱'], ['restaurant-work', '工作'], ['restaurant-friends', '好友']],
+}
+const items = computed(() => {
+  const space = spaceOfMeta(route.meta)
+  return (MOBILE_ITEMS[space] || []).flatMap(([name, shortLabel]) => {
+    const item = getSpaceMenu(space).find(item => item.name === name)
+    return item ? [{ path: `/${item.path}`, label: shortLabel || item.label, icon: item.icon }] : []
+  })
+})
 </script>
 
 <template>
