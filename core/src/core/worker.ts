@@ -20,6 +20,7 @@ const ranchAutomation = require('../services/ranch/automation');
 const illustratedAutomation = require('../services/illustrated-automation');
 const { isRanchMarketEnabled, RANCH_MARKET_SWITCH_BY_CURRENCY } = require('../config/ranch-automation');
 const { createScheduler, getSchedulerRegistrySnapshot } = require('../services/scheduler');
+const { getDailyStaggerUntilMs, getDailyStaggerOffsetMs, formatStaggerDuration } = require('../services/daily-stagger');
 const { checkDailyShareStatus, getShareDailyState } = require('../services/share');
 const { refreshActivityWindows } = require('../services/activity-windows');
 const { createSolarCalendarAutomation, isSolarCalendarAutomationEnabled, SOLAR_CALENDAR_CHECK_INTERVAL_MS } = require('../services/solar-calendar-auto');
@@ -223,13 +224,43 @@ let ranchRoutineQueued = false;
 let initialFarmCheckDone = false;
 let initialFriendCheckDone = false;
 let ranchDeferredUntil = 0;
+let lastDailyStaggerNoticeDate = '';
+
+/**
+ * 每日零点错峰：按账号固定延迟当天自动任务，避免全部账号在 00:00 同时恢复
+ * 好友/牧场互动和每日礼包领取，把单条长连接打出几分钟的请求峰值。
+ */
+function dailyStaggerUntilMs(nowMs: number = Date.now()): number {
+    return getDailyStaggerUntilMs(process.env.FARM_ACCOUNT_ID || '', nowMs);
+}
+
+function isDailyStaggerActive(nowMs: number = Date.now()): boolean {
+    return dailyStaggerUntilMs(nowMs) > nowMs;
+}
+
+function logDailyStaggerOnce(reason: string, nowMs: number = Date.now()): void {
+    const today = getSystemDateKey(nowMs);
+    if (lastDailyStaggerNoticeDate === today) return;
+    lastDailyStaggerNoticeDate = today;
+    const offsetMs = getDailyStaggerOffsetMs(process.env.FARM_ACCOUNT_ID || '');
+    if (offsetMs <= 0) return;
+    log('系统', `每日错峰：本账号新一天任务延后 ${formatStaggerDuration(offsetMs)} 执行，当前先跳过${reason}`, {
+        module: 'system',
+        event: '每日任务错峰',
+        result: 'defer',
+        delayMs: offsetMs,
+    });
+}
 
 function ranchNextRunAt(): number {
     // 首轮农场和好友巡查先完成；长好友轮次的访问间隔也不插入场景切换。
     if (!unifiedSchedulerRunning || ranchRoutineQueued || farmTaskRunning || friendTaskRunning
         || !initialFarmCheckDone || !initialFriendCheckDone) return Infinity;
     const state = ranchAutomation.getRoutineState();
-    return Math.max(state.nextCheckAt, ranchDeferredUntil);
+    const now = Date.now();
+    const staggerUntil = dailyStaggerUntilMs(now);
+    if (staggerUntil > now && state.nextCheckAt <= now) logDailyStaggerOnce('牧场巡查', now);
+    return Math.max(state.nextCheckAt, ranchDeferredUntil, staggerUntil);
 }
 
 function wakeRanchMarketExchange({ id }: { id: 7002 | 1008 }): void {
@@ -331,6 +362,11 @@ function startDailyRoutineTimer(runImmediately: boolean = true): void {
                     if (loginReady) await checkAndClaimEmails();
                 }).catch(() => null);
             }
+            return;
+        }
+        const now = Date.now();
+        if (isDailyStaggerActive(now)) {
+            logDailyStaggerOnce('每日礼包与日常任务', now);
             return;
         }
         lastDailyRunDate = today;
@@ -450,14 +486,20 @@ async function runFarmTick(auto: any): Promise<void> {
         CONFIG.farmCheckIntervalMin || CONFIG.farmCheckInterval || 2000,
         CONFIG.farmCheckIntervalMax || CONFIG.farmCheckInterval || 2000
     );
+    const now = Date.now();
+    const deferredDaily = isDailyStaggerActive(now);
+    if (deferredDaily) logDailyStaggerOnce('每日任务领取', now);
     try {
         // 自己农场的定时任务统一挂在 farm 班次：优先级高于好友任务，低于用户前台操作。
         await runWithRequestClass('farm', async () => {
             if (auto.farm) await checkFarm();
-            if (auto.task) await checkAndClaimTasks();
-            if (auto.email !== false) await openCharitySettlementGiftPacksSilently();
-            if (auto.fertilizer_gift) await openFertilizerGiftPacksSilently();
-            if (auto.open_companion_gift) await openCompanionGiftPacksSilently();
+            // 零点错峰期间只保留正常的农场巡查，把新一天的领奖/任务请求让给错峰时段。
+            if (!deferredDaily) {
+                if (auto.task) await checkAndClaimTasks();
+                if (auto.email !== false) await openCharitySettlementGiftPacksSilently();
+                if (auto.fertilizer_gift) await openFertilizerGiftPacksSilently();
+                if (auto.open_companion_gift) await openCompanionGiftPacksSilently();
+            }
         });
     } catch {
         // ignore
@@ -480,6 +522,16 @@ async function runFriendTick(auto: any): Promise<void> {
     if (!auto.friend) {
         nextFriendRunAt = Date.now() + friendMs;
         initialFriendCheckDone = true;
+        return;
+    }
+
+    // 零点后按账号错峰启动好友巡查，避免所有账号同时恢复满额帮助/捣乱把网关打满。
+    const now = Date.now();
+    const staggerUntil = dailyStaggerUntilMs(now);
+    if (staggerUntil > now) {
+        nextFriendRunAt = Math.max(nextFriendRunAt, staggerUntil);
+        initialFriendCheckDone = true;
+        logDailyStaggerOnce('好友巡查', now);
         return;
     }
 
