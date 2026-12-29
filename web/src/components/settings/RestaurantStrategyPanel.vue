@@ -54,13 +54,34 @@ const GROUPS: SwitchGroup[] = [
   {
     id: 'restaurant-takeout',
     title: '外卖与道具',
-    subtitle: '厨神券与钻石分别授权，份数按天累计，不随每轮巡查重置',
+    subtitle: '仓库道具自动使用；摆花类装饰与外卖道具分开控制',
     icon: 'i-carbon-shopping-bag',
     tone: 'amber',
     items: [
       ['restaurant_auto_use_items', '仓库有外卖道具时自动使用'],
+      ['restaurant_auto_use_decor', '仓库有餐厅装饰道具时自动摆放（大麦 / 满堂红 / 彩蝶迎宾）'],
+    ],
+  },
+  {
+    id: 'restaurant-mall-gift',
+    title: '礼包商店 · 自动购买',
+    subtitle: '厨神券与钻石分别授权，份数按天累计，不随每轮巡查重置',
+    icon: 'i-carbon-gift',
+    tone: 'green',
+    items: [
       ['restaurant_auto_buy_takeout_voucher', '自动用厨神券购买小份外卖'],
-      ['restaurant_auto_buy_takeout_diamond', '自动用钻石购买中份 / 大份外卖'],
+      ['restaurant_auto_buy_takeout_diamond', '自动用钻石购买小份 / 中份 / 大份外卖'],
+    ],
+  },
+  {
+    id: 'restaurant-mall-limited',
+    title: '限时商店 · 自动购买',
+    subtitle: '限时商店的厨神券只能买到大麦，按每日限购买满；钻石买包装外卖',
+    icon: 'i-carbon-time',
+    tone: 'violet',
+    items: [
+      ['restaurant_auto_buy_takeout_limited_voucher', '自动用厨神券购买大麦（按每日限购买满）'],
+      ['restaurant_auto_buy_takeout_limited_diamond', '自动用钻石购买包装外卖'],
     ],
   },
   {
@@ -119,7 +140,8 @@ const numeric = {
   restaurant_coin_reserve: ['最低保留美食金币', 0, 1000000000],
   restaurant_daily_coin_limit: ['每日美食金币上限', 0, 1000000000],
   restaurant_auto_buy_takeout_voucher_count: ['小份每天最多购买（份）', 1, 20],
-  restaurant_auto_buy_takeout_diamond_count: ['中份和大份每天合计（份）', 1, 20],
+  restaurant_auto_buy_takeout_diamond_count: ['小 / 中 / 大份每天合计（份）', 1, 20],
+  restaurant_auto_buy_takeout_limited_diamond_count: ['包装外卖每天最多购买（份）', 1, 20],
   restaurant_hire_limit: ['单次雇佣上限', 0, 1000000000],
   restaurant_study_limit: ['单次学费上限', 0, 1000000000],
   restaurant_restock_threshold: ['库存阈值', 0, 100],
@@ -127,7 +149,8 @@ const numeric = {
   restaurant_decor_budget: ['装修预算', 0, 1000000000],
 } as const
 const mainFields = ['restaurant_interval_minutes', 'restaurant_coin_reserve', 'restaurant_daily_coin_limit'] as const
-const takeoutFields = ['restaurant_auto_buy_takeout_voucher_count', 'restaurant_auto_buy_takeout_diamond_count'] as const
+const giftFields = ['restaurant_auto_buy_takeout_voucher_count', 'restaurant_auto_buy_takeout_diamond_count'] as const
+const limitedFields = ['restaurant_auto_buy_takeout_limited_diamond_count'] as const
 const shifts = [6, 12, 24].map(value => ({ label: `${value} 小时`, value }))
 const saving = ref(false)
 const running = ref(false)
@@ -360,16 +383,29 @@ async function manualAction(action: string) {
             <BaseSwitch v-model="automation[key]" :label="label" :disabled="busy" />
           </div>
         </div>
-        <div v-if="group.id === 'restaurant-takeout'" class="mt-3">
+        <div v-if="group.id === 'restaurant-mall-gift'" class="mt-3">
           <div class="policy-fields">
             <BaseInput
-              v-for="k in takeoutFields"
+              v-for="k in giftFields"
               :id="k" :key="k" v-model="automation[k]" :label="numeric[k][0]" type="number"
               :min="1" :max="20" :precision="0" :disabled="busy"
             />
           </div>
           <p class="policy-help">
-            钻石外卖按中份、大份顺序购买，共用当天份数；设为 1 时两种合计最多买 1 份。
+            钻石外卖按小份、中份、大份顺序购买，共用当天份数；设为 1 时三种合计最多买 1 份。
+            礼包商店与限时商店的每日额度分开计算、互不占用。
+          </p>
+        </div>
+        <div v-if="group.id === 'restaurant-mall-limited'" class="mt-3">
+          <div class="policy-fields">
+            <BaseInput
+              v-for="k in limitedFields"
+              :id="k" :key="k" v-model="automation[k]" :label="numeric[k][0]" type="number"
+              :min="1" :max="20" :precision="0" :disabled="busy"
+            />
+          </div>
+          <p class="policy-help">
+            大麦每天可买数量由服务端限购决定，开启后直接买满，不单独设置份数；限时商店的厨神券买不到外卖。
           </p>
         </div>
         <template v-if="group.id === 'restaurant-kitchen'">
