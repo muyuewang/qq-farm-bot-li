@@ -11,6 +11,7 @@ const props = defineProps<{
   busy?: boolean
   layoutPreview?: any
   pendingItem?: any
+  mode?: 'build' | 'skin'
 }>()
 
 const emit = defineEmits<{
@@ -45,7 +46,18 @@ interface LocalPlacement {
   _key: string
   _isNew: boolean
   _removed: boolean
-  _origPos: { zoneId: number, x: number, y: number, direction: number, skinId: number } | null
+  _origPos: {
+    zoneId: number
+    x: number
+    y: number
+    direction: number
+    skinId: number
+    furnitureName?: string
+    furnitureType?: string
+    furnitureCategory?: string
+    furnitureIcon?: string
+    hasIcon?: boolean
+  } | null
   pos: { zoneId: number, x: number, y: number, direction: number }
 }
 
@@ -90,7 +102,15 @@ function loadFromServer() {
       _key: `s-${p.instanceId}`,
       _isNew: false,
       _removed: false,
-      _origPos: { ...pos, skinId: Number(p.skinId || 0) },
+      _origPos: {
+        ...pos,
+        skinId: Number(p.skinId || 0),
+        furnitureName: p.furnitureName || '',
+        furnitureType: p.furnitureType || '',
+        furnitureCategory: p.furnitureCategory || '',
+        furnitureIcon: p.furnitureIcon || '',
+        hasIcon: !!p.hasIcon,
+      },
     }
   })
   selectedKey.value = ''
@@ -123,8 +143,33 @@ function posChanged(a: any, b: any) {
 
 function isItemDirty(item: LocalPlacement) {
   if (item._removed || item._isNew) return true
-  return !!item._origPos && posChanged(item.pos, item._origPos)
+  if (!item._origPos) return false
+  return posChanged(item.pos, item._origPos)
+    || Number(item.skinId || 0) !== Number(item._origPos.skinId || 0)
 }
+
+const pendingIsSkin = computed(() => !!props.pendingItem?.isSkin)
+
+function baseIdOf(item: any): number {
+  const base = Number(item?.baseId || 0)
+  if (base > 0) return base
+  if (item?.isSkin) return 0
+  return Number(item?.furnitureCfgId || item?.itemId || 0)
+}
+
+function matchesPendingSkin(item: any): boolean {
+  const pending = props.pendingItem
+  if (!pending?.isSkin || item?._removed) return false
+  const pendingBase = Number(pending.baseId || 0)
+  if (pendingBase > 0) return baseIdOf(item) === pendingBase
+  return String(item?.furnitureType || '') === String(pending.furnitureType || '')
+    && String(item?.furnitureCategory || '') === String(pending.category || '')
+}
+
+const skinTargets = computed(() => {
+  if (!pendingIsSkin.value) return []
+  return items.value.filter(matchesPendingSkin)
+})
 
 const dirtyCount = computed(() => items.value.filter(isItemDirty).length)
 const dirty = computed(() => dirtyCount.value > 0)
@@ -318,6 +363,11 @@ function onItemPointerDown(event: PointerEvent, item: LocalPlacement) {
   if (props.busy) return
   if (event.button !== undefined && event.button !== 0) return
   event.stopPropagation()
+  if (pendingIsSkin.value) {
+    event.preventDefault()
+    applyPendingSkin(item)
+    return
+  }
   event.preventDefault()
   selectedKey.value = item._key
   drag.value = { key: item._key, startX: event.clientX, startY: event.clientY, moved: false }
@@ -325,6 +375,46 @@ function onItemPointerDown(event: PointerEvent, item: LocalPlacement) {
   window.addEventListener('pointermove', onWindowPointerMove)
   window.addEventListener('pointerup', onWindowPointerUp)
   window.addEventListener('pointercancel', onWindowPointerUp)
+}
+
+function onItemClick(event: MouseEvent, item: LocalPlacement) {
+  event.stopPropagation()
+  if (props.busy) return
+  if (pendingIsSkin.value) {
+    applyPendingSkin(item)
+    return
+  }
+  selectedKey.value = item._key
+}
+
+function applyPendingSkin(target: LocalPlacement) {
+  const pending = props.pendingItem
+  if (!pending?.isSkin || props.busy) return
+  if (!matchesPendingSkin(target)) {
+    selectedKey.value = target._key
+    return
+  }
+  const skinId = Number(pending.furnitureCfgId || pending.skinId || 0)
+  const targets = skinTargets.value
+  if (!skinId || !targets.length) return
+  for (const item of targets) {
+    item.skinId = skinId
+    item.furnitureName = pending.name || pending.furnitureName || item.furnitureName
+    item.furnitureType = pending.furnitureType || item.furnitureType
+    item.furnitureCategory = pending.category || pending.furnitureCategory || item.furnitureCategory
+    item.furnitureIcon = pending.furnitureIcon || item.furnitureIcon
+    item.hasIcon = pending.hasIcon !== false && !!pending.furnitureIcon
+    failedIcons.value = {
+      ...failedIcons.value,
+      [`i-${item._key}`]: false,
+      [`sel-${item._key}`]: false,
+    }
+  }
+  selectedKey.value = target._key
+  ghostPos.value = null
+  hoverCell.value = null
+  emit('clear-pending')
+  notifyDirty()
 }
 
 function onWindowPointerMove(event: PointerEvent) {
@@ -352,6 +442,11 @@ function onWindowPointerUp() {
 
 function onStagePointerMove(event: PointerEvent) {
   if (drag.value) return
+  if (pendingIsSkin.value) {
+    ghostPos.value = null
+    hoverCell.value = null
+    return
+  }
   const pending = pendingAsItem()
   if (!pending) {
     hoverCell.value = null
@@ -378,6 +473,7 @@ function findUnplacedOwned(item: any) {
 }
 
 function onStageClick(event: MouseEvent) {
+  if (pendingIsSkin.value) return
   const pending = props.pendingItem
   if (!pending || props.busy) return
   const dummy = pendingAsItem()
@@ -459,6 +555,17 @@ function resetSelected() {
       y: item._origPos.y,
       direction: item._origPos.direction,
     }
+    item.skinId = Number(item._origPos.skinId || 0)
+    item.furnitureName = item._origPos.furnitureName || item.furnitureName
+    item.furnitureType = item._origPos.furnitureType || item.furnitureType
+    item.furnitureCategory = item._origPos.furnitureCategory || item.furnitureCategory
+    item.furnitureIcon = item._origPos.furnitureIcon || item.furnitureIcon
+    item.hasIcon = item._origPos.hasIcon !== false && !!item.furnitureIcon
+    failedIcons.value = {
+      ...failedIcons.value,
+      [`i-${item._key}`]: false,
+      [`sel-${item._key}`]: false,
+    }
   }
   notifyDirty()
 }
@@ -536,7 +643,10 @@ const previewSummary = computed(() => {
     <div
       ref="stageRef"
       class="decor-stage"
-      :class="{ 'decor-stage--placing': !!pendingItem }"
+      :class="{
+        'decor-stage--placing': !!pendingItem && !pendingIsSkin,
+        'decor-stage--skinning': pendingIsSkin && skinTargets.length > 0,
+      }"
       @pointermove="onStagePointerMove"
       @pointerleave="onStagePointerLeave"
       @click="onStageClick"
@@ -584,11 +694,12 @@ const previewSummary = computed(() => {
           'decor-sprite--selected': selectedKey === item._key,
           'decor-sprite--dirty': isItemDirty(item),
           'decor-sprite--dragging': drag?.key === item._key,
+          'decor-sprite--skin-target': matchesPendingSkin(item),
         }"
         :style="spriteStyle(item)"
         :title="`${item.furnitureName || item.furnitureType || '家具'} · (${item.pos.x}, ${item.pos.y}) · 朝向 ${item.pos.direction}`"
         @pointerdown="onItemPointerDown($event, item)"
-        @click.stop
+        @click="onItemClick($event, item)"
       >
         <img
           v-if="item.hasIcon && item.furnitureIcon && !failedIcons[`i-${item._key}`]"
@@ -617,8 +728,18 @@ const previewSummary = computed(() => {
         <span v-else class="decor-sprite__fallback">{{ (pendingItem.furnitureType || '家具').slice(0, 1) }}</span>
       </div>
 
-      <div v-if="pendingItem" class="decor-stage__hint">
-        放置「{{ pendingItem.name || pendingItem.furnitureType }}」：点击房间位置确认
+      <div v-if="pendingItem" class="decor-stage__hint" :class="{ 'decor-stage__hint--error': pendingIsSkin && !skinTargets.length }">
+        <template v-if="pendingIsSkin">
+          <template v-if="skinTargets.length">
+            点击任意高亮家具，为全部 {{ skinTargets.length }} 件「{{ pendingItem.furnitureType || pendingItem.name }}」换上「{{ pendingItem.name }}」皮肤
+          </template>
+          <template v-else>
+            店内还没有可换肤的「{{ pendingItem.furnitureType || pendingItem.name }}」，请先在建造页摆放对应家具
+          </template>
+        </template>
+        <template v-else>
+          放置「{{ pendingItem.name || pendingItem.furnitureType }}」：点击房间位置确认
+        </template>
         <button type="button" class="decor-stage__cancel" @click.stop="cancelPending">取消</button>
       </div>
       <div v-else-if="!placements.length" class="decor-stage__empty">房间内还没有家具，先从下方选择家具拖入房间</div>
@@ -657,7 +778,11 @@ const previewSummary = computed(() => {
         </span>
         <span v-else>本次摆放无需额外消耗</span>
       </div>
-      <div v-else class="decor-editor__hint">拖动已摆放家具调整位置；点击下方家具后点击房间即可新增摆放</div>
+      <div v-else class="decor-editor__hint">
+        {{ mode === 'skin'
+          ? '选择下方皮肤后，点击房间内高亮的同款家具即可批量换肤；拖动可调整家具位置'
+          : '拖动已摆放家具调整位置；点击下方家具后点击房间即可新增摆放' }}
+      </div>
       <div class="decor-editor__actions">
         <BaseButton size="sm" :loading="busy" :disabled="!dirty" @click="previewLayout">预览评分与消耗</BaseButton>
         <BaseButton size="sm" variant="primary" :loading="busy" :disabled="!dirty" @click="saveLayout">保存布局</BaseButton>
@@ -724,6 +849,14 @@ const previewSummary = computed(() => {
   cursor: crosshair;
   border-color: #3f8f5b;
   box-shadow: 0 0 0 2px rgba(63, 143, 91, 0.18);
+}
+.decor-stage--skinning {
+  cursor: pointer;
+  border-color: #d98b3a;
+  box-shadow: 0 0 0 2px rgba(217, 139, 58, 0.2);
+}
+.decor-stage__hint--error {
+  background: rgba(140, 63, 40, 0.92);
 }
 .decor-stage__svg {
   position: absolute;
@@ -820,6 +953,23 @@ const previewSummary = computed(() => {
 }
 .decor-sprite--dirty {
   filter: drop-shadow(0 0 5px rgba(217, 121, 50, 0.65));
+}
+.decor-sprite--skin-target {
+  cursor: pointer;
+  filter: drop-shadow(0 0 3px #f2b352) drop-shadow(0 0 9px rgba(235, 137, 42, 0.9));
+  animation: decor-skin-pulse 1.1s ease-in-out infinite alternate;
+}
+.decor-sprite--skin-target::before {
+  content: '';
+  position: absolute;
+  inset: -6px -4px -3px;
+  border: 2px dashed #e4973b;
+  border-radius: 12px;
+  pointer-events: none;
+}
+@keyframes decor-skin-pulse {
+  from { transform: translate(-50%, -72%) scale(1); }
+  to { transform: translate(-50%, -72%) scale(1.06); }
 }
 .decor-sprite--dragging {
   cursor: grabbing;

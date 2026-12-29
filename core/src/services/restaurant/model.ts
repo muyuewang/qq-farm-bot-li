@@ -430,6 +430,7 @@ function mapLayout(layout: any): any {
                 instanceId: num(f.instance_id),
                 furnitureCfgId: itemId,
                 itemId,
+                baseId: furnitureInfo(itemId).baseId,
                 skinId,
                 level: num(f.level),
                 pos: {
@@ -921,6 +922,7 @@ function mapFurnitureItem(goods: any, reply: any, isSkin: boolean): any {
         itemCount: num(goods?.item_count),
         unlocked: !!goods?.unlocked,
         furnitureCfgId: itemId,
+        baseId: furniture.baseId,
         category: furniture.category,
         name: furniture.name,
         furnitureType: furniture.type,
