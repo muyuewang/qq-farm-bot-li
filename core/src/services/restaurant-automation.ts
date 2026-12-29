@@ -187,61 +187,168 @@ async function claimMallFreeBenefits(auto: any): Promise<{ detail: string, count
     };
 }
 
-/** 厨神券（点券）买小份外卖、钻石买中份/大份外卖；拆分独立开关与份数，默认关闭、每类 1 份。 */
-function takeoutBuyOptions(auto: any): { voucher: boolean; diamond: boolean; voucherCount: number; diamondCount: number } {
-    // 兼容旧版单一开关：未显式设置新开关时沿用 restaurant_auto_buy_takeout。
-    const legacy = auto.restaurant_auto_buy_takeout === true;
-    const fallbackCount = Math.max(1, Math.min(20, Math.floor(Number(auto.restaurant_auto_buy_takeout_count) || 1)));
-    return {
-        voucher: auto.restaurant_auto_buy_takeout_voucher !== undefined
-            ? auto.restaurant_auto_buy_takeout_voucher === true : legacy,
-        diamond: auto.restaurant_auto_buy_takeout_diamond !== undefined
-            ? auto.restaurant_auto_buy_takeout_diamond === true : legacy,
-        voucherCount: Math.max(1, Math.min(20, Math.floor(Number(auto.restaurant_auto_buy_takeout_voucher_count ?? fallbackCount) || 1))),
-        diamondCount: Math.max(1, Math.min(20, Math.floor(Number(auto.restaurant_auto_buy_takeout_diamond_count ?? fallbackCount) || 1))),
-    };
+/** 餐厅商城分类：8=礼包商店、9=限时商店。服务端会轮换同一 slot 的上架内容，因此按 slot 分别配置。 */
+const TAKEOUT_MALL_SLOTS = { gift: 8, limited: 9 } as const;
+/** 外购买单所用货币：厨神券（点券）与钻石。 */
+const TAKEOUT_CURRENCY_VOUCHER = 1036;
+const TAKEOUT_CURRENCY_DIAMOND = 1004;
+/** 外卖道具：80041 小份 / 80042 中份 / 80043 大份。 */
+const TAKEOUT_ITEM_IDS = [80041, 80042, 80043];
+/** 限时商店里厨神券能买到的商品是大麦（6021），并不是外卖。 */
+const BARLEY_ITEM_ID = 6021;
+/** 餐厅摆花类装饰道具：大麦 / 满堂红 / 彩蝶迎宾。 */
+const RESTAURANT_DECOR_ITEM_IDS = [6021, 6022, 6023];
+
+interface TakeoutBuyTarget {
+    slotType: number;
+    currency: number;
+    count: number;
+    /** 目标奖励道具 ID；商品奖励里命中其一才算这一路要买的商品。 */
+    itemIds: number[];
+    /** 日志里这一路的名称。 */
+    label: string;
+    /** true 时忽略份数设置，按商品限购上限买满（如大麦每日限购 2 个）。 */
+    buyToLimit?: boolean;
 }
 
-async function autoBuyTakeout(auto: any): Promise<StepOutcome> {
-    const opts = takeoutBuyOptions(auto);
-    if (!opts.voucher && !opts.diamond) return quiet('自动购买外卖未开启');
+function clampTakeoutCount(value: unknown): number {
+    return Math.max(1, Math.min(20, Math.floor(Number(value)) || 1));
+}
+
+/**
+ * 生成外卖自动购买目标：礼包商店 / 限时商店各自区分厨神券与钻石。
+ * 兼容旧版单一开关：未显式设置新开关时沿用 restaurant_auto_buy_takeout。
+ *
+ * 按「价格货币 + 奖励道具」判定目标商品，不依赖商品名：
+ *   礼包商店 · 厨神券 → 10份小份外卖（80041×10）
+ *   礼包商店 · 钻石   → 小 / 中 / 大份外卖（各 ×1）
+ *   限时商店 · 厨神券 → 大麦（6021），限时商店没有厨神券外卖
+ *   限时商店 · 钻石   → 20份 / 40份小份外卖
+ */
+function takeoutBuyOptions(auto: any): TakeoutBuyTarget[] {
+    const legacy = auto.restaurant_auto_buy_takeout === true;
+    const fallbackCount = clampTakeoutCount(auto.restaurant_auto_buy_takeout_count);
+    const targets: TakeoutBuyTarget[] = [];
+    const push = (
+        slotType: number,
+        currency: number,
+        enabledKey: string,
+        countKey: string,
+        itemIds: number[],
+        label: string,
+        buyToLimit = false,
+    ) => {
+        const enabled = auto[enabledKey] !== undefined ? auto[enabledKey] === true : legacy;
+        if (!enabled) return;
+        targets.push({
+            slotType,
+            currency,
+            // buyToLimit 的目标按限购上限买满，份数设置不生效。
+            count: buyToLimit ? 1 : clampTakeoutCount(auto[countKey] ?? fallbackCount),
+            itemIds,
+            label,
+            buyToLimit,
+        });
+    };
+    // 礼包商店：厨神券买「10份小份外卖」，钻石买小 / 中 / 大份外卖。
+    push(TAKEOUT_MALL_SLOTS.gift, TAKEOUT_CURRENCY_VOUCHER, 'restaurant_auto_buy_takeout_voucher', 'restaurant_auto_buy_takeout_voucher_count', TAKEOUT_ITEM_IDS, '礼包商店厨神券外卖');
+    push(TAKEOUT_MALL_SLOTS.gift, TAKEOUT_CURRENCY_DIAMOND, 'restaurant_auto_buy_takeout_diamond', 'restaurant_auto_buy_takeout_diamond_count', TAKEOUT_ITEM_IDS, '礼包商店钻石外卖');
+    // 限时商店：厨神券只能买大麦（每日限购 2 个），按限购上限买满，不需要份数设置。
+    push(TAKEOUT_MALL_SLOTS.limited, TAKEOUT_CURRENCY_VOUCHER, 'restaurant_auto_buy_takeout_limited_voucher', '', [BARLEY_ITEM_ID], '限时商店厨神券大麦', true);
+    // 限时商店钻石路买「20份 / 40份小份外卖」等包装商品。
+    push(TAKEOUT_MALL_SLOTS.limited, TAKEOUT_CURRENCY_DIAMOND, 'restaurant_auto_buy_takeout_limited_diamond', 'restaurant_auto_buy_takeout_limited_diamond_count', TAKEOUT_ITEM_IDS, '限时商店钻石外卖');
+    return targets;
+}
+
+function takeoutSlotName(slotType: number): string {
+    return slotType === TAKEOUT_MALL_SLOTS.limited ? '限时商店' : '礼包商店';
+}
+
+function takeoutCurrencyName(currency: number): string {
+    return currency === TAKEOUT_CURRENCY_VOUCHER ? '厨神券' : '钻石';
+}
+
+async function autoBuyTakeout(auto: any, snapshot?: any): Promise<StepOutcome> {
+    const targets = takeoutBuyOptions(auto);
+    if (!targets.length) return quiet('自动购买外卖未开启');
     const { rpc, inScene } = require('./restaurant/transport');
     const model = require('./restaurant/model');
     const { operateRestaurant } = require('./restaurant');
-    const targets = await inScene(async () => {
-        const reply = await rpc('mallList', { slot_type: 8, is_manual_open: true, global_scene_id: 3 });
-        const products = model.mapMallList(reply, 8).products || [];
-        const list: Array<{ product: any; count: number }> = [];
-        if (opts.voucher) {
-            const p = products.find((p: any) => Number(p.price?.itemId) === 1036 && /小份外卖/.test(p.name || ''));
-            if (p) list.push({ product: p, count: opts.voucherCount });
-        }
-        if (opts.diamond) {
-            for (const name of ['中份外卖', '大份外卖']) {
-                const p = products.find((p: any) => Number(p.price?.itemId) === 1004 && new RegExp(name).test(p.name || ''));
-                if (p) list.push({ product: p, count: opts.diamondCount });
-            }
-        }
-        return list;
-    });
+
+    // 货币余额快照：余额不足的商品直接跳过，不再发起注定失败的请求。
+    const balances = new Map<number, number>();
+    for (const item of snapshot?.bag?.allItems || []) {
+        const id = Number(item?.itemId || 0);
+        if (id > 0) balances.set(id, Number(item?.count || 0));
+    }
+
+    const bySlot = new Map<number, TakeoutBuyTarget[]>();
+    for (const target of targets) {
+        const group = bySlot.get(target.slotType) || [];
+        group.push(target);
+        bySlot.set(target.slotType, group);
+    }
+
     const bought: string[] = [];
-    for (const { product, count } of targets) {
-        for (let i = 0; i < count; i++) {
-            try {
-                const r = await operateRestaurant('buyMallGoods', { goodsId: product.productId, slotType: 8, count: 1 });
-                if (Number(r?.completed || 0) <= 0) break;
-                bought.push(`${product.name}×1`);
-                logEvent('restaurant_auto_buy_takeout', `自动购买外卖：${product.name} ×1（消耗 ${product.price?.name || '货币'} ${product.price?.count || 0}）`, 'ok');
-            } catch (cause: any) {
-                const msg = String(cause?.message || cause || '');
-                if (msg.includes('RESTAURANT_MALL_UNAVAILABLE') || msg.includes('RESTAURANT_MALL_LIMIT')) break;
-                logErrorOnce(`buy-takeout:${product.productId}:${errorSignature(cause)}`, 'restaurant_auto_buy_takeout',
-                    `自动购买外卖「${product.name}」失败：${msg}`);
-                break;
+    const skipped: string[] = [];
+    for (const [slotType, group] of bySlot) {
+        let products: any[] = [];
+        try {
+            products = await inScene(async () => {
+                const reply = await rpc('mallList', { slot_type: slotType, is_manual_open: true, global_scene_id: 3 });
+                return model.mapMallList(reply, slotType, balances).products || [];
+            });
+        } catch (cause: any) {
+            skipped.push(`${takeoutSlotName(slotType)}读取失败：${cause?.message || cause}`);
+            continue;
+        }
+        for (const { currency, count, itemIds, label, buyToLimit } of group) {
+            // 按「价格货币 + 奖励道具」筛目标商品：限时商店的厨神券只买大麦，钻石才买外卖。
+            const candidates = products.filter((p: any) => Number(p.price?.itemId) === currency
+                && (p.rewards || []).some((r: any) => itemIds.includes(Number(r.itemId))));
+            if (!candidates.length) {
+                skipped.push(`${label}：${takeoutSlotName(slotType)}暂无${takeoutCurrencyName(currency)}可买商品`);
+                continue;
+            }
+            const sellable = candidates.filter((p: any) => p.canBuy);
+            for (const product of candidates) {
+                if (!product.canBuy) {
+                    skipped.push(`${product.name}：${product.unavailableReason || '不可购买'}`);
+                }
+            }
+            for (const product of sellable) {
+                // 买满限购（如大麦每日限购 2 个）时忽略份数设置，按剩余可购数量来。
+                const limit = Number(product.remaining);
+                const times = buyToLimit && Number.isSafeInteger(limit) && limit > 0 ? limit : count;
+                for (let i = 0; i < times; i++) {
+                    try {
+                        const r = await operateRestaurant('buyMallGoods', { goodsId: product.productId, slotType, count: 1 });
+                        if (Number(r?.completed || 0) <= 0) break;
+                        bought.push(`${product.name}×1`);
+                        logEvent('restaurant_auto_buy_takeout', `${label}：已购买 ${product.name} ×1（消耗 ${product.price?.name || '货币'} ${product.price?.count || 0}）`, 'ok');
+                    } catch (cause: any) {
+                        const code = String(cause?.code || '');
+                        const msg = String(cause?.message || cause || '');
+                        // 「暂不可购买 / 已达限购 / 已下架」是服务端给出的预期状态，静默跳过，不记错误日志。
+                        if (code.includes('RESTAURANT_MALL_UNAVAILABLE')
+                            || code.includes('RESTAURANT_MALL_LIMIT')
+                            || code.includes('RESTAURANT_MALL_PRODUCT_NOT_FOUND')) {
+                            skipped.push(`${product.name}：${msg}`);
+                            break;
+                        }
+                        logErrorOnce(`buy-takeout:${product.productId}:${errorSignature(cause)}`, 'restaurant_auto_buy_takeout',
+                            `${label}购买「${product.name}」失败：${msg}`);
+                        break;
+                    }
+                }
             }
         }
     }
-    return bought.length ? keep(`自动购买外卖 ${bought.length} 笔：${bought.join('、')}`) : quiet('外卖当前均不可购买或余额不足');
+    if (bought.length) {
+        const extra = skipped.length ? `（跳过 ${skipped.length} 项：${skipped.join('；')}）` : '';
+        return keep(`自动购买外卖 ${bought.length} 笔：${bought.join('、')}${extra}`);
+    }
+    return quiet(skipped.length ? `外卖未购买：${skipped.join('；')}` : '外卖当前均不可购买或余额不足');
 }
 
 /** 仓库有外卖道具时自动使用（默认关闭，按大份→中份→小份）。 */
@@ -262,6 +369,37 @@ async function autoUseTakeoutItems(snapshot: any): Promise<StepOutcome> {
         }
     }
     return used.length ? keep(`自动使用外卖道具：${used.join('、')}`) : quiet('外卖道具暂未使用成功');
+}
+
+/**
+ * 仓库有餐厅摆花类装饰道具时自动使用（默认关闭）。
+ * 大麦 6021 / 满堂红 6022 / 彩蝶迎宾 6023：摆在自己或好友餐厅可提升亲密度。
+ * 与外卖道具分开控制，避免误用充值类道具。
+ */
+async function autoUseDecorItems(snapshot: any): Promise<StepOutcome> {
+    const { operateRestaurant } = require('./restaurant');
+    const items = (snapshot.bag?.allItems || [])
+        .filter((it: any) => RESTAURANT_DECOR_ITEM_IDS.includes(it.itemId) && it.canUse && Number(it.realCount ?? it.count) > 0);
+    if (!items.length) return quiet('仓库没有可使用的餐厅装饰道具');
+    const used: string[] = [];
+    for (const item of items.slice(0, 3)) {
+        try {
+            const r = await operateRestaurant('useItem', { itemId: item.itemId, count: 1 });
+            if (Number(r?.completed || 0) > 0) used.push(item.name);
+        } catch (cause: any) {
+            const code = String(cause?.code || '');
+            const msg = String(cause?.message || cause || '');
+            // 「摆放次数用尽 / 位置已满」是预期状态，静默跳过，不记错误日志。
+            if (code.includes('RESTAURANT_ITEM_USE_UNCONFIRMED')
+                || /次数|容量|已满|不足|不够/.test(msg)) {
+                break;
+            }
+            logErrorOnce(`use-decor:${item.itemId}:${errorSignature(cause)}`, 'restaurant_auto_use_decor',
+                `自动使用餐厅装饰道具「${item.name}」失败：${msg}`);
+            break;
+        }
+    }
+    return used.length ? keep(`自动摆放餐厅装饰：${used.join('、')}`) : quiet('餐厅装饰道具暂未摆放成功');
 }
 
 /** 仅领取当下可领奖励的轻量轮次：由餐厅场景任务/活动变更通知与策略保存触发，不必等 30 分钟定时。 */
@@ -572,8 +710,8 @@ async function runRestaurantAutomation(automation?: any, options: { manual?: boo
             });
 
         const buyOpts = takeoutBuyOptions(auto);
-        await runStep('自动购买厨神券 / 钻石外卖', 'restaurant_auto_buy_takeout', buyOpts.voucher || buyOpts.diamond,
-            () => autoBuyTakeout(auto));
+        await runStep('自动购买厨神券 / 钻石外卖', 'restaurant_auto_buy_takeout', buyOpts.length > 0,
+            () => autoBuyTakeout(auto, snapshot));
 
         await runStep('低库存自动补货', 'restaurant_auto_restock', auto.restaurant_auto_restock === true, async () => {
             const low = (snapshot.slots || []).filter((s: any) => s.active && s.dishId > 0 && s.maxStock > 0 && s.stock < s.maxStock);
@@ -604,6 +742,9 @@ async function runRestaurantAutomation(automation?: any, options: { manual?: boo
 
         await runStep('仓库有外卖道具时自动使用', 'restaurant_auto_use_items', auto.restaurant_auto_use_items === true,
             () => autoUseTakeoutItems(snapshot));
+
+        await runStep('仓库有餐厅装饰道具时自动摆放', 'restaurant_auto_use_decor', auto.restaurant_auto_use_decor === true,
+            () => autoUseDecorItems(snapshot));
 
         await runStep('菜谱自动试配与研发（金币提示）', 'restaurant_auto_research', auto.restaurant_auto_research_recipe === true,
             () => autoResearchRecipes(snapshot));
@@ -727,4 +868,8 @@ module.exports = {
     scheduleRestaurantClaimPass,
     runRestaurantTick,
     startRestaurantTimer,
+    // 导出供单测覆盖：外卖自动购买的目标生成规则。
+    takeoutBuyOptions,
+    autoBuyTakeout,
+    autoUseDecorItems,
 };

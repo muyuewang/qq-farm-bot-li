@@ -18,6 +18,11 @@ const { settings, loading: settingsLoading, loadedAccountId } = storeToRefs(sett
 
 const MASTER: [string, string] = ['restaurant_auto_enabled', '启用餐厅日常自动化']
 
+interface CountField {
+  key: string
+  label: string
+}
+
 interface SwitchGroup {
   id: string
   title: string
@@ -25,6 +30,8 @@ interface SwitchGroup {
   icon: string
   tone: 'green' | 'amber' | 'blue' | 'violet' | 'sky' | 'rose'
   items: Array<[string, string]>
+  /** 需要在该组下方展示的份数输入（对应 automation 里的 *_count 字段）。 */
+  counts?: CountField[]
 }
 
 const GROUPS: SwitchGroup[] = [
@@ -44,13 +51,50 @@ const GROUPS: SwitchGroup[] = [
   {
     id: 'restaurant-takeout',
     title: '外卖与道具',
-    subtitle: '厨神券（点券）与钻石分开控制，避免误消耗充值货币',
+    subtitle: '仓库外卖道具的使用，以及两个商城的自动购买分开控制',
     icon: 'i-carbon-shopping-bag',
     tone: 'amber',
     items: [
       ['restaurant_auto_use_items', '仓库有外卖道具时自动使用'],
-      ['restaurant_auto_buy_takeout_voucher', '自动用厨神券（点券）购买小份外卖'],
-      ['restaurant_auto_buy_takeout_diamond', '自动用钻石购买中份 / 大份外卖'],
+      ['restaurant_auto_use_decor', '仓库有餐厅装饰道具（大麦 / 满堂红 / 彩蝶迎宾）时自动摆放'],
+    ],
+  },
+  {
+    id: 'restaurant-takeout-gift',
+    title: '礼包商店 · 自动购买',
+    subtitle: '礼包商店用厨神券买「10份小份外卖」，用钻石买小 / 中 / 大份外卖',
+    icon: 'i-carbon-shopping-cart',
+    tone: 'amber',
+    items: [
+      ['restaurant_auto_buy_takeout_voucher', '自动用厨神券（点券）购买 10份小份外卖'],
+      ['restaurant_auto_buy_takeout_diamond', '自动用钻石购买外卖（小 / 中 / 大份）'],
+    ],
+    counts: [
+      { key: 'restaurant_auto_buy_takeout_voucher_count', label: '厨神券购买份数' },
+      { key: 'restaurant_auto_buy_takeout_diamond_count', label: '钻石购买份数（每类）' },
+    ],
+  },
+  {
+    id: 'restaurant-takeout-limited-barley',
+    title: '限时商店 · 大麦',
+    subtitle: '限时商店的厨神券只能买大麦，每日限购 2 个，打开即自动买满，不需要设置份数',
+    icon: 'i-carbon-sprout',
+    tone: 'rose',
+    items: [
+      ['restaurant_auto_buy_takeout_limited_voucher', '自动用厨神券（点券）买满大麦（每日限购 2 个）'],
+    ],
+  },
+  {
+    id: 'restaurant-takeout-limited',
+    title: '限时商店 · 钻石外卖',
+    subtitle: '限时商店用钻石买「20份 / 40份小份外卖」等包装商品，单价更高，默认关闭',
+    icon: 'i-carbon-time',
+    tone: 'rose',
+    items: [
+      ['restaurant_auto_buy_takeout_limited_diamond', '自动用钻石购买外卖（20份 / 40份小份外卖）'],
+    ],
+    counts: [
+      { key: 'restaurant_auto_buy_takeout_limited_diamond_count', label: '钻石购买份数（每类）' },
     ],
   },
   {
@@ -80,7 +124,7 @@ const GROUPS: SwitchGroup[] = [
     id: 'restaurant-social',
     title: '巡查与清洁',
     subtitle: '好友餐厅巡查互动、自家垃圾与社交物品清理',
-    icon: 'i-carbon-friend',
+    icon: 'i-carbon-friendship',
     tone: 'sky',
     items: [
       ['restaurant_auto_patrol', '启用餐厅自动巡查'],
@@ -94,7 +138,7 @@ const GROUPS: SwitchGroup[] = [
     id: 'restaurant-staff',
     title: '员工管理',
     subtitle: '人才市场雇佣与雇佣奖励领取',
-    icon: 'i-carbon-user-group',
+    icon: 'i-carbon-user-multiple',
     tone: 'rose',
     items: [
       ['restaurant_auto_hire', '自动雇佣最优档位员工'],
@@ -104,10 +148,13 @@ const GROUPS: SwitchGroup[] = [
 ]
 
 const SWITCHES: Array<[string, string]> = [MASTER, ...GROUPS.flatMap(group => group.items)]
+const COUNT_KEYS: string[] = GROUPS.flatMap(group => (group.counts || []).map(field => field.key))
 const clampCount = (value: unknown): number => Math.max(1, Math.min(20, Math.floor(Number(value) || 1)))
 
 const automation = reactive<Record<string, boolean>>({})
-const takeoutCounts = reactive({ voucher: 1, diamond: 1 })
+const takeoutCounts = reactive<Record<string, number>>(
+  Object.fromEntries(COUNT_KEYS.map(key => [key, 1])),
+)
 const saving = ref(false)
 const running = ref(false)
 const error = ref('')
@@ -124,9 +171,13 @@ function syncFromStore() {
     ? Boolean(auto.restaurant_auto_buy_takeout_voucher) : legacyBuy
   automation.restaurant_auto_buy_takeout_diamond = auto.restaurant_auto_buy_takeout_diamond !== undefined
     ? Boolean(auto.restaurant_auto_buy_takeout_diamond) : legacyBuy
+  // 限时商店开关为新增项，未配置时默认关闭。
+  automation.restaurant_auto_buy_takeout_limited_voucher = Boolean(auto.restaurant_auto_buy_takeout_limited_voucher)
+  automation.restaurant_auto_buy_takeout_limited_diamond = Boolean(auto.restaurant_auto_buy_takeout_limited_diamond)
   const legacyCount = clampCount(auto.restaurant_auto_buy_takeout_count)
-  takeoutCounts.voucher = clampCount(auto.restaurant_auto_buy_takeout_voucher_count ?? legacyCount)
-  takeoutCounts.diamond = clampCount(auto.restaurant_auto_buy_takeout_diamond_count ?? legacyCount)
+  for (const key of COUNT_KEYS) {
+    takeoutCounts[key] = clampCount(auto[key] ?? legacyCount)
+  }
 }
 
 async function load() {
@@ -163,8 +214,9 @@ async function save() {
   error.value = ''
   try {
     const payload: Record<string, unknown> = Object.fromEntries(Object.entries(automation).map(([key, value]) => [key, Boolean(value)]))
-    payload.restaurant_auto_buy_takeout_voucher_count = clampCount(takeoutCounts.voucher)
-    payload.restaurant_auto_buy_takeout_diamond_count = clampCount(takeoutCounts.diamond)
+    for (const key of COUNT_KEYS) {
+      payload[key] = clampCount(takeoutCounts[key])
+    }
     const result = await settingStore.saveSettings(accountId, { automation: payload })
     if (accountId !== currentAccountId.value)
       return
@@ -189,8 +241,7 @@ async function runAutomation() {
   try {
     const res = await api.post('/api/restaurant/run-automation', {
       ...automation,
-      restaurant_auto_buy_takeout_voucher_count: takeoutCounts.voucher,
-      restaurant_auto_buy_takeout_diamond_count: takeoutCounts.diamond,
+      ...Object.fromEntries(COUNT_KEYS.map(key => [key, clampCount(takeoutCounts[key])])),
     }, {
       headers: { 'x-account-id': accountId },
       timeout: 120000,
@@ -291,21 +342,11 @@ async function manualAction(action: string) {
             <BaseSwitch v-model="automation[key]" :label="label" />
           </div>
         </div>
-        <div v-if="group.id === 'restaurant-takeout'" class="mt-3 flex flex-wrap gap-4 text-sm">
-          <label class="text-sm font-medium">
-            厨神券小份外卖份数
+        <div v-if="group.counts?.length" class="mt-3 flex flex-wrap gap-4 text-sm">
+          <label v-for="field in group.counts" :key="field.key" class="text-sm font-medium">
+            {{ field.label }}
             <input
-              v-model.number="takeoutCounts.voucher"
-              type="number"
-              min="1"
-              max="20"
-              class="ml-2 w-16 rounded border border-gray-300 px-2 py-1 text-sm dark:border-gray-600 dark:bg-gray-800"
-            >
-          </label>
-          <label class="text-sm font-medium">
-            钻石中 / 大份外卖份数（每类）
-            <input
-              v-model.number="takeoutCounts.diamond"
+              v-model.number="takeoutCounts[field.key]"
               type="number"
               min="1"
               max="20"
