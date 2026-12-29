@@ -6,14 +6,22 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import GameSpaceSwitch from '@/components/GameSpaceSwitch.vue'
 import ThemeSwitcher from '@/components/ThemeSwitcher.vue'
-import { allMenuRoutes } from '@/router/menu'
+import { allMenuRoutes, spaceOfRoute } from '@/router/menu'
 import { useAppStore } from '@/stores/app'
+
+const SPACE_HEADER: Record<'farm' | 'ranch' | 'restaurant', { name: string, logo: string }> = {
+  farm: { name: 'QQ农场', logo: '/game-icons/farm.png' },
+  ranch: { name: 'QQ牧场', logo: '/game-icons/ranch.png' },
+  restaurant: { name: 'QQ餐厅', logo: '/game-icons/restaurant-logo.png' },
+}
 
 const route = useRoute()
 const appStore = useAppStore()
 const isDesktop = useMediaQuery('(min-width: 1024px)')
 const { sidebarOpen, sidebarCollapsed } = storeToRefs(appStore)
 const currentPage = computed(() => allMenuRoutes.find(item => item.name === route.name))
+const headerSpace = computed(() => SPACE_HEADER[spaceOfRoute(route.meta)])
+const headingTitle = computed(() => `${headerSpace.value.name} · ${currentPage.value?.label || '概览'}`)
 const navigationExpanded = computed(() => isDesktop.value ? !sidebarCollapsed.value : sidebarOpen.value)
 const navigationToggleLabel = computed(() => navigationExpanded.value ? '收起侧栏' : '展开侧栏')
 const navigationIcon = computed(() => {
@@ -33,9 +41,9 @@ function toggleNavigation() {
 <template>
   <header class="page-header">
     <div class="page-heading min-w-0">
-      <span v-if="currentPage" class="page-heading__icon" :class="currentPage.icon" />
+      <img class="page-heading__logo" :src="headerSpace.logo" :alt="headerSpace.name" aria-hidden="true">
       <h1 class="page-heading__title" tabindex="-1">
-        {{ currentPage?.label || 'QQ农场智能助手' }}
+        {{ headingTitle }}
       </h1>
     </div>
     <div class="flex shrink-0 items-center gap-1">
@@ -69,6 +77,13 @@ function toggleNavigation() {
   flex-shrink: 0;
   color: var(--ui-primary);
   font-size: 22px;
+}
+
+.page-heading__logo {
+  flex-shrink: 0;
+  width: 44px;
+  height: 30px;
+  object-fit: contain;
 }
 
 .page-heading__title {

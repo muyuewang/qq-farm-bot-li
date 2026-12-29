@@ -390,7 +390,7 @@ watch(allLogs, () => { scheduleLogScroll() })
 function scrollToBottom() { scheduleLogScroll(true) }
 
 onMounted(async () => {
-  // 农牧场页面各自默认筛选对应模块；用户手动删除胶囊后当前保持，
+  // 农场、牧场、餐厅页面各自默认筛选对应模块；用户手动删除胶囊后当前保持，
   // 但下次切换页面（组件重新挂载）或换账号会重新套用默认筛选。
   if (props.defaultModule) filter.module = props.defaultModule
   const filteredBefore = !realtimeLogsEnabled.value
