@@ -546,8 +546,12 @@ async function operate(action: string, input: any = {}): Promise<any> {
                 throw error('RESTAURANT_PRICE_CHANGED', '商品不再免费');
             if (payload.expectedPrice && (product.isFree || product.price?.itemId !== payload.expectedPrice.id ||
                 product.price?.count !== payload.expectedPrice.count || product.adOnly || product.share?.shareOnly ||
-                // 奖励里命中目标道具即可：商城常见「10 份小份外卖」这类多份装，amount 不再要求为 1。
-                !(product.rewards || []).some((r: any) => Number(r?.itemId) === Number(payload.expectedPrice.item))))
+                // 默认沿用上游的严格判定（单一奖励且份数为 1）；只有调用方显式声明 matchAnyAmount 时才放宽为
+                // 「奖励里命中目标道具即可」，供自动购买多份装（如「10 份小份外卖」）使用，手动购买等既有路径不受影响。
+                (payload.expectedPrice.matchAnyAmount
+                    ? !(product.rewards || []).some((r: any) => Number(r?.itemId) === Number(payload.expectedPrice.item))
+                    : product.rewards?.length !== 1 || product.rewards[0].itemId !== payload.expectedPrice.item ||
+                      product.rewards[0].amount !== 1)))
                 throw error('RESTAURANT_PRICE_CHANGED', '外卖价格或购买条件已变化');
             if (product.isFree) buyNum = 1;
             if (product.remaining !== null && buyNum > product.remaining) {

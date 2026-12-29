@@ -393,6 +393,7 @@ async function manualAction(action: string) {
           </div>
           <p class="policy-help">
             钻石外卖按小份、中份、大份顺序购买，共用当天份数；设为 1 时三种合计最多买 1 份。
+            礼包商店与限时商店的每日额度分开计算、互不占用。
           </p>
         </div>
         <div v-if="group.id === 'restaurant-mall-limited'" class="mt-3">

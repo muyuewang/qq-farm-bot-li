@@ -206,6 +206,12 @@ const MALL_EXPECTED_CODES = [
     'RESTAURANT_MALL_LIMIT',
     'RESTAURANT_MALL_PRODUCT_NOT_FOUND',
 ];
+/** 服务端预期状态的友好文案：这些失败不是错误，只是本次买不到。 */
+const MALL_EXPECTED_TEXT: Record<string, string> = {
+    RESTAURANT_MALL_UNAVAILABLE: '服务端暂不可购买',
+    RESTAURANT_MALL_LIMIT: '已达限购',
+    RESTAURANT_MALL_PRODUCT_NOT_FOUND: '商品已下架',
+};
 
 /** 一路外卖购买目标：商城 + 货币 + 目标奖励道具。 */
 interface TakeoutBuyTarget {
@@ -315,8 +321,14 @@ async function autoBuyTakeout(auto: any, guard: any, snapshot?: any): Promise<St
         for (const target of group) {
             const { quota, currency, itemIds, label, buyToLimit } = target;
             // 按「价格货币 + 奖励道具」筛目标商品；商品奖励份数可能是 10 份 / 20 份装，不按 amount === 1 过滤。
+            // 同一路内按目标道具优先级排序（面板文案顺序：小份 → 中份 → 大份），同道具保持商城列表顺序。
+            const rankOf = (p: any) => {
+                const r = (p.rewards || []).find((x: any) => itemIds.includes(Number(x.itemId)));
+                return itemIds.indexOf(Number(r?.itemId));
+            };
             const candidates = products.filter((p: any) => Number(p.price?.itemId) === currency
-                && (p.rewards || []).some((r: any) => itemIds.includes(Number(r.itemId))));
+                && (p.rewards || []).some((r: any) => itemIds.includes(Number(r.itemId))))
+                .sort((a: any, b: any) => rankOf(a) - rankOf(b));
             if (!candidates.length) {
                 skipped.push(`${label}：${takeoutSlotName(slotType)}暂无${takeoutCurrencyName(currency)}可买商品`);
                 continue;
@@ -352,14 +364,15 @@ async function autoBuyTakeout(auto: any, guard: any, snapshot?: any): Promise<St
                             amount: product.price.count, currency, quota, cap,
                         }, () => operateRestaurant('buyMallGoods', {
                             goodsId: product.productId, slotType, count: 1,
-                            expectedPrice: { id: currency, count: product.price.count, item: Number(reward.itemId) },
+                            // matchAnyAmount：允许「10 份小份外卖」这类多份装，价格仍按列表实时复核。
+                            expectedPrice: { id: currency, count: product.price.count, item: Number(reward.itemId), matchAnyAmount: true },
                         }));
                     } catch (cause: any) {
                         const code = String(cause?.code || '');
                         const msg = String(cause?.message || cause || '');
                         // 「暂不可购买 / 已达限购 / 已下架」是服务端给出的预期状态，静默跳过。
                         if (MALL_EXPECTED_CODES.includes(code)) {
-                            skipped.push(`${product.name}：${msg}`);
+                            skipped.push(`${product.name}：${MALL_EXPECTED_TEXT[code] || msg}`);
                             break;
                         }
                         // 真正的异常继续上抛，由巡查流程统一记为失败并留痕。

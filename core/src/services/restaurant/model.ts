@@ -709,17 +709,18 @@ function mapMallProduct(g: any, fallbackSlot: number = 0, balances: Map<number, 
     const adOnly = !!g?.ad_only;
     const isAvailable = !!g?.is_available;
     const hasRestriction = limitType > 0 || limitMax > 0;
-    // 余额来自仓库货币快照；未收录的货币视为「余额未确认」，不阻断购买。
-    const balanceKnown = !!balances && balances.has(currencyId);
-    const balance = balanceKnown ? num(balances?.get(currencyId)) : null;
     let unavailableReason = '';
     if (remaining !== null && remaining <= 0) unavailableReason = '已达限购';
     else if (isOwned) unavailableReason = '已拥有';
     else if (share?.shareOnly && share.status !== 2) unavailableReason = '需先分享';
     else if (adOnly) unavailableReason = '需通过广告获取';
-    else if (balance !== null && !isFree && priceCount > 0 && balance < priceCount) unavailableReason = '余额不足';
+    else if (!isFree && balances && priceCount > 0) {
+        // 货币余额取自仓库资产快照；面板的货币余额同源，仓库里没有该货币即视为余额为 0。
+        const balance = num(balances.get(currencyId));
+        if (balance < priceCount) unavailableReason = '余额不足';
+    }
     // 不限购商品的 wire 会省略 field 8（is_available_purchase），解码默认 false 不能当作不可购买。
-    else if (!isAvailable && hasRestriction) unavailableReason = '服务端未开放';
+    if (!unavailableReason && !isAvailable && hasRestriction) unavailableReason = '暂不可购买';
     const canBuy = !unavailableReason && (isFree || priceCount >= 0);
     const discountText = str(g?.discount_text) || (hasDiscount && unitPrice > discountPrice && unitPrice > 0
         ? `${(discountPrice / unitPrice * 10).toFixed(1)}折` : '');
@@ -769,8 +770,9 @@ function mapMallProduct(g: any, fallbackSlot: number = 0, balances: Map<number, 
         available: canBuy,
         canBuy,
         unavailableReason,
-        balance,
-        balanceKnown,
+        // 附加信息：当前货币余额与余额是否被仓库快照收录（不影响可购买判定）。
+        balance: balances ? num(balances.get(currencyId)) : null,
+        balanceKnown: !!balances && balances.has(currencyId),
     };
 }
 

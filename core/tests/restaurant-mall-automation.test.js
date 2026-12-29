@@ -5,7 +5,7 @@
 //
 // 覆盖餐厅商城自动购买的四条规则：
 //   1. 目标生成按「商城（礼包商店 / 限时商店）× 货币（厨神券 / 钻石）」四象限展开，限时商店默认关闭；
-//   2. 不可购买原因细分（已达限购 / 服务端未开放 / 余额不足），不再一律显示「暂不可购买」；
+//   2. 不可购买原因沿用上游判定（已达限购 / 暂不可购买 / 余额不足），不改动上游语义；
 //   3. 购买被服务端拒绝时读 error.code 判定预期状态，静默跳过而不是记成错误日志；
 //   4. 礼包商店与限时商店的当日额度互不占用。
 const assert = require('node:assert/strict');
@@ -98,14 +98,14 @@ test('商城不可购买原因细分：限购用尽、服务端未开放、余�
         reward_items: [{ id: 80041, count: 10 }],
     };
 
-    // 有限购（服务端会下发限购字段）但服务端标记为不可售 → 服务端未开放（不再是笼统的「暂不可购买」）。
+    // 有限购（服务端会下发限购字段）但服务端标记为不可售 → 沿用上游的「暂不可购买」判定文案。
     const closed = mapMallProduct({
         ...base,
         is_available: false,
         purchase_limit: { limit_type: 1, bought_count: 0, limit_count: 2 },
     }, 8);
     assert.equal(closed.canBuy, false);
-    assert.equal(closed.unavailableReason, '服务端未开放');
+    assert.equal(closed.unavailableReason, '暂不可购买');
 
     // 不限购商品会省略 field 8（is_available_purchase），解码默认 false 不能当成不可购买。
     const noRestriction = mapMallProduct({ ...base, is_available: false }, 8);
@@ -135,11 +135,11 @@ test('商城不可购买原因细分：限购用尽、服务端未开放、余�
     assert.equal(broke.canBuy, false);
     assert.equal(broke.unavailableReason, '余额不足');
 
-    // 余额未收录时不阻断购买，只标记为未知。
+    // 余额未收录时按余额 0 处理（面板的货币余额同源于仓库快照），因此判为余额不足。
     const unknown = mapMallProduct({ ...base, is_available: true }, 8, new Map());
-    assert.equal(unknown.canBuy, true);
+    assert.equal(unknown.canBuy, false);
     assert.equal(unknown.balanceKnown, false);
-    assert.equal(unknown.unavailableReason, '');
+    assert.equal(unknown.unavailableReason, '余额不足');
 });
 
 test('商城可售商品：钻石小份 / 中份 / 大份均保持可买', () => {
@@ -215,7 +215,12 @@ async function runAutoBuyTakeout({ goods, goodsBySlot, buyError, automation, sna
     delete require.cache[require.resolve('../dist/services/restaurant-automation')];
     const { autoBuyTakeout } = require('../dist/services/restaurant-automation');
     const auto = automation || { restaurant_auto_buy_takeout_voucher: true };
-    const outcome = await autoBuyTakeout(auto, makeFakeGuard(auto), snapshot);
+    // 仓库快照里没有该货币时上游会判「余额不足」，这里默认给足余额，个别用例可自行覆盖。
+    const items = snapshot?.bag?.allItems || [
+        { itemId: 1036, count: 100000 },
+        { itemId: 1004, count: 100000 },
+    ];
+    const outcome = await autoBuyTakeout(auto, makeFakeGuard(auto), { bag: { allItems: items } });
     return { logs, calls, outcome };
 }
 
@@ -225,6 +230,40 @@ const TAKEOUT_GOODS = {
     price: { id: 1036, count: 84 },
     reward_items: [{ id: 80041, count: 10 }],
 };
+
+test('自动购买外卖：多份装商品会显式声明 matchAnyAmount，价格仍实时复核', async () => {
+    const { calls } = await runAutoBuyTakeout({
+        goods: [{ ...TAKEOUT_GOODS, is_available: true }],
+    });
+    assert.equal(calls.length, 1);
+    const expected = calls[0].payload.expectedPrice;
+    assert.equal(expected.matchAnyAmount, true);
+    assert.equal(expected.item, 80041);
+    assert.equal(expected.count, 84);
+});
+
+test('上游默认路径不被放宽：不声明 matchAnyAmount 时多份装仍判价格变化', async () => {
+    const actionsPath = require.resolve('../dist/services/restaurant/actions');
+    mock('../dist/services/restaurant/transport', {
+        rpc: async (method) => {
+            if (method === 'mallList') return { goods_list: [{ ...TAKEOUT_GOODS, is_available: true }] };
+            if (method === 'mallBuy') return { success: true, reward_items: TAKEOUT_GOODS.reward_items };
+            throw new Error('unexpected rpc ' + method);
+        },
+        inScene: async (fn) => fn(),
+        error: (code, message) => Object.assign(new Error(message), { code }),
+    });
+    delete require.cache[actionsPath];
+    const { operate } = require('../dist/services/restaurant/actions');
+    const base = { goodsId: 4003, slotType: 8, count: 1, expectedPrice: { id: 1036, count: 84, item: 80041 } };
+
+    // 上游严格判定：奖励份数不为 1 时依旧拦下。
+    await assert.rejects(() => operate('buyMallGoods', base), (e) => e?.code === 'RESTAURANT_PRICE_CHANGED');
+    // 自动购买显式声明后才放宽。
+    const ok = await operate('buyMallGoods', { ...base, expectedPrice: { ...base.expectedPrice, matchAnyAmount: true } });
+    assert.equal(ok.status, 'confirmed');
+    assert.equal(ok.completed, 1);
+});
 
 test('自动购买外卖：服务端标记不可售的商品不会发起购买请求', async () => {
     const { logs, calls, outcome } = await runAutoBuyTakeout({
@@ -238,7 +277,7 @@ test('自动购买外卖：服务端标记不可售的商品不会发起购买�
     assert.equal(calls.length, 0, '不可购买的商品不应再请求服务端');
     assert.equal(logs.filter((l) => l.result === 'error').length, 0);
     assert.equal(outcome.changed, false);
-    assert.match(outcome.detail, /服务端未开放/);
+    assert.match(outcome.detail, /暂不可购买/);
 });
 
 test('自动购买外卖：余额不足的商品直接跳过，不发起购买请求', async () => {
@@ -254,12 +293,12 @@ test('自动购买外卖：余额不足的商品直接跳过，不发起购买�
 test('自动购买外卖：购买时被服务端判定不可购买时静默跳过，不记错误日志', async () => {
     const { logs, calls, outcome } = await runAutoBuyTakeout({
         goods: [{ ...TAKEOUT_GOODS, is_available: true }],
-        buyError: Object.assign(new Error('服务端未开放'), { code: 'RESTAURANT_MALL_UNAVAILABLE' }),
+        buyError: Object.assign(new Error('服务端暂不可购买'), { code: 'RESTAURANT_MALL_UNAVAILABLE' }),
     });
     assert.equal(calls.length, 1);
     assert.equal(logs.filter((l) => l.result === 'error').length, 0, '不可购买属于预期状态，不应记 error');
     assert.equal(outcome.changed, false);
-    assert.match(outcome.detail, /服务端未开放/);
+    assert.match(outcome.detail, /服务端暂不可购买/);
 });
 
 test('自动购买外卖：已达限购同样静默跳过', async () => {
