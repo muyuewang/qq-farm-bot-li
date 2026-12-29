@@ -54,6 +54,8 @@ const ITEM_ICONS: Record<string, string> = {
     '1104': '/restaurant-assets/items/1104.png',
     '6020': '/restaurant-assets/items/6020.png',
     '80041': '/restaurant-assets/items/80041.png',
+    '390001': '/restaurant-assets/items/390001.png',
+    '390004': '/restaurant-assets/items/390004.png',
 };
 
 function cuisineName(id: number): string {
@@ -134,13 +136,26 @@ function staffStateName(state: number): string {
     return STAFF_STATE_NAMES[num(state)] || `状态 ${num(state) || '未知'}`;
 }
 
+// 官方 RSTRestaurantWaiter/Cook/Guard 配置里系统员工 avatar_id 为 101~117，
+// avatar_url 为空；面板使用官方 NPC 卡通头像兜底，真实玩家仍优先走 avatar_url。
+function npcAvatar(avatarId: number, cfgId: number = 0, name: string = ''): string {
+    let seed = avatarId > 0 ? avatarId - 101 : Math.max(0, cfgId - 1);
+    if (avatarId <= 0 && cfgId <= 1 && name) {
+        seed = Array.from(name).reduce((sum, ch) => sum + ch.codePointAt(0)!, 0);
+    }
+    const index = ((seed % 6) + 6) % 6 + 1;
+    return `/restaurant-assets/avatars/npc-${index}.png`;
+}
+
 function mapPerson(p: any): any {
     if (!p) return null;
+    const avatarId = num(p.avatar_id);
     return {
         uid: str(p.gid),
         name: str(p.name),
         avatar: str(p.avatar_url),
-        avatarId: num(p.avatar_id),
+        avatarId,
+        npcAvatar: npcAvatar(avatarId),
         quality: 0,
         source: num(p.source),
         characterId: num(p.character_id),
@@ -172,11 +187,12 @@ function mapEmployee(e: any): any {
     if (!hasOwn('staff_id') && (hasOwn('employment_id') || hasOwn('shop') || hasOwn('expect_wage'))) return mapEmployment(e);
     const expireAt = num(e.end_at);
     const person = mapPerson(e.profile);
+    if (person && !person.avatar && !person.avatarId) person.npcAvatar = npcAvatar(0, num(e.cfg_id), person.name);
     return {
         id: num(e.staff_id) || num(e.employment_id),
         person,
         name: person?.name || `员工 ${num(e.cfg_id) || num(e.staff_id) || ''}`.trim(),
-        avatar: person?.avatar || '',
+        avatar: person?.avatar || person?.npcAvatar || '',
         role: num(e.job),
         roleName: roleName(e.job),
         expireAt,
@@ -187,6 +203,7 @@ function mapEmployee(e: any): any {
         instanceId: str(e.staff_id),
         employmentId: str(e.employment_id),
         canChangeJob: !!e.can_change_job,
+        trustChecks: (e.trust_checks || []).map(num),
         buffs: mapBuffs(e.buffs),
         quality: 0,
         sourceName: person ? sourceName(person.source) : '',
@@ -202,7 +219,7 @@ function mapEmployment(e: any): any {
         employmentId: str(e.employment_id),
         person,
         name: person?.name || '员工',
-        avatar: person?.avatar || '',
+        avatar: person?.avatar || person?.npcAvatar || '',
         shop: mapRestaurantBrief(e.shop),
         shopName: str(e.shop?.name),
         role: num(e.job),
@@ -223,6 +240,7 @@ function mapEmployment(e: any): any {
         status: num(e.status),
         workSec: num(e.work_sec),
         reason: num(e.reason),
+        trustChecks: (e.trust_checks || []).map(num),
     };
 }
 
@@ -239,6 +257,7 @@ function mapDishSlot(s: any, kindHint: number, unlockLevel: number = 0): any {
         kindName: kind === 1 ? '主菜' : '配餐',
         dishId,
         dishName: dish?.name || '未上架',
+        dishLevel: dish?.level || 0,
         dishIcon: dish?.icon || '',
         stock: num(s.remaining),
         maxStock: num(s.capacity),
@@ -269,9 +288,11 @@ function mapOrder(o: any): any {
         clientOrderId: num(o.client_order_id),
         mainDishId: num(o.main_dish_id),
         mainDishName: main.name,
+        mainDishLevel: main.level,
         mainDishIcon: main.icon,
         sideDishId: num(o.side_dish_id),
         sideDishName: side.name,
+        sideDishLevel: side.level,
         sideDishIcon: side.icon,
         startMs: num(o.created_at_ms),
         endMs,
@@ -456,6 +477,7 @@ function mapRestaurantBrief(r: any): any {
 
 function mapCandidate(c: any): any {
     const person = mapPerson(c.target);
+    if (person && !person.avatar && !person.avatarId) person.npcAvatar = npcAvatar(0, num(c.cfg_id), person.name);
     const state = num(c.state);
     const workingJob = num(c.working_job);
     const job = workingJob ? { role: workingJob, roleName: roleName(workingJob), specialty: mapBuffs(c.buffs).map((b: any) => b.name).join('、') } : null;
@@ -473,7 +495,7 @@ function mapCandidate(c: any): any {
         availableUntilMs: tsMs(c.end_at),
         person,
         name: person?.name || (num(c.cfg_id) ? `员工 ${num(c.cfg_id)}` : '候选人'),
-        avatar: person?.avatar || '',
+        avatar: person?.avatar || person?.npcAvatar || '',
         host: mapRestaurantBrief(c.shop),
         restaurant,
         employerShop,
@@ -559,15 +581,21 @@ function mapTasks(root: any): any[] {
     });
 }
 
-function mapBag(reply: any, bagType = 3): any {
+function mapBag(reply: any, bagType = 3, amounts?: Map<number, number>): any {
     const physical = Array.isArray(reply?.physical_items) ? reply.physical_items : [];
     const virtual = Array.isArray(reply?.virtual_items) ? reply.virtual_items : [];
     const mapItem = (x: any) => {
         const id = num(x.id ?? x.item_id);
+        const meta = ITEMS[String(id)] || {};
         return {
             itemId: id,
+            uid: str(x.uid),
             name: itemName(id),
             count: num(x.count),
+            realCount: amounts && amounts.has(id) ? amounts.get(id) : num(x.count),
+            desc: str(meta.desc),
+            effectDesc: str(meta.effectDesc),
+            canUse: num(meta.canUse) === 1,
             icon: itemIcon(id),
             tabId: num(x.tab_id),
         };
@@ -738,6 +766,7 @@ function mapStudyCandidate(c: any): any {
         recipeId: dishId,
         dishId,
         dish,
+        level: dish.level,
         totalProficiency: num(c.total_proficiency),
         proficiencyCap,
         expectedProficiency,
@@ -802,9 +831,10 @@ function mapHostLearners(reply: any): any[] {
         return {
             gid: person?.uid || '',
             name: person?.name || '好友',
-            avatar: person?.avatar || '',
+            avatar: person?.avatar || person?.npcAvatar || '',
             dishId,
             dishName: dish.name,
+            dishLevel: dish.level,
             learnedSec: num(l.learned_sec),
             planStudySec: num(l.plan_study_sec),
             expectedProficiency: num(l.expected_proficiency),
@@ -995,10 +1025,11 @@ function mapLearners(list: any): any[] {
         return {
             gid: person?.uid || '',
             name: person?.name || '好友',
-            avatar: person?.avatar || '',
+            avatar: person?.avatar || person?.npcAvatar || '',
             dispatchId: num(l.dispatch_id),
             dishId,
             dishName: dish.name,
+            dishLevel: dish.level,
             learnedSec: num(l.learned_sec),
             planStudySec: num(l.plan_study_sec),
             protectionEndAt: num(l.protection_end_at),
@@ -1070,6 +1101,26 @@ function mapVisitor(view: any): any {
     };
 }
 
+function mapTrustCheck(c: any): any {
+    if (!c) return null;
+    return {
+        checkId: str(c.check_id),
+        startedAt: num(c.started_at),
+        deadlineAt: num(c.deadline_at),
+        deadlineMs: tsMs(c.deadline_at),
+        senderOption: num(c.sender_option),
+        receiverOption: num(c.receiver_option),
+        byTimeout: !!c.by_timeout,
+        nextAction: num(c.next_action),
+        hasUnreadResult: !!c.has_unread_result,
+        costItem: c.cost_item ? mapItemChanges([c.cost_item])[0] : null,
+        outcomes: (c.outcomes || []).map((o: any) => ({
+            senderOption: num(o.sender_option),
+            receiverOption: num(o.receiver_option),
+        })),
+    };
+}
+
 function mapEmploymentRecords(reply: any): any[] {
     return (reply?.records || []).map((r: any) => {
         const person = mapPerson(r.profile);
@@ -1077,6 +1128,7 @@ function mapEmploymentRecords(reply: any): any[] {
             employmentId: str(r.employment_id),
             person,
             name: person?.name || '员工',
+            avatar: person?.avatar || person?.npcAvatar || '',
             role: num(r.job),
             job: num(r.job),
             roleName: roleName(r.job),
@@ -1248,7 +1300,7 @@ module.exports = {
     mapHireOption, mapRestaurantBrief, mapCandidate, mapItemChanges, mapFriends, mapTask, mapTasks, mapBag,
     mapStudyCandidate, mapStudyCandidates, mapStudyDispatch, mapHostLearners, mapHostTuition,
     mapFurnitureItem, mapBuildInventory, mapFurnitureLimits, mapDecorChange, mapLayoutPreview, mapTrash, mapSocial,
-    mapLearners, mapVisitor, mapRestaurant, mapEmploymentRecords,
+    mapLearners, mapVisitor, mapRestaurant, mapEmploymentRecords, mapTrustCheck,
     MALL_SLOT_NAMES, defaultRestaurantMallTabs, mapMallProfiles, mapMallProduct, mapMallList,
     mapRestaurantActivities, mapOpeningActivity, mapBattlePassActivity,
 };
