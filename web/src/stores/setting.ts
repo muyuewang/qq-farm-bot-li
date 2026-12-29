@@ -140,12 +140,16 @@ export interface AutomationConfig {
   restaurant_auto_clean_trash?: boolean
   restaurant_auto_clean_social_items?: boolean
   restaurant_auto_use_items?: boolean
+  restaurant_auto_use_decor?: boolean
   restaurant_auto_buy_takeout?: boolean
   restaurant_auto_buy_takeout_count?: number
   restaurant_auto_buy_takeout_voucher?: boolean
   restaurant_auto_buy_takeout_voucher_count?: number
   restaurant_auto_buy_takeout_diamond?: boolean
   restaurant_auto_buy_takeout_diamond_count?: number
+  restaurant_auto_buy_takeout_limited_voucher?: boolean
+  restaurant_auto_buy_takeout_limited_diamond?: boolean
+  restaurant_auto_buy_takeout_limited_diamond_count?: number
   restaurant_auto_study?: boolean
   restaurant_auto_recall_study?: boolean
   restaurant_auto_research_recipe?: boolean
@@ -156,10 +160,6 @@ export interface AutomationConfig {
   restaurant_auto_patrol?: boolean
   restaurant_auto_mooch?: boolean
   restaurant_auto_place_items?: boolean
-  restaurant_auto_buy_takeout_voucher?: boolean
-  restaurant_auto_buy_takeout_voucher_count?: number
-  restaurant_auto_buy_takeout_diamond?: boolean
-  restaurant_auto_buy_takeout_diamond_count?: number
   restaurant_interval_minutes?: number
   restaurant_coin_reserve?: number
   restaurant_daily_coin_limit?: number

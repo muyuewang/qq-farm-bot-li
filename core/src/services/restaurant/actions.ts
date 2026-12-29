@@ -546,8 +546,8 @@ async function operate(action: string, input: any = {}): Promise<any> {
                 throw error('RESTAURANT_PRICE_CHANGED', '商品不再免费');
             if (payload.expectedPrice && (product.isFree || product.price?.itemId !== payload.expectedPrice.id ||
                 product.price?.count !== payload.expectedPrice.count || product.adOnly || product.share?.shareOnly ||
-                product.rewards?.length !== 1 || product.rewards[0].itemId !== payload.expectedPrice.item ||
-                product.rewards[0].amount !== 1))
+                // 奖励里命中目标道具即可：商城常见「10 份小份外卖」这类多份装，amount 不再要求为 1。
+                !(product.rewards || []).some((r: any) => Number(r?.itemId) === Number(payload.expectedPrice.item))))
                 throw error('RESTAURANT_PRICE_CHANGED', '外卖价格或购买条件已变化');
             if (product.isFree) buyNum = 1;
             if (product.remaining !== null && buyNum > product.remaining) {

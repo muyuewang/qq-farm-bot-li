@@ -158,6 +158,8 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         restaurant_auto_clean_trash: false,
         restaurant_auto_clean_social_items: false,
         restaurant_auto_use_items: false,
+        /** 自动摆放餐厅装饰道具（大麦 / 满堂红 / 彩蝶迎宾），默认关闭，与外卖道具分开 */
+        restaurant_auto_use_decor: false,
         /** 自动购买外卖（厨神券 / 钻石拆分为独立开关与份数，默认关闭、每类 1 份） */
         restaurant_auto_buy_takeout: false,
         restaurant_auto_buy_takeout_count: 1,
@@ -165,6 +167,10 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         restaurant_auto_buy_takeout_voucher_count: 1,
         restaurant_auto_buy_takeout_diamond: false,
         restaurant_auto_buy_takeout_diamond_count: 1,
+        /** 自动购买外卖 · 限时商店（默认关闭，与礼包商店分开控制） */
+        restaurant_auto_buy_takeout_limited_voucher: false,
+        restaurant_auto_buy_takeout_limited_diamond: false,
+        restaurant_auto_buy_takeout_limited_diamond_count: 1,
         restaurant_auto_study: false,
         restaurant_auto_recall_study: false,
         restaurant_auto_research_recipe: false,

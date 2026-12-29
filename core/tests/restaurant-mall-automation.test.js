@@ -1,11 +1,13 @@
 // 静态契约引用（供 core/tests/current-change-coverage.test.js 校验）：
 //   core/src/services/restaurant-automation.ts
 //   core/src/services/restaurant/model.ts
+//   core/src/services/restaurant/auto-budget.ts
 //
-// 覆盖餐厅商城自动购买的三条规则：
+// 覆盖餐厅商城自动购买的四条规则：
 //   1. 目标生成按「商城（礼包商店 / 限时商店）× 货币（厨神券 / 钻石）」四象限展开，限时商店默认关闭；
 //   2. 不可购买原因细分（已达限购 / 服务端未开放 / 余额不足），不再一律显示「暂不可购买」；
-//   3. 购买被服务端拒绝时读 error.code 判定预期状态，静默跳过而不是记成错误日志。
+//   3. 购买被服务端拒绝时读 error.code 判定预期状态，静默跳过而不是记成错误日志；
+//   4. 礼包商店与限时商店的当日额度互不占用。
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
@@ -51,25 +53,23 @@ test('外卖自动购买：限时商店默认关闭，礼包商店与限时商�
 
 test('外卖自动购买：目标道具按商城区分，限时商店厨神券只买大麦', () => {
     const { takeoutBuyOptions } = loadAutomation();
-    const byKey = (auto) => takeoutBuyOptions(auto);
 
-    // 礼包商店两条路都买外卖道具（80041/80042/80043）。
-    const gift = byKey({
+    // 礼包商店：厨神券买小份外卖，钻石买小 / 中 / 大份外卖。
+    const gift = takeoutBuyOptions({
         restaurant_auto_buy_takeout_voucher: true,
         restaurant_auto_buy_takeout_diamond: true,
     });
-    for (const target of gift) {
-        assert.deepEqual(target.itemIds.sort(), [80041, 80042, 80043]);
-    }
+    assert.deepEqual(gift[0].itemIds, [80041]);
+    assert.deepEqual(gift[1].itemIds, [80041, 80042, 80043]);
 
-    // 限时商店厨神券路只认大麦（6021），不是外卖。
-    const limitedVoucher = byKey({ restaurant_auto_buy_takeout_limited_voucher: true })[0];
-    assert.deepEqual(limitedVoucher.itemIds, [6021]);
-    assert.equal(limitedVoucher.buyToLimit, true, '大麦按每日限购买满，不受份数设置影响');
-
-    // 限时商店钻石路买外卖包装商品。
-    const limitedDiamond = byKey({ restaurant_auto_buy_takeout_limited_diamond: true })[0];
-    assert.deepEqual(limitedDiamond.itemIds.sort(), [80041, 80042, 80043]);
+    // 限时商店：厨神券只认大麦（6021），不是外卖；钻石买包装外卖。
+    const limited = takeoutBuyOptions({
+        restaurant_auto_buy_takeout_limited_voucher: true,
+        restaurant_auto_buy_takeout_limited_diamond: true,
+    });
+    assert.deepEqual(limited[0].itemIds, [6021]);
+    assert.equal(limited[0].buyToLimit, true, '大麦按每日限购买满，不受份数设置影响');
+    assert.deepEqual(limited[1].itemIds, [80041, 80042, 80043]);
 });
 
 test('外卖自动购买：份数按各象限独立读取并夹在 1~20', () => {
@@ -77,12 +77,16 @@ test('外卖自动购买：份数按各象限独立读取并夹在 1~20', () => 
     const targets = takeoutBuyOptions({
         restaurant_auto_buy_takeout_voucher: true,
         restaurant_auto_buy_takeout_voucher_count: 3,
+        restaurant_auto_buy_takeout_diamond: true,
+        restaurant_auto_buy_takeout_diamond_count: 0,
+        restaurant_auto_buy_takeout_limited_voucher: true,
         restaurant_auto_buy_takeout_limited_diamond: true,
         restaurant_auto_buy_takeout_limited_diamond_count: 99,
-        restaurant_auto_buy_takeout_count: 7,
     });
     assert.equal(targets[0].count, 3);
-    assert.equal(targets[1].count, 20);
+    assert.equal(targets[1].count, 1, '0 份按 1 份处理');
+    assert.equal(targets[2].count, 1, '大麦按限购买满，忽略份数设置');
+    assert.equal(targets[3].count, 20, '超出上限按 20 份处理');
 });
 
 test('商城不可购买原因细分：限购用尽、服务端未开放、余额不足各说各话', () => {
@@ -140,23 +144,48 @@ test('商城不可购买原因细分：限购用尽、服务端未开放、余�
 
 test('商城可售商品：钻石小份 / 中份 / 大份均保持可买', () => {
     const { mapMallProduct } = loadModel();
-    for (const [name, count] of [['小份外卖', 10], ['中份外卖', 38], ['大份外卖', 72]]) {
+    const balances = new Map([[1004, 1000]]);
+    for (const [item, count] of [[80041, 10], [80042, 38], [80043, 72]]) {
         const product = mapMallProduct({
             goods_id: 4004,
-            name,
+            name: `外卖 ${item}`,
             price: { id: 1004, count },
-            reward_items: [{ id: 80041, count: 1 }],
+            reward_items: [{ id: item, count: 1 }],
             is_available: true,
-        }, 8);
-        assert.equal(product.canBuy, true, name);
-        assert.equal(product.price.itemId, 1004, name);
-        assert.equal(product.price.count, count, name);
+        }, 8, balances);
+        assert.equal(product.canBuy, true, String(item));
+        assert.equal(product.price.itemId, 1004, String(item));
+        assert.equal(product.price.count, count, String(item));
     }
 });
 
 function mock(name, exports) {
     const id = require.resolve(name);
     require.cache[id] = { id, filename: id, loaded: true, exports };
+}
+
+/** 复刻 auto-budget 的额度语义：按购买路分列当日份数，cap 覆盖配置份数。 */
+function makeFakeGuard(auto) {
+    const used = new Map();
+    const quotes = [];
+    const quotaOf = (currency, quota) => quota || (currency === 1036 ? 'voucher' : 'diamond');
+    return {
+        quotes,
+        takeoutLeft(currency, quota, cap) {
+            const key = quotaOf(currency, quota);
+            const configured = Number(auto['restaurant_auto_buy_takeout_' + key + '_count']);
+            const limit = cap !== undefined && cap !== null
+                ? cap
+                : (Number.isSafeInteger(configured) ? configured : 20);
+            return Math.max(0, limit - (used.get(key) || 0));
+        },
+        async perform(q, run) {
+            quotes.push(q);
+            const key = quotaOf(q.currency, q.quota);
+            used.set(key, (used.get(key) || 0) + 1);
+            return run();
+        },
+    };
 }
 
 /** 用可控的商城回包与购买结果驱动 autoBuyTakeout，返回日志、请求与操作结果。 */
@@ -166,6 +195,7 @@ async function runAutoBuyTakeout({ goods, goodsBySlot, buyError, automation, sna
     mock('../dist/utils/utils', {
         log: (tag, message, extra) => logs.push({ tag, message, ...extra }),
         getServerTimeSec: () => 0,
+        getSystemDateKey: () => '2026-12-29',
     });
     mock('../dist/services/restaurant/transport', {
         // 真实服务端按 slot_type 返回对应商城的商品，这里保持一致。
@@ -184,10 +214,8 @@ async function runAutoBuyTakeout({ goods, goodsBySlot, buyError, automation, sna
     // 清掉可能已缓存的 automation 模块，保证 mock 生效。
     delete require.cache[require.resolve('../dist/services/restaurant-automation')];
     const { autoBuyTakeout } = require('../dist/services/restaurant-automation');
-    const outcome = await autoBuyTakeout(
-        automation || { restaurant_auto_buy_takeout_voucher: true },
-        snapshot,
-    );
+    const auto = automation || { restaurant_auto_buy_takeout_voucher: true };
+    const outcome = await autoBuyTakeout(auto, makeFakeGuard(auto), snapshot);
     return { logs, calls, outcome };
 }
 
@@ -243,13 +271,11 @@ test('自动购买外卖：已达限购同样静默跳过', async () => {
     assert.equal(outcome.changed, false);
 });
 
-test('自动购买外卖：真正的异常仍记录错误日志', async () => {
-    const { logs, outcome } = await runAutoBuyTakeout({
+test('自动购买外卖：真正的异常继续上抛，由巡查流程记为失败', async () => {
+    await assert.rejects(runAutoBuyTakeout({
         goods: [{ ...TAKEOUT_GOODS, is_available: true }],
         buyError: Object.assign(new Error('网关超时'), { code: 'GATEWAY_TIMEOUT' }),
-    });
-    assert.equal(logs.filter((l) => l.result === 'error').length, 1);
-    assert.equal(outcome.changed, false);
+    }), /网关超时/);
 });
 
 test('自动购买外卖：钻石路会同时覆盖小份 / 中份 / 大份', async () => {
@@ -265,6 +291,17 @@ test('自动购买外卖：钻石路会同时覆盖小份 / 中份 / 大份', as
     });
     const ids = calls.map((c) => c.payload.goodsId);
     assert.deepEqual(ids, [4004, 4005, 4006], '时钟不是外卖，不应被购买');
+    assert.equal(outcome.changed, true);
+});
+
+test('自动购买外卖：多份装商品按奖励道具命中，不再要求份数为 1', async () => {
+    // 真实回包：礼包商店的厨神券商品是「10 份小份外卖」，reward count = 10。
+    const { calls, outcome } = await runAutoBuyTakeout({
+        goods: [{ ...TAKEOUT_GOODS, is_available: true }],
+        automation: { restaurant_auto_buy_takeout_voucher: true },
+    });
+    assert.deepEqual(calls.map((c) => c.payload.goodsId), [4003]);
+    assert.equal(calls[0].payload.expectedPrice.item, 80041);
     assert.equal(outcome.changed, true);
 });
 
@@ -351,6 +388,26 @@ test('自动购买外卖：大麦已买满时不再重复购买', async () => {
     });
     assert.equal(calls.length, 0, '已达限购时不应再买');
     assert.equal(outcome.changed, false);
+});
+
+test('自动购买外卖：礼包商店与限时商店的当日额度互不占用', async () => {
+    const goods = [
+        { goods_id: 4004, name: '小份外卖', price: { id: 1004, count: 10 }, reward_items: [{ id: 80041, count: 1 }], is_available: true },
+    ];
+    const limitedGoods = [
+        { goods_id: 30001, name: '20份小份外卖', price: { id: 1004, count: 160 }, reward_items: [{ id: 80041, count: 20 }], is_available: true },
+    ];
+    const { calls } = await runAutoBuyTakeout({
+        goodsBySlot: { 8: goods, 9: limitedGoods },
+        automation: {
+            restaurant_auto_buy_takeout_diamond: true,
+            restaurant_auto_buy_takeout_diamond_count: 1,
+            restaurant_auto_buy_takeout_limited_diamond: true,
+            restaurant_auto_buy_takeout_limited_diamond_count: 1,
+        },
+    });
+    assert.deepEqual(calls.map((c) => c.payload.goodsId), [4004, 30001],
+        '两条路各买 1 份，互不占用额度');
 });
 
 test('自动摆放餐厅装饰：只摆大麦 / 满堂红 / 彩蝶迎宾，不碰外卖道具', async () => {

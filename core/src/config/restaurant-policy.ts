@@ -8,6 +8,7 @@ export function normalizeOption(key: string, value: unknown, current: any): any 
     case 'restaurant_auto_buy_takeout_count':
     case 'restaurant_auto_buy_takeout_voucher_count':
     case 'restaurant_auto_buy_takeout_diamond_count':
+    case 'restaurant_auto_buy_takeout_limited_diamond_count':
         return integer(1, 20);
     case 'restaurant_daily_coin_limit':
     case 'restaurant_hire_limit':

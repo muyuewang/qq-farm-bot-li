@@ -10,6 +10,10 @@ interface Quote {
     amount: number;
     currency: number;
     swap?: { slotId: number, currentId: number, stock: number };
+    /** 外卖购买路的额度键；同一键共享当日额度。缺省按货币维度（voucher / diamond）。 */
+    quota?: string;
+    /** 覆盖配置份数的当日上限；用于「买满服务端限购」的场景（大麦每日限购 2 个）。 */
+    cap?: number;
 }
 interface Reservation extends Quote {
     id: string;
@@ -21,6 +25,8 @@ interface State {
     spent: number;
     vouchers: number;
     diamonds: number;
+    /** 各外卖购买路（voucher / diamond / limited_voucher / limited_diamond）的当日已购份数。 */
+    takeoutCounts?: Record<string, number>;
     runs: number;
     lastRunAt: number;
     lastMessage: string;
@@ -45,8 +51,15 @@ export function makeGuard(auto: any, snapshot: any, scope = currentAccount()) {
     }));
     if (!state || !Array.isArray(state.pending) || ![state.spent, state.vouchers, state.diamonds, state.runs].every(nonnegative)
         || state.pending.some(r => !r?.id || !r.key)) throw Error('餐厅自动化账本异常，请核对');
+    // 旧账本没有按购买路分列的份数，按货币维度补齐，避免升级后当天额度被重复计算。
+    if (!state.takeoutCounts || typeof state.takeoutCounts !== 'object') state.takeoutCounts = {};
+    if (!Number.isSafeInteger(state.takeoutCounts.voucher) && state.vouchers > 0) state.takeoutCounts.voucher = state.vouchers;
+    if (!Number.isSafeInteger(state.takeoutCounts.diamond) && state.diamonds > 0) state.takeoutCounts.diamond = state.diamonds;
+    for (const [k, v] of Object.entries(state.takeoutCounts)) {
+        if (!nonnegative(v)) delete state.takeoutCounts[k];
+    }
     if (state.day !== day) Object.assign(state, {
-        day, spent: 0, vouchers: 0, diamonds: 0, runs: 0, lastRunAt: 0, lastMessage: '', paused: false,
+        day, spent: 0, vouchers: 0, diamonds: 0, takeoutCounts: {}, runs: 0, lastRunAt: 0, lastMessage: '', paused: false,
     });
     const save = () => writeJsonFileAtomic(file, state);
     function report() {
@@ -79,12 +92,23 @@ export function makeGuard(auto: any, snapshot: any, scope = currentAccount()) {
         return Math.max(0, Math.min((amounts.get(1034) || 0) - reserve, limit ? limit - state.spent : Infinity));
     }
 
-    function takeoutLeft(currency: number) {
-        const type = currency === 1036 ? 'voucher' : 'diamond';
+    /** 外卖购买路的额度键；缺省按货币维度（厨神券 voucher / 钻石 diamond）。 */
+    function takeoutQuota(currency: number, quota?: string): string {
+        return quota || (currency === 1036 ? 'voucher' : 'diamond');
+    }
+
+    /**
+     * 某条购买路今天还能买多少份。
+     * quota 省略时按货币维度统计；礼包商店与限时商店用各自的键，当日额度互不占用。
+     * cap 用于「买满服务端限购」的场景（如大麦每日限购 2 个），覆盖配置里的份数。
+     */
+    function takeoutLeft(currency: number, quota?: string, cap?: number) {
+        const type = takeoutQuota(currency, quota);
         const enabled = auto['restaurant_auto_buy_takeout_' + type] === true;
-        const limit = auto['restaurant_auto_buy_takeout_' + type + '_count'] ?? 1;
-        if (!enabled || state.paused || !nonnegative(limit) || limit > 20) return 0;
-        return Math.max(0, limit - (currency === 1036 ? state.vouchers : state.diamonds));
+        const capped = nonnegative(cap);
+        const limit = capped ? Math.min(cap, 99) : (auto['restaurant_auto_buy_takeout_' + type + '_count'] ?? 1);
+        if (!enabled || state.paused || !nonnegative(limit) || (!capped && limit > 20)) return 0;
+        return Math.max(0, limit - (state.takeoutCounts?.[type] ?? 0));
     }
 
     // Call inside the existing account automation lock. Persist before sending, including across restarts.
@@ -95,13 +119,17 @@ export function makeGuard(auto: any, snapshot: any, scope = currentAccount()) {
         if (hint && (state.paused || auto.restaurant_auto_reveal_hint !== true ||
             auto.restaurant_daily_coin_limit || auto.restaurant_coin_reserve)) return null;
         const unit = currency === 1034 ? 'spent' : currency === 1036 ? 'vouchers' : 'diamonds';
+        const quotaName = unit === 'spent' ? '' : takeoutQuota(currency, q.quota);
         if (currency === 1034) {
             if (amount > await availableCoins()) return null;
         } else if (![1004, 1036].includes(currency) || !key.startsWith('takeout:') || !amount
-            || !takeoutLeft(currency) || (amounts.get(currency) || 0) < amount) return null;
+            || !takeoutLeft(currency, q.quota, q.cap) || (amounts.get(currency) || 0) < amount) return null;
         const debit = unit === 'spent' ? amount : 1;
         const entry: Reservation = { ...q, id: randomUUID(), createdAt: Date.now(), message: '操作结果未确认，请核对游戏内库存与余额' };
         state[unit] += debit;
+        // 按购买路分列当日份数，礼包商店与限时商店各算各的额度。
+        const counts = state.takeoutCounts ?? (state.takeoutCounts = {});
+        if (quotaName) counts[quotaName] = (counts[quotaName] ?? 0) + 1;
         state.pending.push(entry);
         save();
         const parent = getAmbientSendContext();
@@ -144,6 +172,7 @@ export function makeGuard(auto: any, snapshot: any, scope = currentAccount()) {
                     state.waitForSellout[q.swap.slotId] = q.swap.currentId;
                 }
                 state[unit] -= debit;
+                if (quotaName) counts[quotaName] = Math.max(0, (counts[quotaName] ?? 0) - 1);
                 state.pending = state.pending.filter(r => r.id !== entry.id);
             } else {
                 if (hint || cause?.outcomeUnknown) state.paused = true;
