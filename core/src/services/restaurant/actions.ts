@@ -208,13 +208,21 @@ async function operate(action: string, input: any = {}): Promise<any> {
             break;
         }
         case 'claimWage': {
+            const { AUTO_STAFF, employmentId } = require('./auto-staff');
+            const policy = payload[AUTO_STAFF];
             const ids = Array.isArray(payload.employmentIds ?? payload.employment_ids)
                 ? (payload.employmentIds ?? payload.employment_ids)
                 : [payload.employmentId ?? payload.employment_id];
-            const employmentIds = ids.map((v: any) => intValue(v, '兼职编号', 1));
+            const employmentIds = policy ? ids.map(employmentId) : ids.map((v: any) => intValue(v, '兼职编号', 1));
             if (!employmentIds.length) throw error('RESTAURANT_INVALID_INPUT', '请提供兼职编号');
+            if (policy && (employmentIds.length !== 1 || !employmentIds[0] ||
+                employmentId(require('../../utils/network').getUserState().gid) !== policy.gid))
+                throw error('RESTAURANT_INVALID_INPUT', '兼职编号或账号已变化');
             const reply = await rpc('claimWage', { employment_ids: employmentIds }, true);
             rewards = reply?.wage ? model.mapItemChanges([reply.wage]) : [];
+            if (policy && (reply?.employment_ids?.length !== 1 || employmentId(reply.employment_ids[0]) !== employmentIds[0] ||
+                rewards.length !== 1 || rewards[0].itemId !== policy.reward.itemId || rewards[0].amount !== policy.reward.amount))
+                throw Object.assign(error('RESTAURANT_WAGE_UNCONFIRMED', '兼职工资回执与记录不符，请核对'), { outcomeUnknown: true });
             notice = `已领取工资${rewards.length ? ` ${rewards.map((r: any) => `${r.name} ×${r.amount}`).join('、')}` : ''}`;
             event = 'restaurant_claim_wage';
             completed = employmentIds.length;
@@ -253,6 +261,8 @@ async function operate(action: string, input: any = {}): Promise<any> {
             const slotId = intValue(payload.slotId ?? payload.slot_id, '槽位', 1, 99);
             const slot = slots.find(s => s.slotId === slotId);
             if (!slot) throw error('RESTAURANT_SLOT_NOT_FOUND', '菜品槽位不存在');
+            if (payload.expectedDishId !== undefined && (slot.dishId !== payload.expectedDishId || slot.stockKnown === false))
+                throw error('RESTAURANT_SLOT_CHANGED', '菜品或库存已变化，跳过本次补货');
             if (!slot.active || slot.dishId <= 0) throw error('RESTAURANT_SLOT_EMPTY', '该槽位尚未上架菜品');
             const remaining = slot.maxStock > 0 ? Math.max(0, slot.maxStock - slot.stock) : 0;
             if (remaining <= 0) throw error('RESTAURANT_STOCK_FULL', `${slot.dishName} 库存已满`);
@@ -260,6 +270,9 @@ async function operate(action: string, input: any = {}): Promise<any> {
                 ? remaining : intValue(payload.count, '补货数量', 1, remaining);
             const count = Math.min(requested, remaining);
             const reply = await rpc('restock', { slot: { slot_id: slot.slotId, dish_id: slot.dishId, count } }, true);
+            if (payload.expectedDishId !== undefined && !(reply.slots || []).some((row: any) =>
+                Number(row.slot_id) === slotId && Number(row.dish_id) === slot.dishId && Number(row.remaining) > slot.stock))
+                throw Object.assign(error('RESTAURANT_UNCONFIRMED', '补货后库存未确认，请核对'), { outcomeUnknown: true });
             costs = snapshotCosts(reply);
             completed = count;
             notice = `已为 ${slot.dishName} 补货 ${count} 份${costs.length ? `，消耗 ${costText(costs)}` : ''}`;
@@ -269,7 +282,21 @@ async function operate(action: string, input: any = {}): Promise<any> {
         case 'replaceDish': {
             const slotId = intValue(payload.slotId ?? payload.slot_id, '槽位', 1, 99);
             const dishId = intValue(payload.dishId ?? payload.dish_id, '菜品', 1);
-            await rpc('replaceDish', { slot_id: slotId, dish_id: dishId }, true);
+            if (payload.expectedDishId !== undefined) {
+                const { AUTO_STOCK_SWAP, lowestPriceSlot } = require('./auto-dishes');
+                const expected = payload[AUTO_STOCK_SWAP];
+                const slots = model.mapSlots((await rpc('get'))?.restaurant?.dish_slots);
+                const slot = slots.find((s: any) => s.slotId === slotId);
+                if (!slot?.active || !slot.stockKnown || slot.dishId !== payload.expectedDishId ||
+                    slot.stock !== (expected?.stock ?? 0) || slot.stock > slot.maxStock ||
+                    (expected && (slot.maxStock !== expected.maxStock || slot.kind !== expected.kind)) ||
+                    slots.some((s: any) => s.active && s.dishId === dishId) ||
+                    lowestPriceSlot(slots, slot.kind)?.slotId !== slotId)
+                    throw error('RESTAURANT_SLOT_CHANGED', '菜品或库存已变化，跳过本次换菜');
+            }
+            const replaced = await rpc('replaceDish', { slot_id: slotId, dish_id: dishId }, true);
+            if (payload.expectedDishId !== undefined && (Number(replaced?.slot?.slot_id) !== slotId || Number(replaced?.slot?.dish_id) !== dishId))
+                throw Object.assign(error('RESTAURANT_UNCONFIRMED', '上架后的菜品未确认，请核对'), { outcomeUnknown: true });
             const dish = model.dishInfo(dishId);
             notice = `槽位 ${slotId} 已上架 ${dish.name}${dish.level ? `（Lv.${dish.level}）` : ''}`;
             event = 'restaurant_replaceDish';
@@ -280,7 +307,9 @@ async function operate(action: string, input: any = {}): Promise<any> {
             const recipeId = intValue(payload.recipeId ?? payload.recipe_id, '菜谱', 1);
             const reply = await rpc('research', { dish_id: recipeId }, true);
             costs = snapshotCosts(reply);
-            const progress = model.mapRecipeProgress(reply.recipe);
+            const progress = model.mapRecipeProgress(reply?.recipe);
+            if (progress?.recipeId !== recipeId || ![2, 4].includes(progress.status))
+                throw Object.assign(error('RESTAURANT_UNCONFIRMED', '研发结果未确认，请核对菜谱状态'), { outcomeUnknown: true });
             const seconds = progress?.researchDurationMs ? Math.max(1, Math.ceil(progress.researchDurationMs / 1000)) : 0;
             const dish = model.dishInfo(recipeId);
             notice = `${dish.name}${dish.level ? `（Lv.${dish.level}）` : ''} 已开始研发${seconds ? `（约 ${seconds} 秒）` : ''}${costs.length ? `，消耗 ${costText(costs)}` : ''}`;
@@ -295,7 +324,7 @@ async function operate(action: string, input: any = {}): Promise<any> {
             if (!ingredientIds.length) throw error('RESTAURANT_INVALID_INPUT', '请填写食材 ID');
             const reply = await rpc('trial', { dish_id: recipeId, ingredient_ids: ingredientIds }, true);
             const matched = !!reply.matched;
-            trialResult = { recipeId, matched, slots: reply.slots || [] };
+            trialResult = { recipeId, matched, slots: reply.slots || [], researchCost: reply.research_cost || null };
             const slotsText = (reply.slots || []).map((s: any) => `${model.itemName(model.num(s.ingredient_id))}${s.match ? '✓' : '✗'}`).join('、');
             notice = `${model.dishName(recipeId)} 试做${matched ? '成功，配方匹配' : '未匹配'}${slotsText ? `（${slotsText}）` : ''}`;
             rewards = reply.trial_progress ? [{ failCount: model.num(reply.trial_progress.fail_count), canReveal: !!reply.trial_progress.can_reveal }] as any : [];
@@ -307,7 +336,10 @@ async function operate(action: string, input: any = {}): Promise<any> {
             const recipeId = intValue(payload.recipeId ?? payload.recipe_id ?? payload.dishId ?? payload.dish_id, '菜谱', 1);
             const reply = await rpc('revealRecipe', { dish_id: recipeId }, true);
             costs = snapshotCosts(reply);
-            const ids = (reply.ingredient_ids || []).map(model.num);
+            const ids = (reply?.ingredient_ids || []).map(model.num);
+            if (!ids.length || ids.length > 4 || new Set(ids).size !== ids.length ||
+                ids.some((id: number) => !Number.isSafeInteger(id) || id <= 0 || id > 2147483647))
+                throw Object.assign(error('RESTAURANT_UNCONFIRMED', '配方提示未确认，请核对菜谱和余额'), { outcomeUnknown: true });
             recipeHint = { recipeId, ingredientIds: ids };
             notice = `${model.dishName(recipeId)} 正确食材：${ids.map(model.itemName).join('、') || '无'}${costs.length ? `，消耗 ${costText(costs)}` : ''}`;
             event = 'restaurant_revealRecipe';
@@ -315,6 +347,8 @@ async function operate(action: string, input: any = {}): Promise<any> {
             break;
         }
         case 'hire': {
+            const staffAuto = require('./auto-staff');
+            const policy = payload[staffAuto.AUTO_STAFF];
             const staffCfgId = intValue(payload.staffCfgId ?? payload.staff_cfg_id ?? payload.cfgId ?? payload.cfg_id, '员工编号', 1);
             const optionId = intValue(payload.optionId ?? payload.option_id ?? payload.tierId ?? payload.tier_id ?? 1, '雇佣档位', 1, 99);
             const role = intValue(payload.role ?? payload.job ?? 2, '职位', 1, 3);
@@ -322,7 +356,13 @@ async function operate(action: string, input: any = {}): Promise<any> {
             const target: any = { source, tier_id: optionId, job: role, cfg_id: staffCfgId };
             const targetId = Number(payload.targetId ?? payload.target_id ?? payload.gid ?? 0);
             if (Number.isSafeInteger(targetId) && targetId > 0) target.target_id = targetId;
+            if (policy) await staffAuto.verifyOffer(target, policy, rpc);
             const reply = await rpc('hire', { targets: [target] }, true);
+            if (policy) staffAuto.confirmHire(target, reply, policy);
+            else if (source === 1) {
+                try { staffAuto.recordManualHire(target, reply); }
+                catch { /* Recording an optional price reference must not invalidate a manual hire. */ }
+            }
             costs = reply.total_cost ? model.mapItemChanges([reply.total_cost]) : [];
             const result = (reply.results || [])[0];
             if (result && model.num(result.code) > 0) throw error('RESTAURANT_HIRE_FAILED', `雇佣失败（错误码 ${model.num(result.code)}）`);
@@ -422,7 +462,11 @@ async function operate(action: string, input: any = {}): Promise<any> {
             break;
         }
         case 'recallStudy': {
-            const dispatchId = intValue(payload.dispatchId ?? payload.dispatch_id, '偷师任务', 1);
+            const value = payload.dispatchId ?? payload.dispatch_id;
+            const dispatchId = String(value ?? '');
+            if ((typeof value === 'number' && !Number.isSafeInteger(value)) ||
+                !/^[1-9]\d{0,18}$/.test(dispatchId) || BigInt(dispatchId) > 9223372036854775807n)
+                throw error('RESTAURANT_INVALID_INPUT', '偷师任务编号无效');
             const reply = await rpc('recallStudy', { dispatch_id: dispatchId }, true);
             const gain = reply.gain_result || {};
             const gained = model.num(gain.gained_proficiency);
@@ -497,6 +541,14 @@ async function operate(action: string, input: any = {}): Promise<any> {
             }
             if (!product) throw error('RESTAURANT_MALL_PRODUCT_NOT_FOUND', '餐厅商城商品不存在或已下架');
             if (!product.canBuy) throw error('RESTAURANT_MALL_UNAVAILABLE', product.unavailableReason || '商品当前不可购买');
+            if (payload.freeOnly && (!product.isFree || product.price?.count !== 0 || product.price.unitPrice !== 0 ||
+                product.discountPrice !== 0 || product.adOnly || (product.share?.shareOnly && !product.share?.canReceive)))
+                throw error('RESTAURANT_PRICE_CHANGED', '商品不再免费');
+            if (payload.expectedPrice && (product.isFree || product.price?.itemId !== payload.expectedPrice.id ||
+                product.price?.count !== payload.expectedPrice.count || product.adOnly || product.share?.shareOnly ||
+                product.rewards?.length !== 1 || product.rewards[0].itemId !== payload.expectedPrice.item ||
+                product.rewards[0].amount !== 1))
+                throw error('RESTAURANT_PRICE_CHANGED', '外卖价格或购买条件已变化');
             if (product.isFree) buyNum = 1;
             if (product.remaining !== null && buyNum > product.remaining) {
                 throw error('RESTAURANT_MALL_LIMIT', `该商品剩余可购 ${product.remaining} 份`);

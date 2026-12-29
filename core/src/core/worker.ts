@@ -925,12 +925,7 @@ function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {
             startSolarCalendarTimer();
             startQingMeiTimer();
             startRestaurantTimer();
-            if (prevAuto?.restaurant_auto_enabled !== nextAuto.restaurant_auto_enabled && nextAuto.restaurant_auto_enabled === true) {
-                workerScheduler.setTimeoutTask('restaurant_after_save', 2000, () => {
-                    require('../services/restaurant-automation').runRestaurantTick(workerScheduler, () => loginReady).catch(() => null);
-                });
-            }
-            else {
+            if (prevAuto?.restaurant_auto_enabled && nextAuto.restaurant_auto_enabled) {
                 const restaurantAutoChanged = Object.keys(nextAuto).some(key => key.startsWith('restaurant_auto_')
                     && JSON.stringify(nextAuto[key]) !== JSON.stringify(prevAuto[key]));
                 if (restaurantAutoChanged && nextAuto.restaurant_auto_enabled === true) {
@@ -1329,7 +1324,8 @@ const READ_ONLY_PANEL_METHODS: ReadonlySet<string> = new Set([
     'getRestaurantCareer',
     'getRestaurantBag',
     'getRestaurantTasks',
-    'runRestaurantAutomation',
+    'getRestaurantAutomationReport',
+    'previewRestaurantAutomation',
     'getRanchActivityDirectorySnapshot',
     'getActivityDirectorySnapshot',
     'getActivityCenterSnapshot',
@@ -1405,6 +1401,15 @@ async function handleApiCall(msg: any): Promise<void> {
                     break;
                 case 'getRestaurantTasks':
                     result = await require('../services/restaurant/state').getRestaurantTasksLive();
+                    break;
+                case 'getRestaurantAutomationReport':
+                    result = await require('../services/restaurant/auto-budget').automationReport();
+                    break;
+                case 'previewRestaurantAutomation':
+                    result = await require('../services/restaurant/auto-budget').automationPreview();
+                    break;
+                case 'reviewRestaurantAutomation':
+                    result = await require('../services/restaurant/auto-budget').automationReport(args[0]);
                     break;
                 case 'runRestaurantAutomation':
                     result = await require('../services/restaurant-automation').runRestaurantAutomation(args[0], args[1] || {});

@@ -260,6 +260,7 @@ function mapDishSlot(s: any, kindHint: number, unlockLevel: number = 0): any {
         dishLevel: dish?.level || 0,
         dishIcon: dish?.icon || '',
         stock: num(s.remaining),
+        stockKnown: s.remaining != null && Number.isSafeInteger(Number(s.remaining)) && Number(s.remaining) >= 0,
         maxStock: num(s.capacity),
     };
 }
@@ -378,10 +379,27 @@ function mapRecipeProgress(rp: any): any {
 
 function mapRecipeOverview(reply: any): any {
     const rawMap = reply?.recipes || {};
-    const recipes = Object.keys(rawMap).map((key: string) => {
+    const mapped = new Map<number, any>();
+    const conflicts = new Set<number>();
+    for (const key of Object.keys(rawMap)) {
         const value = rawMap[key];
-        return mapRecipeProgress(value && value.dish_id !== undefined ? value : { dish_id: key, ...value });
-    }).filter(Boolean);
+        if (!value) continue;
+        // protobufjs uses 8-byte strings for int64 map keys. An inherited zero is not an explicit ID.
+        const id = /^[1-9]\d*$/.test(key) ? Number(key)
+            : key.length === 8 ? Number(require('protobufjs').util.longFromHash(key, false).toString()) : NaN;
+        if (!Number.isSafeInteger(id) || id <= 0 || mapped.has(id) ||
+            (Object.hasOwn(value, 'dish_id') && num(value.dish_id) !== id)) {
+            conflicts.add(id);
+            conflicts.add(num(value.dish_id));
+            continue;
+        }
+        const recipe = mapRecipeProgress({ ...value, dish_id: id });
+        if (!Object.hasOwn(value, 'recipe_state') || !Number.isInteger(value.recipe_state))
+            recipe.notMastered = false;
+        mapped.set(id, recipe);
+    }
+    for (const id of conflicts) mapped.delete(id);
+    const recipes = Array.from(mapped.values());
     return {
         cuisineId: num(reply?.cuisine_id),
         cuisineChangesUsed: num(reply?.cuisine_changes_used),
@@ -454,6 +472,7 @@ function mapHireOption(o: any): any {
         optionId: num(o.tier_id),
         cost: num(o.wage),
         wage: num(o.wage),
+        wagePresent: Object.hasOwn(o, 'wage') && /^\d+$/.test(String(o.wage)),
         durationSec,
         durationName: durationSec === 21600 ? '6 小时' : durationSec === 43200 ? '12 小时' : durationSec === 86400 ? '24 小时' : `${Math.round(durationSec / 3600)} 小时`,
     };
@@ -593,6 +612,7 @@ function mapBag(reply: any, bagType = 3, amounts?: Map<number, number>): any {
             name: itemName(id),
             count: num(x.count),
             realCount: amounts && amounts.has(id) ? amounts.get(id) : num(x.count),
+            locked: !!(x.locked || x.is_locked),
             desc: str(meta.desc),
             effectDesc: str(meta.effectDesc),
             canUse: num(meta.canUse) === 1,
@@ -673,7 +693,9 @@ function mapMallProduct(g: any, fallbackSlot: number = 0, balances: Map<number, 
     const discountStartMs = tsMs(g?.promotion_start_time ?? g?.discount_start_time);
     const discountEndMs = tsMs(g?.promotion_end_time ?? g?.discount_end_time);
     const saleEndMs = tsMs(g?.discount_end_time ?? g?.end_time);
-    const hasDiscount = discountPrice > 0 && (discountEndMs > 0 || discountStartMs > 0) && (!discountEndMs || discountEndMs > Date.now());
+    const now = Date.now();
+    const hasDiscount = discountPrice > 0 && (discountEndMs > 0 || discountStartMs > 0) &&
+        discountStartMs <= now && (!discountEndMs || now < discountEndMs);
     const priceCount = isFree ? 0 : (hasDiscount ? discountPrice : unitPrice);
     const shareRaw = g?.share || null;
     const share = shareRaw ? {
@@ -799,7 +821,7 @@ function mapStudyDispatch(d: any, friends: any[] = []): any {
     const pending = num(d.pending_proficiency);
     const gained = num(d.gained_proficiency);
     return {
-        dispatchId: num(d.dispatch_id),
+        dispatchId: Number.isSafeInteger(num(d.dispatch_id)) ? num(d.dispatch_id) : str(d.dispatch_id),
         status,
         statusName: STUDY_STATUS_NAMES[status] || `状态 ${status || '未知'}`,
         endReason: num(d.end_reason),
