@@ -326,11 +326,11 @@ async function operate(action: string, input: any = {}): Promise<any> {
             if (gidText && !/^\d{1,20}$/.test(gidText)) throw error('RESTAURANT_INVALID_INPUT', '好友 GID 无效');
             let reply: any;
             if (gidText) {
-                await rpc('enterFriend', { host_gid: gidText, global_scene_id: 3, reason: 2, host_type: 1 }, true);
+                await rpc('enterFriend', { host_gid: gidText, global_scene_id: 3, reason: 2 }, true);
                 try {
                     reply = await rpc('cleanTrash', { host_gid: gidText, trash_ids: Buffer.alloc(0) }, true);
                 } finally {
-                    try { await rpc('leaveFriend', { host_gid: gidText, global_scene_id: 3, host_type: 1 }, true); } catch { /* 场景恢复失败不影响已完成的清理结果 */ }
+                    try { await rpc('leaveFriend', { host_gid: gidText, global_scene_id: 3 }, true); } catch { /* 场景恢复失败不影响已完成的清理结果 */ }
                 }
             } else {
                 reply = await rpc('cleanTrash', { trash_ids: Buffer.alloc(0) }, true);
@@ -346,11 +346,11 @@ async function operate(action: string, input: any = {}): Promise<any> {
             if (gidText && !/^\d{1,20}$/.test(gidText)) throw error('RESTAURANT_INVALID_INPUT', '好友 GID 无效');
             let reply: any;
             if (gidText) {
-                await rpc('enterFriend', { host_gid: gidText, global_scene_id: 3, reason: 2, host_type: 1 }, true);
+                await rpc('enterFriend', { host_gid: gidText, global_scene_id: 3, reason: 2 }, true);
                 try {
                     reply = await rpc('cleanSocialItems', { host_gid: gidText }, true);
                 } finally {
-                    try { await rpc('leaveFriend', { host_gid: gidText, global_scene_id: 3, host_type: 1 }, true); } catch { /* 场景恢复失败不影响已完成的清理结果 */ }
+                    try { await rpc('leaveFriend', { host_gid: gidText, global_scene_id: 3 }, true); } catch { /* 场景恢复失败不影响已完成的清理结果 */ }
                 }
             } else {
                 reply = await rpc('cleanSocialItems', {}, true);
@@ -422,7 +422,7 @@ async function operate(action: string, input: any = {}): Promise<any> {
         }
         case 'visitFriend': {
             const gid = gidValue(payload.gid);
-            await rpc('enterFriend', { host_gid: gid, global_scene_id: 3, reason: 2, host_type: 1 }, true);
+            await rpc('enterFriend', { host_gid: gid, global_scene_id: 3, reason: 2 }, true);
             let viewReply: any = null;
             let candidateReply: any = null;
             let leaveError = '';
@@ -433,7 +433,7 @@ async function operate(action: string, input: any = {}): Promise<any> {
                 } catch { /* 好友可能未开放偷师或没有可偷菜谱 */ }
             } finally {
                 try {
-                    await rpc('leaveFriend', { host_gid: gid, global_scene_id: 3, host_type: 1 }, true);
+                    await rpc('leaveFriend', { host_gid: gid, global_scene_id: 3 }, true);
                 } catch (cause: any) {
                     leaveError = String(cause?.message || cause || '离开好友餐厅失败');
                 }

@@ -636,15 +636,15 @@ async function runRestaurantAutomation(automation?: any, options: { manual?: boo
                     if (!/^\d{1,20}$/.test(gid)) continue;
                     try {
                         const best = await inScene(async () => {
-                            await rpc('enterFriend', { host_gid: gid, global_scene_id: 3, reason: 2, host_type: 1 }, true);
+                            await rpc('enterFriend', { host_gid: gid, global_scene_id: 3, reason: 2 }, true);
                             try {
-                                const candidates = model.mapStudyCandidates(await rpc('studyCandidates', { host_gid: gid, host_type: 1 }));
+                                const candidates = model.mapStudyCandidates(await rpc('studyCandidates', { host_gid: gid }));
                                 const sorted = (candidates || []).slice().sort((a: any, b: any) =>
                                     Number(b.level || 0) - Number(a.level || 0) || Number(b.totalProficiency || 0) - Number(a.totalProficiency || 0));
                                 const chosen = sorted[0];
                                 if (!chosen) return null;
                                 // 派驻偷师需在对方餐厅场景内完成。
-                                await operateRestaurant('dispatchStudy', { gid, recipeId: chosen.recipeId, hostType: 1 });
+                                await operateRestaurant('dispatchStudy', { gid, recipeId: chosen.recipeId });
                                 return chosen;
                             } finally {
                                 try { await rpc('leaveFriend', { host_gid: gid, global_scene_id: 3 }, true); } catch { /* 忽略离开失败 */ }
