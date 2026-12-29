@@ -17,12 +17,12 @@ const {
 
 // 漂移基准，不是官方对拍结果：同一合成输入下确定性输出，换 TSDK 版本时尾部整段会变（v3.9.0.1793452320 与 v3.9.0.1793764291 两版之间前 40 字节仍不变）。
 // 官方凭据一致性见 docs/tsdk-runtime.md 与 docs/wechat-connection.md 的当日复核记录，本地只负责抓住「非预期的输入变化」。
-// 2026-12-25 重算：QQ 端 TSDK 换到 v3.9.0.1798110877（160939 B，取自 QQEX 农场小程序解包目录
-// 1112386029_3_bffb0f67eadd8a6c96f0570d5aaf6259，对应客户端 1.18.3.29_20261223）后，
+// 2026-12-29 重算：QQ 端 TSDK 换到 v3.9.0.1798455819（160930 B，取自 QQEX 农场小程序解包目录
+// 1112386029_3_b3d5303b82b0c9557047f185785cb7c5，对应客户端 1.19.0.8）后，
 // version 字符串会进入 wasm 输出，凭据向量随之变化。连续两次运行结果一致，
 // 与时间无关，可稳定固化。
 const EXPECTED_QQ_CREDENTIAL_BYTES = Buffer.from(
-    "344e0d774812caf143fabc83bfe2fef9f863b450d5ee978e5c7b50dfa10f02df7b677d833d074125b8f55d7772832845ebfe39971c1584bd0da8738256d8987030acc41b98e82fa49c0a2f82a2ce49f8374fccc11619dbf0ea6b459a8316451c732afe97d3b8",
+    "344e0d774812caf143fabc83bfe2fef9f863b450d5ee978e5c7b50dfa10f02df7b677d833d074125c8015ea395def2ece8687011fb31e538bc6957140342520dab58abf03dc46e05055fe62dadc1180172f5ab480d3c33d120d17f522ea419f463783bbad3b8",
     "hex",
 );
 
@@ -56,7 +56,7 @@ test('bundled TSDK matches the audited official QQ build', () => {
     const wasmPath = path.join(__dirname, '..', 'src', 'utils', 'tsdk.wasm');
     const hash = crypto.createHash('sha256').update(fs.readFileSync(wasmPath)).digest('hex');
 
-    assert.equal(TSDK_VERSION, 'v3.9.0.1798110877');
+    assert.equal(TSDK_VERSION, 'v3.9.0.1798455819');
     assert.equal(hash, TSDK_SHA256);
 });
 
@@ -97,7 +97,7 @@ test('QQ host inputs reproduce the complete audited credential byte vector', asy
 
 test('WeChat loads its audited WASM and reports unsupported host calls without user data', async () => {
     const build = TSDK_BUILDS.wx;
-    assert.equal(build.version, 'v3.9.0.1798110183');
+    assert.equal(build.version, 'v3.9.0.1798454949');
     assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname, '../src/utils', build.file))).digest('hex'), build.sha256);
     const originalGet = https.get;
     const originalRequest = https.request;

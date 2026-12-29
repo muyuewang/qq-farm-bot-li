@@ -9,6 +9,8 @@ bun.lock
 core/dist/
 web/dist/
 core/client.js
+# 构建前手动备份的旧产物目录（本地回滚用，不进版本库）
+web/dist-old-*/
 
 # Runtime data (contains user credentials and logs)
 core/data/
