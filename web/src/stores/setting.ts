@@ -152,6 +152,31 @@ export interface AutomationConfig {
   restaurant_auto_patrol?: boolean
   restaurant_auto_mooch?: boolean
   restaurant_auto_place_items?: boolean
+  restaurant_auto_buy_takeout_voucher?: boolean
+  restaurant_auto_buy_takeout_voucher_count?: number
+  restaurant_auto_buy_takeout_diamond?: boolean
+  restaurant_auto_buy_takeout_diamond_count?: number
+  restaurant_interval_minutes?: number
+  restaurant_coin_reserve?: number
+  restaurant_daily_coin_limit?: number
+  restaurant_hire_hours?: number
+  restaurant_hire_limit?: number
+  restaurant_hire_roles?: number[]
+  restaurant_friend_gids?: string[]
+  restaurant_friend_blacklist?: string[]
+  restaurant_quiet_enabled?: boolean
+  restaurant_quiet_start?: string
+  restaurant_quiet_end?: string
+  restaurant_study_limit?: number
+  restaurant_restock_threshold?: number
+  restaurant_restock_count?: number
+  restaurant_dish_strategy?: 'level' | 'exp' | 'profit' | 'preferred'
+  restaurant_main_dish?: number
+  restaurant_side_dish?: number
+  restaurant_fallback_strategy?: 'none' | 'level' | 'exp' | 'profit'
+  restaurant_inventory_first?: boolean
+  restaurant_decor_budget?: number
+  restaurant_auto_reveal_hint?: boolean
 }
 
 export interface IntervalsConfig {
@@ -546,6 +571,11 @@ export const useSettingStore = defineStore('setting', () => {
   function applySavedSettings(payload: SettingsSavePayload, data: any) {
     const normalized = data && typeof data === 'object' ? data : {}
     for (const key of SAVEABLE_SETTINGS_KEYS) {
+      if (key === 'automation') {
+        // A partial restaurant save must not discard the farm and ranch switches.
+        Object.assign(settings.value.automation, payload.automation, normalized.automation)
+        continue
+      }
       if (Object.prototype.hasOwnProperty.call(payload, key))
         (settings.value as any)[key] = cloneValue(payload[key])
       if (Object.prototype.hasOwnProperty.call(normalized, key))

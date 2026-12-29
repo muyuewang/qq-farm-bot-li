@@ -175,6 +175,27 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         restaurant_auto_patrol: false,
         restaurant_auto_mooch: false,
         restaurant_auto_place_items: false,
+        restaurant_interval_minutes: 30,
+        restaurant_coin_reserve: 0,
+        restaurant_daily_coin_limit: 0,
+        restaurant_hire_hours: 6,
+        restaurant_hire_limit: 0,
+        restaurant_hire_roles: [1, 2, 3],
+        restaurant_friend_gids: [],
+        restaurant_friend_blacklist: [],
+        restaurant_quiet_enabled: false,
+        restaurant_quiet_start: '23:00',
+        restaurant_quiet_end: '07:00',
+        restaurant_study_limit: 0,
+        restaurant_restock_threshold: 100,
+        restaurant_restock_count: 0,
+        restaurant_dish_strategy: 'level',
+        restaurant_main_dish: 0,
+        restaurant_side_dish: 0,
+        restaurant_fallback_strategy: 'none',
+        restaurant_inventory_first: true,
+        restaurant_decor_budget: 0,
+        restaurant_auto_reveal_hint: false,
     },
     plantingStrategy: 'max_exp',
     preferredSeedId: 0,
@@ -383,6 +404,10 @@ function cloneAccountConfig(base: Partial<AccountConfig> = DEFAULT_ACCOUNT_CONFI
         : {} as Partial<AutomationConfig>;
     const automation: AutomationConfig = { ...DEFAULT_ACCOUNT_CONFIG.automation };
     for (const key of Object.keys(automation) as Array<keyof AutomationConfig>) {
+        if (key === 'restaurant_friend_gids' || key === 'restaurant_friend_blacklist' || key === 'restaurant_hire_roles') {
+            (automation as any)[key] = [...(srcAutomation[key] ?? automation[key])];
+            continue;
+        }
         if (key === 'fertilizer_land_types') {
             automation[key] = normalizeFertilizerLandTypes(srcAutomation[key], DEFAULT_FERTILIZER_LAND_TYPES);
             continue;
@@ -501,11 +526,7 @@ function normalizeAutomationValue(key: string, value: unknown, current: any): an
     if (key === 'pet_auto_feed_target_days') {
         return Math.max(1, Math.min(30, Math.floor(Number(value)) || 3));
     }
-    if (key === 'restaurant_auto_buy_takeout_count'
-        || key === 'restaurant_auto_buy_takeout_voucher_count'
-        || key === 'restaurant_auto_buy_takeout_diamond_count') {
-        return Math.max(1, Math.min(20, Math.floor(Number(value)) || 1));
-    }
+    if (key.startsWith('restaurant_')) return require('../../config/restaurant-policy').normalizeOption(key, value, current);
     if (key === 'close_friend_auto_gids') {
         return Array.isArray(value)
             ? [...new Set(value.map(gid => String(gid).trim()).filter(gid => /^[1-9]\d*$/.test(gid)))]

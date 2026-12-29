@@ -969,7 +969,7 @@ function syncLocalStrategySettings() {
 }
 
 async function loadStrategyData(accountId = currentAccountId.value) {
-  if (!accountId)
+  if (!accountId || (inRestaurant.value && activeTab.value === 'strategy'))
     return
   const requestRevision = ++strategyLoadRevision
   const loaded = await settingStore.fetchSettings(accountId)
@@ -1037,7 +1037,7 @@ watch(() => [
   runtimeStatus.value?.connection?.connected,
   currentAccountId.value,
 ] as const, ([statusAccountId, connected, accountId]) => {
-  if (!connected || !accountId || String(statusAccountId || '') !== String(accountId))
+  if (inRestaurant.value || !connected || !accountId || String(statusAccountId || '') !== String(accountId))
     return
   fetchSeedOptions(accountId)
   if (localStrategySettings.value.plantingStrategy === 'bag_priority')
@@ -1245,7 +1245,8 @@ async function saveAutomationSettings() {
   automationSaving.value = true
   try {
     const source = localAutomationSettings.value
-    const automation = Object.fromEntries(Object.entries(source.automation).filter(([key]) => key.startsWith('ranch_') === inRanch.value))
+    const automation = Object.fromEntries(Object.entries(source.automation)
+      .filter(([key]) => !key.startsWith('restaurant_') && key.startsWith('ranch_') === inRanch.value))
     const payload = inRanch.value ? { automation } : { ...JSON.parse(JSON.stringify(source)), automation }
     if (!inRanch.value)
       payload.automation.fertilizer_land_types = normalizeFertilizerLandTypes(payload.automation.fertilizer_land_types)
