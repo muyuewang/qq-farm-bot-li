@@ -18,9 +18,24 @@ export {};
 
 const axios = require('axios').default;
 const store = require('../models/store');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const QQ_MINIAPP_APP_ID = '1112386029';
 const REQUEST_TIMEOUT_MS = 2500;
+const WEBUI_TIMEOUT_MS = 6000;
+/**
+ * 允许自动快速登录并免扫码签 Code 的 QQ 号白名单。
+ * 只放一个号：NapCat 的本地快速登录态（GetQuickLoginListNew.isQuickLogin）
+ * 会被反复切号/重启耗尽，绝不对其它号做自动切换。
+ *
+ * 白名单由部署侧通过 FARM_QQ_AUTO_QUICK_LOGIN_UINS 注入（逗号或空格分隔）；
+ * 未注入时保持为空，不做任何自动快速登录，避免误切号。
+ */
+const DEFAULT_QUICK_LOGIN_UINS: string[] = [];
+const QUICK_LOGIN_COOLDOWN_MS = 30_000;
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 /**
  * 这些错误代表「这个授权服务根本不支持免扫码重签」（参数/鉴权/任务模型层面），
  * 重试多少次都是同一个结果，探到一次就停止探测。
@@ -56,6 +71,11 @@ export interface QqCodeRefreshResult {
     error?: string;
     /** 未启用 QQ 扫码服务或该服务不支持免扫码重签。 */
     skipped?: boolean;
+    /**
+     * 本地登录凭据已被 QQ 服务端作废（快登列表里已无此号），
+     * 自动补码不可能恢复，必须手机扫码重新建立登录态。
+     */
+    needsRescan?: boolean;
 }
 
 let unsupported = false;
@@ -68,10 +88,33 @@ function extractCode(data: any): string {
 function loginSettings(): any {
     const settings = typeof store.getLoginSettings === 'function' ? store.getLoginSettings() : null;
     if (!settings || settings.qqQrLogin !== true) return null;
-    const endpoint = String(settings.napCatEndpoint || '').trim().replace(/\/+$/, '');
-    const signature = String(settings.napCatSignature || '').trim();
+    // 部署侧由 supervisor 注入 NAPCAT_OPENAUTH_URL / FARM_NAPCAT_PLUGIN_TOKEN，
+    // 面板里不必重复填 NapCat 地址与签名（见 global-config.ts 的 napCatProvidedByHost）。
+    const endpoint = String(settings.napCatEndpoint || '').trim().replace(/\/+$/, '')
+        || String(process.env.NAPCAT_OPENAUTH_URL || '').trim().replace(/\/+$/, '');
+    const signature = String(settings.napCatSignature || '').trim()
+        || String(process.env.FARM_NAPCAT_PLUGIN_TOKEN || '').trim();
     if (!endpoint || !signature) return null;
-    return { endpoint, signature };
+    return { endpoint, signature, fromEnv: !String(settings.napCatEndpoint || '').trim() };
+}
+
+function quickLoginWhitelist(): string[] {
+    const raw = String(process.env.FARM_QQ_AUTO_QUICK_LOGIN_UINS || '').trim();
+    const items = raw ? raw.split(/[,\s]+/).filter(Boolean) : DEFAULT_QUICK_LOGIN_UINS;
+    return items.map(normalizeUin).filter(Boolean);
+}
+
+function accountUin(account: any): string {
+    const raw = account?.uin || account?.qq || '';
+    const direct = normalizeUin(raw);
+    if (direct) return direct;
+    // 部分 QQ 账号在 accounts.json 里只把 QQ 号存在 name 字段。
+    const name = String(account?.name || '').trim();
+    return /^\d{5,20}$/.test(name) ? name.replace(/^0+/, '') || '0' : '';
+}
+
+function isWhitelistedUin(uin: string): boolean {
+    return !!uin && quickLoginWhitelist().includes(normalizeUin(uin));
 }
 
 /** 仅供测试重置进程内的「服务不支持」标记。 */
@@ -85,10 +128,137 @@ function resetQqCodeRefreshState(): void {
  * 需要启用 QQ 扫码服务并填好 NapCat 地址与签名；一旦探测到该服务不支持
  * 免扫码重签（标准 qq-miniapp-auth 就是这种），这里直接返回 false，
  * 避免掉线后反复重登必然失败、把账号日志刷满。
+ * 传入 accountId 时额外要求该账号在快速登录白名单内。
  */
-function isQqCodeRefreshConfigured(): boolean {
+function isQqCodeRefreshConfigured(accountId?: unknown): boolean {
     if (unsupported) return false;
-    return !!loginSettings();
+    if (!loginSettings()) return false;
+    if (accountId === undefined) return true;
+    const accounts = (store.getAccounts().accounts || []);
+    const account = accounts.find((item: any) => String(item.id) === String(accountId));
+    return !!(account && isWhitelistedUin(accountUin(account)));
+}
+
+function webUiBase(): string {
+    return String(process.env.NAPCAT_WEBUI_URL || 'http://127.0.0.1:6099/api').trim().replace(/\/+$/, '');
+}
+
+/** 每次重新登录 WebUI：NapCat 外部重启后签名密钥会变，缓存 credential 会整段 401。 */
+async function napCatWebUiCredential(): Promise<string> {
+    const tokenFile = String(process.env.NAPCAT_TOKEN_FILE || '').trim();
+    let token = '';
+    try { if (tokenFile) token = fs.readFileSync(tokenFile, 'utf8').trim(); } catch {}
+    if (!token) token = String(process.env.NAPCAT_WEBUI_TOKEN || '').trim();
+    if (!token) throw new Error('NapCat WebUI token 不可用');
+    const hash = crypto.createHash('sha256').update(`${token}.napcat`).digest('hex');
+    const res = await axios.post(`${webUiBase()}/auth/login`, { hash }, {
+        timeout: WEBUI_TIMEOUT_MS, validateStatus: () => true,
+    });
+    const cred = String(res?.data?.data?.Credential || res?.data?.Credential || '').trim();
+    if (!cred) throw new Error(`NapCat WebUI 登录失败: ${res?.data?.message || res?.status || 'unknown'}`);
+    return cred;
+}
+
+async function webUiPost(cred: string, apiPath: string, body: any = {}): Promise<any> {
+    const res = await axios.post(`${webUiBase()}${apiPath}`, body, {
+        timeout: WEBUI_TIMEOUT_MS, validateStatus: () => true,
+        headers: { Authorization: `Bearer ${cred}`, 'Content-Type': 'application/json' },
+    });
+    return res?.data || {};
+}
+
+/** 插件 /current-uin 才是 /miniapp 签码时真正使用的会话（WebUI GetQQLoginInfo 可能滞后）。 */
+async function pluginCurrentUin(endpoint: string, pluginToken: string): Promise<string> {
+    try {
+        const res = await axios.get(`${endpoint.replace(/\/+$/, '')}/current-uin`, {
+            timeout: WEBUI_TIMEOUT_MS, validateStatus: () => true,
+            headers: pluginToken ? { Authorization: `Bearer ${pluginToken}` } : {},
+        });
+        return normalizeUin(res?.data?.uin);
+    } catch {
+        return '';
+    }
+}
+
+let quickLoginInFlight: Promise<{ ok: boolean; error?: string; needsRescan?: boolean }> | null = null;
+let lastQuickLoginAt = 0;
+
+/**
+ * 仅对白名单 QQ 号：需要补 Code 时让 NapCat 快速登录到该号并常驻。
+ *
+ * 关键约束：
+ *  - 先预检 GetQuickLoginListNew.isQuickLogin，列表里没有就报需扫码，绝不盲重启；
+ *  - NapCat 已登录其它号时拒绝切号，避免反复切换耗尽本地快速登录态；
+ *  - QQ 核心未就绪时最多重启 NapCat 一次，不做循环重试；
+ *  - 成功后不再退出空闲，保持常驻，后续补 Code 零切号。
+ */
+async function ensureQuickLoginForUin(uin: string, settings: any): Promise<{ ok: boolean; error?: string; needsRescan?: boolean }> {
+    if (!isWhitelistedUin(uin)) return { ok: false, error: '目标 QQ 号不在自动快速登录白名单内' };
+    if (Date.now() - lastQuickLoginAt < QUICK_LOGIN_COOLDOWN_MS) {
+        try {
+            const c = await napCatWebUiCredential();
+            const st = (await webUiPost(c, '/QQLogin/CheckLoginStatus')).data || {};
+            if (st.isLogin === true) {
+                const cur = await pluginCurrentUin(settings.endpoint, settings.signature);
+                if (!cur || cur === uin) return { ok: true };
+            }
+        } catch {}
+        return { ok: false, error: '快速登录冷却中，请稍后重试' };
+    }
+    if (quickLoginInFlight) return quickLoginInFlight;
+    quickLoginInFlight = (async (): Promise<{ ok: boolean; error?: string; needsRescan?: boolean }> => {
+        let cred = await napCatWebUiCredential();
+        let st = (await webUiPost(cred, '/QQLogin/CheckLoginStatus')).data || {};
+        if (st.isLogin === true) {
+            const cur = await pluginCurrentUin(settings.endpoint, settings.signature);
+            if (cur && cur !== uin) {
+                return { ok: false, error: `NapCat 当前登录的是其他号(${maskUin(cur)})，拒绝自动切号以免耗尽快速登录态` };
+            }
+            lastQuickLoginAt = Date.now();
+            return { ok: true };
+        }
+        const list = (await webUiPost(cred, '/QQLogin/GetQuickLoginListNew')).data || [];
+        const entry = (Array.isArray(list) ? list : []).find(
+            (item: any) => normalizeUin(item?.uin) === uin && item?.isQuickLogin === true,
+        );
+        if (!entry) {
+            // 服务端已作废本地凭据：QQ 把这个号从快登列表移除了。
+            // 这时任何重试都无法恢复，必须手机扫码重建——标记出来，
+            // 让面板/日志明确显示「需重新扫码」，而不是反复空转刷屏。
+            return {
+                ok: false,
+                needsRescan: true,
+                error: `快速登录列表中没有 ${maskUin(uin)} 的有效登录态（本地凭据已被 QQ 服务端作废），需手机扫码重新建立`,
+            };
+        }
+        await webUiPost(cred, '/QQLogin/SetQuickLoginQQ', { uin });
+        for (let i = 0; i < 8; i++) {
+            await sleep(5000);
+            st = (await webUiPost(cred, '/QQLogin/CheckLoginStatus')).data || {};
+            if (st.isLogin === true) break;
+        }
+        if (st.isLogin !== true && st.coreReady !== true) {
+            await webUiPost(cred, '/QQLogin/RestartNapCat');
+            await sleep(25000);
+            cred = await napCatWebUiCredential();
+            await webUiPost(cred, '/QQLogin/SetQuickLoginQQ', { uin });
+            for (let i = 0; i < 10; i++) {
+                await sleep(6000);
+                st = (await webUiPost(cred, '/QQLogin/CheckLoginStatus')).data || {};
+                if (st.isLogin === true) break;
+            }
+        }
+        if (st.isLogin !== true) {
+            return { ok: false, error: `NapCat 快速登录未成功（phase=${st.loginPhase || 'unknown'}）` };
+        }
+        const cur = await pluginCurrentUin(settings.endpoint, settings.signature);
+        if (cur && cur !== uin) {
+            return { ok: false, error: `NapCat 实际登录号(${maskUin(cur)})与目标号不一致` };
+        }
+        lastQuickLoginAt = Date.now();
+        return { ok: true };
+    })().finally(() => { quickLoginInFlight = null; });
+    return quickLoginInFlight;
 }
 
 async function tryRefreshQqGameCode(accountId: unknown): Promise<QqCodeRefreshResult> {
@@ -100,9 +270,28 @@ async function tryRefreshQqGameCode(accountId: unknown): Promise<QqCodeRefreshRe
     const account = accounts.find((item: any) => String(item.id) === String(accountId));
     if (!account) return { ok: false, error: '账号不存在' };
 
-    // 仓库内置 NapCat 插件走 /miniapp；外部服务默认走 /api/qq/miniapp/code。
-    // 可用 FARM_QQ_CODE_REFRESH_PATH 显式指定端点路径。
-    const path = String(process.env.FARM_QQ_CODE_REFRESH_PATH || '/api/qq/miniapp/code').trim();
+    // 只允许白名单内的 QQ 号触发自动快速登录与免扫码签 Code。
+    const expectedUin = accountUin(account);
+    if (!isWhitelistedUin(expectedUin)) {
+        return { ok: false, skipped: true, error: `QQ ${maskUin(expectedUin)} 未启用快速登录自动补码` };
+    }
+
+    // 白名单账号：补码前确保 NapCat 已快速登录到目标号并常驻（已登录则零切号）。
+    try {
+        const quick = await ensureQuickLoginForUin(expectedUin, settings);
+        if (!quick.ok) return { ok: false, error: quick.error || 'NapCat 快速登录未就绪' };
+    } catch (error: any) {
+        return { ok: false, error: `NapCat 快速登录异常: ${String((error && error.message) || error)}` };
+    }
+
+    // 仓库内置 NapCat 插件走 /miniapp（endpoint 已含插件前缀）；
+    // 外部服务默认走 /api/qq/miniapp/code，可用 FARM_QQ_CODE_REFRESH_PATH 指定。
+    const envPath = String(process.env.FARM_QQ_CODE_REFRESH_PATH || '').trim();
+    const path = settings.fromEnv
+        ? '/miniapp'
+        : (envPath.startsWith('/plugin/qq-miniapp-openauth/api')
+            ? (envPath.slice('/plugin/qq-miniapp-openauth/api'.length) || '/miniapp')
+            : (envPath || '/api/qq/miniapp/code'));
     const headers: Record<string, string> = {
         'Content-Type': 'application/json',
         'X-API-Signature': settings.signature,
@@ -115,7 +304,7 @@ async function tryRefreshQqGameCode(accountId: unknown): Promise<QqCodeRefreshRe
         const response = await axios.post(`${settings.endpoint}${path}`, {
             appId: QQ_MINIAPP_APP_ID,
             taskId: '',
-            uin: String(account.uin || account.qq || '').trim(),
+            uin: expectedUin,
         }, {
             timeout: REQUEST_TIMEOUT_MS,
             validateStatus: () => true,
@@ -130,7 +319,6 @@ async function tryRefreshQqGameCode(accountId: unknown): Promise<QqCodeRefreshRe
             // 会把 A 的 Code 写进 B 的账号，然后以 B 的名义跑 A 的农场，面板完全不报错。
             // 这里做一次守卫：两边都能解析出 uin 且不一致时拒绝写入。
             const issuedUin: string = normalizeUin(data?.uin);
-            const expectedUin: string = normalizeUin(account.uin || account.qq);
             if (issuedUin && expectedUin && issuedUin !== expectedUin) {
                 return {
                     ok: false,

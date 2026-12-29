@@ -2,9 +2,11 @@
 import { computed } from 'vue'
 import { SPACE_TRANSITION_STYLE, spaceTransition } from '@/components/space-transition'
 
-const target = computed(() => spaceTransition.value?.target || 'farm')
-const label = computed(() => target.value === 'ranch' ? '牧场' : target.value === 'restaurant' ? '餐厅' : '农场')
-const icon = computed(() => target.value === 'ranch' ? 'i-fa-solid-paw' : target.value === 'restaurant' ? 'i-carbon-restaurant' : 'i-fa-solid-seedling')
+const target = computed(() => spaceTransition.value?.target)
+const destinationLabel = computed(() => target.value === 'ranch' ? '牧场' : target.value === 'restaurant' ? '餐厅' : '农场')
+const destinationIcon = computed(() => target.value === 'restaurant'
+  ? '/game-icons/restaurant.png'
+  : target.value === 'ranch' ? '/game-icons/ranch.png' : '/game-icons/farm.png')
 </script>
 
 <template>
@@ -17,8 +19,8 @@ const icon = computed(() => target.value === 'ranch' ? 'i-fa-solid-paw' : target
       :style="SPACE_TRANSITION_STYLE"
     >
       <div class="space-transition__destination" role="status" aria-live="polite">
-        <span class="space-transition__icon" :class="icon" aria-hidden="true" />
-        <span>{{ label }}</span>
+        <img class="space-transition__logo" :src="destinationIcon" :alt="destinationLabel" aria-hidden="true">
+        <span>{{ destinationLabel }}</span>
       </div>
     </div>
   </Teleport>
@@ -43,7 +45,7 @@ const icon = computed(() => target.value === 'ranch' ? 'i-fa-solid-paw' : target
 }
 
 .space-transition[data-target='restaurant'] {
-  --space-accent: #c2712a;
+  --space-accent: #e4963c;
 }
 
 .space-transition[data-phase='hold'] {
@@ -62,10 +64,11 @@ const icon = computed(() => target.value === 'ranch' ? 'i-fa-solid-paw' : target
   opacity: 0;
 }
 
-.space-transition__icon {
-  width: 30px;
-  height: 30px;
-  color: var(--space-accent);
+.space-transition__logo {
+  width: 54px;
+  height: 44px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 10px color-mix(in srgb, var(--space-accent) 30%, transparent));
 }
 
 .liquid-layout[data-space-phase='hold'] {

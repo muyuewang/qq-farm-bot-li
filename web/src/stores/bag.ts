@@ -100,6 +100,9 @@ export const useBagStore = defineStore('bag', () => {
   async function setItemsLocked(accountId: string, itemUids: number[], locked: boolean) {
     const res = await api.post('/api/bag/lock', { itemUids, locked }, {
       headers: { 'x-account-id': accountId },
+      // 后端要把锁定排在当前自动化任务之后执行，内部还会先拉一次背包再发 LockItems/UnlockItems；
+      // 略长于后端的 40s 预算，避免前端先于后端断开只看到裸 timeout。
+      timeout: 45000,
       skipErrorToast: true,
     } as any)
     if (res.data && res.data.ok === false)

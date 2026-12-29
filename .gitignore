@@ -9,6 +9,10 @@ bun.lock
 core/dist/
 web/dist/
 core/client.js
+# 构建前手动备份的旧产物目录（本地回滚用，不进版本库）
+web/dist-old-*/
+# 按 TSDK 版本留存的本地回滚副本（内容与 tsdk.wasm / tsdk-wx.wasm 相同，不重复入库）
+core/src/utils/tsdk-v*.wasm
 
 # Runtime data (contains user credentials and logs)
 core/data/

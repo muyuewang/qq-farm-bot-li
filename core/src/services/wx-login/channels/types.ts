@@ -1,6 +1,7 @@
 export {};
 
 import type { CookieJar } from './http';
+import type { ScanStatus, WxLoginSession } from '../service';
 
 /**
  * 扫码渠道标识，与账号持久化的 wxLoginProvider 字段一一对应。
@@ -9,9 +10,9 @@ import type { CookieJar } from './http';
  * 然后在 registry.ts 的 CHANNELS / CHANNEL_ORDER 各加一行即可，
  * service / 路由 / 前端都不需要改动。
  */
-export type ChannelId = 'gameassist' | 'ldplayer' | 'appstore';
+export type ChannelId = 'gameassist' | 'ldplayer' | 'appstore' | 'appstore2';
 
-export const CHANNEL_IDS: ChannelId[] = ['gameassist', 'ldplayer', 'appstore'];
+export const CHANNEL_IDS: ChannelId[] = ['gameassist', 'ldplayer', 'appstore', 'appstore2'];
 
 /** 渠道兑换出的可持久化凭据。loginBuffer 之后统一交给原生协议层换游戏 Code。 */
 export interface ChannelCredential {
@@ -42,6 +43,26 @@ export interface ExchangeContext {
 export interface RefreshContext extends ExchangeContext {
     /** 凭据轮换后、换 buffer 前必须先落库，避免并发覆盖新 token。 */
     onRotated?: (credential: ChannelCredential) => Promise<void> | void;
+    shouldContinue?: () => boolean;
+    now?: () => number;
+    timeoutMs?: number;
+}
+
+export interface TokenRefreshContext {
+    now?: () => number;
+    timeoutMs?: number;
+}
+
+/** 独立扫码会话生命周期（应用宝2）：注册长连接贯穿授权，OAuth code 只消费一次。 */
+export interface ChannelLoginStrategy {
+    createQrSession: () => Promise<{ session: WxLoginSession; qr: Buffer }>;
+    poll: (session: WxLoginSession) => Promise<ScanStatus>;
+    confirm: (session: WxLoginSession) => Promise<ChannelCredential>;
+    issueCode?: (
+        session: WxLoginSession | Pick<WxLoginSession, 'loginBuffer'>,
+        appId: string,
+        options?: { accountId?: string },
+    ) => Promise<string>;
 }
 
 export interface OAuthSpec {
@@ -88,6 +109,10 @@ export interface ScanChannel {
     buildOAuth(): OAuthSpec | Promise<OAuthSpec>;
     exchange(code: string, ctx: ExchangeContext): Promise<ChannelCredential>;
     refresh?(credential: ChannelCredential, ctx: RefreshContext): Promise<ChannelCredential>;
+    /** 只滚动 OAuth token，不换 loginBuffer / 不申请游戏 Code（应用宝2）。 */
+    refreshTokensOnly?(credential: ChannelCredential, ctx?: TokenRefreshContext): Promise<ChannelCredential>;
+    /** 可选：覆盖 createQrSession / poll / confirm / issueCode 的独立会话策略。 */
+    login?: ChannelLoginStrategy;
 }
 
 /** 从 loginBuffer（base64 protobuf：1=ticket 2=device 3=hostAppId）里读宿主 AppID。 */

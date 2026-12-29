@@ -147,6 +147,34 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         travel_auto_accept_invite: false,
         travel_auto_invite_uids: [],
         travel_auto_accept_uids: [],
+        // QQ 餐厅日常自动化：默认关闭，由餐厅策略设置单独开启。
+        restaurant_auto_enabled: false,
+        restaurant_auto_task: false,
+        restaurant_auto_activity_claim: false,
+        /** 商城「每日福利」等免费限购商品：随餐厅自动化一并自动领取，默认开启 */
+        restaurant_auto_mall_free: true,
+        restaurant_auto_mall_daily_welfare: true,
+        restaurant_auto_mall_opening_share: true,
+        restaurant_auto_clean_trash: false,
+        restaurant_auto_clean_social_items: false,
+        restaurant_auto_use_items: false,
+        /** 自动购买外卖（厨神券 / 钻石拆分为独立开关与份数，默认关闭、每类 1 份） */
+        restaurant_auto_buy_takeout: false,
+        restaurant_auto_buy_takeout_count: 1,
+        restaurant_auto_buy_takeout_voucher: false,
+        restaurant_auto_buy_takeout_voucher_count: 1,
+        restaurant_auto_buy_takeout_diamond: false,
+        restaurant_auto_buy_takeout_diamond_count: 1,
+        restaurant_auto_study: false,
+        restaurant_auto_recall_study: false,
+        restaurant_auto_research_recipe: false,
+        restaurant_auto_select_dish: false,
+        restaurant_auto_hire: false,
+        restaurant_auto_restock: false,
+        restaurant_auto_claim_reward: false,
+        restaurant_auto_patrol: false,
+        restaurant_auto_mooch: false,
+        restaurant_auto_place_items: false,
     },
     plantingStrategy: 'max_exp',
     preferredSeedId: 0,
@@ -472,6 +500,11 @@ function normalizeAutomationValue(key: string, value: unknown, current: any): an
     // 看护目标天数是数字项：不归一就会被 `!!value` 折成 true（等于 1 天）。
     if (key === 'pet_auto_feed_target_days') {
         return Math.max(1, Math.min(30, Math.floor(Number(value)) || 3));
+    }
+    if (key === 'restaurant_auto_buy_takeout_count'
+        || key === 'restaurant_auto_buy_takeout_voucher_count'
+        || key === 'restaurant_auto_buy_takeout_diamond_count') {
+        return Math.max(1, Math.min(20, Math.floor(Number(value)) || 1));
     }
     if (key === 'close_friend_auto_gids') {
         return Array.isArray(value)

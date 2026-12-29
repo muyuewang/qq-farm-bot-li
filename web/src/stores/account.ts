@@ -94,6 +94,26 @@ export const useAccountStore = defineStore('account', () => {
   const codeHealth = ref<CodeHealthItem[]>([])
   const codeHealthLoaded = ref(false)
   const accountsGuard = createRequestGuard()
+  let urlAccountApplied = false
+
+  function applyAccountFromUrl() {
+    if (urlAccountApplied || typeof window === 'undefined') return
+    try {
+      const params = new URLSearchParams(window.location.search)
+      const requested = (params.get('account') || '').trim()
+      if (!requested) return
+      if (accounts.value.some(a => String(a.id) === requested)) {
+        currentAccountId.value = requested
+        urlAccountApplied = true
+        params.delete('account')
+        const query = params.toString()
+        window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`)
+      }
+    }
+    catch {
+      // 忽略非浏览器环境或 URL 解析异常
+    }
+  }
 
   const currentAccount = computed(() =>
     accounts.value.find(a => String(a.id) === currentAccountId.value),
@@ -112,6 +132,8 @@ export const useAccountStore = defineStore('account', () => {
         // 10s 轮询：列表内容没变就不替换数组，避免顶栏账号菜单等全局组件周期性重渲染。
         if (!accountsEqual(accounts.value, nextAccounts))
           accounts.value = nextAccounts
+
+        applyAccountFromUrl()
 
         // Auto-select first account if none selected or selected not found
         if (accounts.value.length > 0) {

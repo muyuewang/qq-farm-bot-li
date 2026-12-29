@@ -37,6 +37,12 @@ export interface WxCredential {
  * channel/state/jar 由渠道层使用；后面一组字段沿用项目原有的命名，
  * 供 wx-login-routes.ts 的 /code 接口直接写回账号。
  */
+export interface WxSessionRegistration {
+    guid: string;
+    release: () => void;
+    active: () => boolean;
+}
+
 export interface WxLoginSession {
     channel: ChannelId;
     /** OAuth state，各渠道要求不同（手游助手必须是数字）。 */
@@ -49,6 +55,7 @@ export interface WxLoginSession {
     lastPollCode?: string;
     oauthCode?: string;
     openid?: string;
+    unionid?: string;
     nickname?: string;
     loginBuffer?: string;
     refreshtoken?: string;
@@ -58,6 +65,21 @@ export interface WxLoginSession {
     loginType?: string;
     hostAppId?: string;
     providerData?: Record<string, any>;
+    /** 应用宝2扫码会话共享 Cookie（仅扫码页/轮询期间持有）。 */
+    cookies?: Map<string, string>;
+    /** 应用宝2注册会话的 guid（与 OAuth state 一致）。 */
+    guid?: string;
+    /** 应用宝2 subscribe 注册连接；仅内存持有，结束即释放。 */
+    registration?: WxSessionRegistration;
+    /** 应用宝2 OAuth 回调已尝试过：不允许重放一次性 code。 */
+    oauthCallbackAttempted?: boolean;
+    oauthCallbackComplete?: boolean;
+    /** 应用宝2独立会话策略写入的 camelCase 凭据字段。 */
+    accessToken?: string;
+    refreshToken?: string;
+    expiresIn?: number;
+    expiresAt?: number;
+    observedAt?: number;
 }
 
 const STAGE_LABELS: Record<string, string> = {
@@ -88,7 +110,7 @@ function describeChannelError(channel: ScanChannel, error: unknown): string {
         for (const [pattern, text] of KNOWN_ERRORS) {
             if (pattern.test(error.message)) return `${channel.label}${text}`;
         }
-        if (error.stage === 'oauth_callback' && error.code === -107) {
+        if (error.stage === 'oauth_callback' && error.code === -107 && channel.id !== 'appstore2') {
             return `${channel.label}微信授权被拒绝（-107）：设备身份未通过校验，请先运行 tools/wx-import-identity.cjs 导入本机抓包设备身份`;
         }
         return `${channel.label}${stage}失败${suffix}`;
@@ -118,7 +140,7 @@ function positiveSeconds(value: unknown, fallback = DEFAULT_ACCESS_TOKEN_TTL_SEC
  */
 function resolveProvider(input: any): ChannelId {
     const explicit = String(input?.provider || input?.wxLoginProvider || '').trim().toLowerCase();
-    if (explicit === 'gameassist' || explicit === 'ldplayer' || explicit === 'appstore') return explicit;
+    if (explicit === 'gameassist' || explicit === 'ldplayer' || explicit === 'appstore' || explicit === 'appstore2') return explicit;
     return 'appstore';
 }
 
@@ -149,6 +171,7 @@ export class WxLoginService {
         if (!isChannelAvailable(channel.id)) {
             throw new Error(`${channel.label}扫码渠道已停用，请改用腾讯手游助手或雷电模拟器`);
         }
+        if (channel.login) return channel.login.createQrSession();
         const jar = new CookieJar();
         // 渠道可能需要先做异步激活（应用宝 guid 注册），再生成 OAuth 地址。
         const spec = await channel.buildOAuth();
@@ -173,6 +196,8 @@ export class WxLoginService {
 
     async poll(session: WxLoginSession): Promise<ScanStatus> {
         if (session.oauthCode) return 'authorized';
+        const sessionChannel = getChannel(session.channel);
+        if (sessionChannel.login) return sessionChannel.login.poll(session);
         const params = new URLSearchParams({ uuid: session.uuid });
         // 官方在「已扫未确认」(404) 之后才带 last=404 等待授权；408 等待态不能带 last。
         if (session.lastPollCode === '404') params.set('last', '404');
@@ -217,11 +242,15 @@ export class WxLoginService {
         expires_at: number;
         credential: Record<string, any>;
     }> {
-        if (!session.oauthCode) throw new Error('Waiting for scan authorization');
         const channel = getChannel(session.channel);
         let credential: ChannelCredential;
         try {
-            credential = await channel.exchange(session.oauthCode, { jar: session.jar, state: session.state });
+            if (channel.login) {
+                credential = await channel.login.confirm(session);
+            } else {
+                if (!session.oauthCode) throw new Error('Waiting for scan authorization');
+                credential = await channel.exchange(session.oauthCode, { jar: session.jar, state: session.state });
+            }
         } catch (error: any) {
             throw new Error(describeChannelError(channel, error));
         }
@@ -229,6 +258,7 @@ export class WxLoginService {
         const expires_at = Number(credential.expiresAt) || Date.now() + expires_in * 1000;
         // 授权完成后 cookie 不再需要，避免长期持有。
         session.jar.clear();
+        session.cookies?.clear();
         session.openid = credential.openid;
         session.nickname = credential.nickname || '';
         session.loginBuffer = credential.loginBuffer;
@@ -285,6 +315,38 @@ export class WxLoginService {
             throw new Error(`${channel.label}渠道是一次性票据，不支持自动连回，请重新扫码登录`);
         }
         const refreshedAt = Date.now();
+
+        // 应用宝2：只滚 OAuth token，保留旧 loginBuffer；刷新端点含 -109 回退。
+        if (channel.refreshTokensOnly) {
+            let refreshed: ChannelCredential;
+            try {
+                refreshed = await channel.refreshTokensOnly({
+                    provider: channel.id,
+                    openid,
+                    unionid: '',
+                    nickname: '',
+                    loginBuffer: '',
+                    accessToken: accesstoken,
+                    refreshToken: refreshtoken,
+                    loginType: 'WX',
+                    expiresAt: 0,
+                    expiresIn: 0,
+                    observedAt: refreshedAt,
+                    hostAppId: '',
+                });
+            } catch (error: any) {
+                throw new Error(describeChannelError(channel, error));
+            }
+            const expires_in = positiveSeconds(refreshed.expiresIn);
+            return {
+                openid: refreshed.openid || openid,
+                accesstoken: refreshed.accessToken || accesstoken,
+                refreshtoken: refreshed.refreshToken || refreshtoken,
+                expires_in,
+                expires_at: Number(refreshed.expiresAt) || refreshedAt + expires_in * 1000,
+                refreshedAt,
+            };
+        }
 
         if (provider === 'gameassist') {
             let tokens = await requestTokenRefresh(
@@ -397,10 +459,24 @@ export class WxLoginService {
 
     async issueCode(session: WxLoginSession | Pick<WxLoginSession, 'loginBuffer'>, appId: string, accountId?: string): Promise<string> {
         if (!session.loginBuffer) throw new Error('WeChat login session has not been confirmed');
+        const provider = String((session as any).provider || (session as any).channel || '').trim();
+        if (provider) {
+            const channel = getChannel(provider);
+            if (channel.id === provider && channel.login?.issueCode) {
+                return channel.login.issueCode(session, appId, accountId ? { accountId: String(accountId) } : {});
+            }
+        }
         return getNativeWxLoginCode(session.loginBuffer, appId, accountId ? { accountId: String(accountId) } : {});
     }
 
     destroy(session: WxLoginSession): void {
+        session.registration?.release();
+        session.registration = undefined;
+        session.guid = undefined;
+        session.oauthCallbackAttempted = undefined;
+        session.oauthCallbackComplete = undefined;
+        session.cookies?.clear();
+        session.cookies = undefined;
         session.jar?.clear();
         session.oauthCode = undefined;
         session.openid = undefined;

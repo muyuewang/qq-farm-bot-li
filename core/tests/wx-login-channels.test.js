@@ -49,26 +49,29 @@ function withFetch(impl, task) {
     return Promise.resolve(task()).finally(() => { globalThis.fetch = original; });
 }
 
-test('渠道注册表：应用宝(默认) → 手游助手 → 雷电', () => {
-    assert.deepEqual(listChannels().map(item => item.id), ['appstore', 'gameassist', 'ldplayer']);
+test('渠道注册表：应用宝(默认) → 应用宝2 → 手游助手 → 雷电', () => {
+    assert.deepEqual(listChannels().map(item => item.id), ['appstore', 'appstore2', 'gameassist', 'ldplayer']);
     assert.equal(defaultChannel(), 'appstore');
     assert.equal(getChannel().id, 'appstore');
     assert.equal(getChannel('ldplayer').canRefresh, false);
     assert.equal(getChannel('gameassist').canRefresh, true);
     assert.equal(getChannel('appstore').canRefresh, true);
+    assert.equal(getChannel('appstore2').canRefresh, true);
     assert.deepEqual(
         Object.fromEntries(listChannels().map(item => [item.id, item.available])),
-        { gameassist: true, ldplayer: true, appstore: true },
+        { gameassist: true, ldplayer: true, appstore: true, appstore2: true },
     );
     assert.equal(isChannelAvailable('gameassist'), true);
     assert.equal(isChannelAvailable('ldplayer'), true);
     assert.equal(isChannelAvailable('appstore'), true);
+    assert.equal(isChannelAvailable('appstore2'), true);
     assert.equal(isChannelAvailable('unknown'), false);
     // 显式传未知渠道回落默认，避免旧账号/脏参数把扫码打挂。
     assert.equal(getChannel('unknown').id, 'appstore');
     assert.equal(CHANNELS.gameassist.label, '腾讯手游助手');
     assert.equal(CHANNELS.ldplayer.label, '雷电模拟器');
     assert.equal(CHANNELS.appstore.label, '应用宝');
+    assert.equal(CHANNELS.appstore2.label, '应用宝2');
 });
 
 test('渠道列表带齐前端下拉所需的展示字段', () => {

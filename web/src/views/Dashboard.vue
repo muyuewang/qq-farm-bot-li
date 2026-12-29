@@ -70,6 +70,9 @@ const displayName = computed(() => {
 
 // Exp Rate & Time to Level
 const expRate = computed(() => {
+  const farmRate = status.value?.farmRate
+  if (farmRate?.available && Number.isFinite(Number(farmRate.expPerHour)))
+    return `${Math.floor(Number(farmRate.expPerHour))}/时`
   const gain = status.value?.sessionExpGained || 0
   const uptime = status.value?.sessionElapsedSeconds ?? status.value?.uptime ?? 0
   if (!uptime)

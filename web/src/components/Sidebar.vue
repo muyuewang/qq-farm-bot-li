@@ -9,10 +9,10 @@ import api from '@/api'
 import AccountModal from '@/components/AccountModal.vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import RemarkModal from '@/components/RemarkModal.vue'
-import BrandMark from '@/components/ui/BrandMark.vue'
+import GameIcon from '@/components/GameIcon.vue'
 import { useCopyFeedback } from '@/composables/useCopyFeedback'
 import { useUnsavedEditGuard } from '@/composables/useUnsavedEditGuard'
-import { getSpaceMenu, spaceOfMeta } from '@/router/menu'
+import { getSpaceMenu, spaceOfRoute } from '@/router/menu'
 import { getPlatformClass, getPlatformLabel, useAccountStore } from '@/stores/account'
 import { useAppStore } from '@/stores/app'
 import { useAppUpdateStore } from '@/stores/app-update'
@@ -356,15 +356,16 @@ function confirmRelogin() {
   showAccountModal.value = true
 }
 
-const currentSpace = computed(() => spaceOfMeta(route.meta))
-const spaceLabel = computed(() => currentSpace.value === 'ranch' ? '牧场' : currentSpace.value === 'restaurant' ? '餐厅' : '农场')
 const navItems = computed(() => {
-  return getSpaceMenu(currentSpace.value)
-    .map(item => ({
-      path: item.path ? `/${item.path}` : '/',
-      label: item.label,
-      icon: item.icon,
-    }))
+  const space = spaceOfRoute(route.meta)
+  const items = getSpaceMenu(space)
+    // 餐厅活动统一收进底栏「活动」，侧栏其余入口不变。
+    .filter(item => space !== 'restaurant' || !['activity', 'opening', 'battlePass'].includes(String(item.meta?.restaurantSection || '')))
+  return items.map(item => ({
+    path: item.path ? `/${item.path}` : '/',
+    label: item.label,
+    icon: item.icon,
+  }))
 })
 
 function selectAccount(acc: any) {
@@ -373,6 +374,14 @@ function selectAccount(acc: any) {
 }
 
 const version = __APP_VERSION__
+const currentSpace = computed(() => spaceOfRoute(route.meta))
+const SPACE_BRAND: Record<'farm' | 'ranch' | 'restaurant', { title: string, logo: string }> = {
+  farm: { title: 'QQ农场智能助手', logo: '/game-icons/farm.png' },
+  ranch: { title: 'QQ牧场智能助手', logo: '/game-icons/ranch.png' },
+  restaurant: { title: 'QQ餐厅智能助手', logo: '/game-icons/restaurant-logo.png' },
+}
+const brand = computed(() => SPACE_BRAND[currentSpace.value])
+const brandTitle = computed(() => brand.value.title)
 
 watch(
   () => route.path,
@@ -423,13 +432,13 @@ async function copyToken() {
       <NTooltip :disabled="!isSidebarCollapsed" placement="right" :show-arrow="false" :theme-overrides="sidebarTooltipTheme">
         <template #trigger>
           <div class="sidebar-brand__identity min-w-0 flex items-center gap-2.5">
-            <BrandMark class="brand-mark" :size="28" />
+            <img class="brand-mark" :src="brand.logo" :alt="brand.title" :width="34" :height="24">
             <span v-show="!isSidebarCollapsed" class="min-w-0 truncate text-sm font-display font-semibold">
-              QQ{{ spaceLabel }}智能助手
+              {{ brandTitle }}
             </span>
           </div>
         </template>
-        QQ{{ spaceLabel }}智能助手
+        {{ brandTitle }}
       </NTooltip>
       <!-- Mobile Close Button -->
       <NButton
@@ -700,7 +709,7 @@ async function copyToken() {
             :data-nav="item.path"
             :aria-label="isSidebarCollapsed ? item.label : undefined"
           >
-            <span class="nav-icon" :class="item.icon" />
+            <GameIcon :icon="item.icon" class="nav-icon" />
             <span v-show="!isSidebarCollapsed" class="font-body">{{ item.label }}</span>
           </router-link>
         </template>
@@ -1102,10 +1111,11 @@ nav a:hover {
 }
 
 .nav-icon {
-  width: 19px;
-  height: 19px;
+  width: 20px;
+  height: 20px;
   flex: none;
   color: var(--ui-muted);
+  object-fit: contain;
 }
 
 .custom-scrollbar::-webkit-scrollbar {

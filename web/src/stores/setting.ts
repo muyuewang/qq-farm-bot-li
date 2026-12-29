@@ -13,6 +13,7 @@ export interface AutomationConfig {
   ranch_market_organic?: boolean
   ranch_market_organic_poop?: boolean
   ranch_market_organic_pinecone?: boolean
+  ranch_market_discount_pinecone?: boolean
   ranch_grass?: boolean
   ranch_grass_buy?: boolean
   ranch_grass_threshold_percent?: number
@@ -129,6 +130,28 @@ export interface AutomationConfig {
   travel_auto_invite_uids?: string[]
   /** 自动接受白名单（好友 uid；空 = 一个都不接受） */
   travel_auto_accept_uids?: string[]
+  /** QQ 餐厅日常自动化（餐厅策略设置） */
+  restaurant_auto_enabled?: boolean
+  restaurant_auto_task?: boolean
+  restaurant_auto_activity_claim?: boolean
+  restaurant_auto_mall_free?: boolean
+  restaurant_auto_mall_daily_welfare?: boolean
+  restaurant_auto_mall_opening_share?: boolean
+  restaurant_auto_clean_trash?: boolean
+  restaurant_auto_clean_social_items?: boolean
+  restaurant_auto_use_items?: boolean
+  restaurant_auto_buy_takeout?: boolean
+  restaurant_auto_buy_takeout_count?: number
+  restaurant_auto_study?: boolean
+  restaurant_auto_recall_study?: boolean
+  restaurant_auto_research_recipe?: boolean
+  restaurant_auto_select_dish?: boolean
+  restaurant_auto_hire?: boolean
+  restaurant_auto_restock?: boolean
+  restaurant_auto_claim_reward?: boolean
+  restaurant_auto_patrol?: boolean
+  restaurant_auto_mooch?: boolean
+  restaurant_auto_place_items?: boolean
 }
 
 export interface IntervalsConfig {

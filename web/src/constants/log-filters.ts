@@ -32,6 +32,17 @@ export const SUBMODULES_BY_PARENT: Record<string, LogFilterOption[]> = {
     { label: '好友', value: 'friend' },
     { label: '仓库', value: 'warehouse' },
   ],
+  // 与官方餐厅操作事件一一对应，保证选择「餐厅」后第二项筛选有数据。
+  restaurant: [
+    { label: '所有子模块', value: '' },
+    { label: '经营补货', value: 'business' },
+    { label: '活动任务', value: 'activity' },
+    { label: '偷师学习', value: 'study' },
+    { label: '菜谱员工', value: 'recipe' },
+    { label: '装潢布局', value: 'build' },
+    { label: '商城清理', value: 'mall' },
+    { label: '自动化', value: 'automation' },
+  ],
 }
 
 // 子模块过滤规则：
@@ -50,6 +61,13 @@ export const SUBMODULE_EVENTS: Record<string, string[]> = {
   'farm:land': ['farm_cycle', 'plant_seed', '土地推送通知', '种植种子', '农场循环', '铲除植物', '收获后状态分类'],
   'ranch:friend': ['ranch_cleanFriend', 'ranch_steal', 'ranch_produceFriend', '好友牧场清理', '牧场产物偷取'],
   'ranch:warehouse': ['ranch_sell', 'ranch_feed', 'ranch_useItem', '出售牧场产物', '牧场罐头喂养'],
+  'restaurant:business': ['restaurant_create', 'restaurant_rename', 'restaurant_restock', 'restaurant_replaceDish', 'restaurant_processOrders', 'restaurant_resign', 'restaurant_trust_check', 'restaurant_claim_wage'],
+  'restaurant:activity': ['restaurant_activity_claim', 'restaurant_task_claim', 'restaurant_battle_pass_claim', 'restaurant_daily_reward_claim', 'restaurant_auto_task', 'restaurant_auto_activity', 'restaurant_auto_mall_free', 'restaurant_auto_patrol'],
+  'restaurant:study': ['restaurant_study_dispatch', 'restaurant_study_recall'],
+  'restaurant:recipe': ['restaurant_research', 'restaurant_trial', 'restaurant_revealRecipe', 'restaurant_hire'],
+  'restaurant:build': ['restaurant_layout_save'],
+  'restaurant:mall': ['restaurant_mall_buy', 'restaurant_auto_mall_free', 'restaurant_auto_buy_takeout', 'restaurant_clean', 'restaurant_scene_restore', 'restaurant_scene_restore_retry', 'restaurant_read_failed'],
+  'restaurant:automation': ['restaurant_auto', 'restaurant_auto_restock', 'restaurant_auto_clean_trash', 'restaurant_auto_clean_social', 'restaurant_auto_use_items', 'restaurant_auto_buy_takeout', 'restaurant_use_item'],
 }
 
 // 一级模块 -> 后端 module 参数（逗号分隔支持多选）；农场需含降级为子模块的 friend/warehouse
@@ -118,6 +136,10 @@ export const LOG_EVENTS: LogFilterOption[] = [
   { label: '牧场分享礼包', value: 'ranch_daily_share' },
   { label: '牧场每日福利', value: 'ranch_daily_benefit' },
   { label: '餐厅开张', value: 'restaurant_create' },
+  { label: '修改餐厅名称', value: 'restaurant_rename' },
+  { label: '兼职辞职', value: 'restaurant_resign' },
+  { label: '员工互动', value: 'restaurant_trust_check' },
+  { label: '领取兼职工资', value: 'restaurant_claim_wage' },
   { label: '餐厅补货', value: 'restaurant_restock' },
   { label: '更换菜品', value: 'restaurant_replaceDish' },
   { label: '菜品研发', value: 'restaurant_research' },
@@ -127,10 +149,17 @@ export const LOG_EVENTS: LogFilterOption[] = [
   { label: '清理餐厅垃圾', value: 'restaurant_clean' },
   { label: '处理餐厅订单', value: 'restaurant_processOrders' },
   { label: '领取餐厅任务', value: 'restaurant_task_claim' },
+  { label: '餐厅活动领取', value: 'restaurant_activity_claim' },
+  { label: '爆单计划领取', value: 'restaurant_battle_pass_claim' },
   { label: '派遣偷师', value: 'restaurant_study_dispatch' },
   { label: '召回偷师', value: 'restaurant_study_recall' },
   { label: '保存装修布局', value: 'restaurant_layout_save' },
   { label: '购买餐厅商城商品', value: 'restaurant_mall_buy' },
+  { label: '餐厅恢复场景', value: 'restaurant_scene_restore' },
+  { label: '餐厅读取失败', value: 'restaurant_read_failed' },
+  { label: '餐厅自动化', value: 'restaurant_auto' },
+  { label: '使用餐厅道具', value: 'restaurant_use_item' },
+  { label: '领取每日活跃度礼包', value: 'restaurant_daily_reward_claim' },
 ]
 
 export const LOG_LEVELS: LogFilterOption[] = [
