@@ -50,6 +50,9 @@ async function openActivity(activity: ActivityDirectoryItemDto) {
   const gameplay = resolveActivityGameplay(activity)
   if (!gameplay)
     return
+  // 牧场活动目录只读展示自身场景活动；玩法详情页均绑定农场场景（game_scene_id=1），不得串台。
+  if (props.space === 'ranch')
+    return
   if (gameplay.module.key === 'stellar')
     stellarEntryTab.value = gameplay.entryTab as ActivityTab
 
