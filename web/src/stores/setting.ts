@@ -175,6 +175,7 @@ export interface AutomationConfig {
   restaurant_side_dish?: number
   restaurant_fallback_strategy?: 'none' | 'level' | 'exp' | 'profit'
   restaurant_inventory_first?: boolean
+  restaurant_allow_stock_loss?: boolean
   restaurant_decor_budget?: number
   restaurant_auto_reveal_hint?: boolean
 }

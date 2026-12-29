@@ -106,7 +106,7 @@ export async function autoHire(auto: any, guard: any) {
                 state.employees.some((s: any) => s.staffCfgId === c.staffCfgId)) continue;
             for (const tier of c.options || []) {
                 const { wage, durationSec, optionId } = tier;
-                if (!positive(optionId) || durationSec !== hours * 3600) continue;
+                if (!tier.wagePresent || !positive(optionId) || durationSec !== hours * 3600) continue;
                 if (wage !== 0 && (!positive(wage) || !positive(cap) || wage > cap ||
                     !data[priceKey(role, c.staffCfgId, optionId) + wage])) continue;
                 choices.push({ count, role, seat, cfg: c.staffCfgId, wage, optionId });

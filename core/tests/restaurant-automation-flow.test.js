@@ -59,12 +59,16 @@ function harness(overrides = {}) {
         operateRestaurant: load('restaurant/actions', inner).operate,
     };
     const files = new Map();
+    const ledgerWrites = [];
     const budget = load('restaurant/auto-budget', {
         ...inner,
         '../../config/runtime-paths': { getDataFile: (...parts) => parts.join('/') },
         '../json-db': {
             readJsonFileStrict: (file, fallback) => files.has(file) ? structuredClone(files.get(file)) : fallback(),
-            writeJsonFileAtomic: (file, data) => files.set(file, structuredClone(data)),
+            writeJsonFileAtomic: (file, data) => {
+                files.set(file, structuredClone(data));
+                ledgerWrites.push(files.get(file));
+            },
         },
     });
     const step = name => async (...args) => {
@@ -78,13 +82,16 @@ function harness(overrides = {}) {
         '../models/store': store, '../utils/network': network, '../utils/utils': utils,
         './automation-lock': lock, './ranch/context': context,
         './restaurant': restaurant, './restaurant/auto-budget': budget,
+        './restaurant/auto-recipes': require('../dist/services/restaurant/auto-recipes'),
         './restaurant/auto-social': social, './restaurant/auto-dishes': { runKitchen: step('runKitchen') },
         './restaurant/auto-staff': { autoHire: step('autoHire'), autoClaimWage: step('autoClaimWage') },
         './restaurant/model': model, './restaurant/transport': transport,
     });
     return {
-        auto, clock, snapshot, views, calls, routes, replies, lock, network, module, restaurant,
+        auto, clock, snapshot, views, calls, routes, replies, lock, network, module, restaurant, ledgerWrites,
         run: module.runRestaurantAutomation,
+        report: () => files.get('restaurant-auto/1.json'),
+        useRealStudy() { Object.assign(social, load('restaurant/auto-social', inner)); },
         useRealVisit() { social.runFriendPatrol = load('restaurant/auto-social', inner).runFriendPatrol; },
         purchases: () => routes.filter(([route]) => route === 'mallBuy').map(([, body]) => body.goods_id),
     };
@@ -96,9 +103,10 @@ test('restaurant orchestration calls all six enabled delegates with one account 
     const result = await h.run();
     assert.equal(result.ok, true);
     assert.equal(result.completed, 6);
-    assert.deepEqual(h.views, ['overview']);
+    assert.deepEqual(h.views, ['overview', 'recipes']);
     assert.deepEqual(h.calls.map(row => row[0]), ['runKitchen', 'autoClaimWage', 'autoHire', 'runRecall', 'runFriendPatrol', 'runStudy']);
-    const guards = h.calls.filter(([name]) => !['runRecall', 'runFriendPatrol'].includes(name)).map(row => row.at(-1));
+    const guards = h.calls.filter(([name]) => !['runRecall', 'runFriendPatrol'].includes(name))
+        .map(row => row[0] === 'runStudy' ? row[3] : row.at(-1));
     assert.ok(guards.every(g => g === guards[0] && typeof g.perform === 'function'));
     assert.equal(h.calls[0][1], h.snapshot);
     assert.deepEqual(h.calls[2][1], h.auto);
@@ -253,4 +261,172 @@ test('paid goods are rechecked for currency, price and reward before buying', as
         assert.equal((await h.run()).failed, 1);
     }
     assert.deepEqual(h.purchases(), []);
+});
+
+test('a burst during the notification cooldown schedules one trailing check with current permissions', async t => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 100000 });
+    const h = harness({ restaurant_auto_activity_claim: true });
+    const scheduler = { clear() {}, has: () => false, setTimeoutTask() {}, setIntervalTask() {} };
+    h.module.startRestaurantTimer(scheduler, () => true);
+    const notify = () => h.network.networkEvents.emit('activitiesChanged');
+    const tick = async ms => {
+        t.mock.timers.tick(ms);
+        await new Promise(resolve => setImmediate(resolve));
+    };
+    notify();
+    await tick(1500);
+    assert.deepEqual(h.views, ['opening']);
+    await tick(10000);
+    notify();
+    await tick(49999);
+    notify();
+    assert.equal(h.views.length, 1);
+    await tick(1);
+    assert.deepEqual(h.views, ['opening', 'opening']);
+    notify();
+    h.auto.restaurant_auto_activity_claim = false;
+    await tick(60000);
+    assert.equal(h.views.length, 2);
+});
+
+test('recall refreshes study seats; a local skip does not start the host visit cooldown', async () => {
+    for (const recall of [true, false]) {
+        const h = harness({ restaurant_auto_recall_study: recall, restaurant_auto_study: true, restaurant_friend_gids: ['42'] });
+        h.useRealStudy();
+        const preview = { expected_proficiency: 2, plan_study_sec: 720, max_tuition: { id: 1034, count: 0 } };
+        Object.assign(h.snapshot, {
+            info: { level: 10 }, recipes: [{ recipeId: 1901003, notMastered: true }],
+            studyDispatches: [{ dispatchId: '11', status: 2 }, { status: 1 }, { status: 1 }],
+        });
+        h.replies.recallStudy = { gain_result: { gained_proficiency: 2 } };
+        h.replies.studyCandidates = { candidates: [{ dish_id: 1901003, total_proficiency: 1, proficiency_cap: 5, preview }] };
+        h.replies.dispatchStudy = { dispatch_id: 8, preview };
+        const fresh = { ...h.snapshot, studyDispatches: [{ status: 1 }, { status: 1 }] };
+        h.restaurant.getRestaurantState = async view => view === 'recipes' ? fresh : h.snapshot;
+        await h.run();
+        if (!recall) {
+            assert.equal(h.routes.length, 0);
+            h.snapshot.studyDispatches = fresh.studyDispatches;
+            await h.run();
+        }
+        assert.deepEqual(h.routes.map(([route]) => route), [
+            ...(recall ? ['recallStudy'] : []), 'enterFriend', 'studyCandidates', 'dispatchStudy', 'leaveFriend',
+        ]);
+        h.snapshot.studyDispatches = fresh.studyDispatches;
+        await h.run();
+        assert.equal(h.routes.filter(([route]) => route === 'enterFriend').length, 1);
+    }
+});
+
+function recipeHarness(options = {}) {
+    const h = harness({ restaurant_auto_research_recipe: true, ...options });
+    const recipeId = 1902004;
+    h.snapshot.bag.allItems.push({ itemId: 1034, count: 1500 });
+    h.snapshot.recipes = [{
+        recipeId, name: '麻酱素什锦', level: 7, status: 1, canResearch: true, isSide: false,
+        ingredients: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], trialProgress: { failCount: 0, canReveal: false, ingredientIds: [] },
+    }];
+    const coins = { id: 1034, count: 120 };
+    h.replies.trial = { matched: true, research_cost: coins };
+    h.replies.research = { recipe: { dish_id: recipeId, recipe_state: 4 }, costs: [coins] };
+    h.replies.revealRecipe = { ingredient_ids: [2, 6, 8, 9], costs: [{ id: 1034, count: 10 }] };
+    h.recipe = h.snapshot.recipes[0];
+    h.actions = () => h.routes.map(([route]) => route);
+    return h;
+}
+
+test('a fresh eligible recipe can start without hints; only one research starts per round', async () => {
+    const h = recipeHarness();
+    h.snapshot.recipes.push({ ...h.recipe, recipeId: 1902003, level: 5 });
+    assert.equal((await h.run()).completed, 1);
+    assert.deepEqual(h.actions(), ['trial', 'research']);
+    assert.deepEqual(h.routes[0][1], { dish_id: 1902004, ingredient_ids: [1, 2, 3, 4] });
+    assert.equal(h.report().spent, 120);
+    assert.deepEqual(h.report().pending, []);
+});
+
+test('failed combinations are not replayed; keep confirmed matches and bound retries even with stale snapshots', async () => {
+    const h = recipeHarness();
+    h.replies.trial = { matched: false, slots: [{ ingredient_id: 2, match: true }] };
+    for (let i = 0; i < 5; i++) {
+        await h.run();
+        h.recipe.trialProgress.ingredientIds = h.routes.at(-1)[1].ingredient_ids;
+    }
+    assert.deepEqual(h.actions(), ['trial', 'trial', 'trial']);
+    assert.deepEqual(h.routes.map(([, request]) => request.ingredient_ids), [[1, 2, 3, 4], [2, 5, 6, 7], [2, 8, 9, 10]]);
+    assert.match(h.report().lastMessage, /没有新的试配组合/);
+});
+
+test('a rejected previous recipe can use one authorized hint and then recheck the quote without paying twice', async () => {
+    const h = recipeHarness({ restaurant_auto_reveal_hint: true });
+    const good = h.replies.trial;
+    h.replies.trial = { matched: false };
+    await h.run();
+    h.recipe.trialProgress = { ingredientIds: [4, 3, 2, 1], canReveal: true, failCount: 1 };
+    h.replies.trial = good;
+    h.snapshot.bag.allItems.at(-1).count = 100;
+    await h.run();
+    assert.deepEqual(h.actions(), ['trial', 'revealRecipe', 'trial']);
+    assert.equal(h.report().spent, 10);
+    const firstDebit = h.ledgerWrites.find(w => w.spent === 10 && !w.pending.length);
+    assert.deepEqual(firstDebit.trials[1902004].known, [2, 6, 8, 9]);
+    h.snapshot.bag.allItems.at(-1).count = 1000;
+    await h.run();
+    assert.deepEqual(h.actions(), ['trial', 'revealRecipe', 'trial', 'trial', 'research']);
+    assert.deepEqual(h.routes[3][1].ingredient_ids, [2, 6, 8, 9]);
+    assert.equal(h.report().spent, 130);
+});
+
+test('no paid hints with a reserve, daily limit or disabled permission; no work while research is busy', async () => {
+    for (const options of [{ restaurant_coin_reserve: 1 }, { restaurant_daily_coin_limit: 1000 },
+        { restaurant_auto_reveal_hint: false }]) {
+        const h = recipeHarness({ restaurant_auto_reveal_hint: true, ...options });
+        h.recipe.trialProgress.canReveal = true;
+        await h.run();
+        assert.deepEqual(h.actions(), ['trial', 'research']);
+    }
+    const h = recipeHarness({ restaurant_auto_reveal_hint: true });
+    h.recipe.trialProgress.canReveal = true;
+    h.snapshot.recipes.push({ status: 4 });
+    await h.run();
+    assert.deepEqual(h.actions(), []);
+    assert.match(h.report().lastMessage, /研发中/);
+});
+
+test('unaffordable recipes cannot monopolize the two trial slots', async () => {
+    const h = recipeHarness();
+    h.snapshot.recipes.push({ ...h.recipe, recipeId: 1902003, level: 5 }, { ...h.recipe, recipeId: 1902002, level: 3 });
+    h.replies.trial = ({ dish_id }) => ({ matched: true, research_cost: { id: 1034, count: dish_id === 1902002 ? 120 : 5000 } });
+    h.replies.research.recipe.dish_id = 1902002;
+    await h.run();
+    assert.deepEqual(h.actions(), ['trial', 'trial']);
+    await h.run();
+    assert.deepEqual(h.actions(), ['trial', 'trial', 'trial', 'research']);
+    assert.equal(h.routes.at(-1)[1].dish_id, 1902002);
+});
+
+test('absent, invalid or unaffordable quotes never authorize research', async () => {
+    for (const quote of [undefined, { id: 1034 }, { id: 1004, count: 1 }, { id: 1034, count: -5 },
+        { id: 1034, count: 1510 }]) {
+        const h = recipeHarness();
+        h.replies.trial.research_cost = quote;
+        await h.run();
+        assert.deepEqual(h.actions(), ['trial']);
+        assert.equal(h.report().spent, 0);
+    }
+});
+
+test('ambiguous hint and research receipts are held, not announced as a success or repeated', async () => {
+    for (const hint of [true, false]) {
+        const h = recipeHarness({ restaurant_auto_reveal_hint: true });
+        h.recipe.trialProgress.canReveal = hint;
+        h.replies.revealRecipe.ingredient_ids = [];
+        h.replies.research.recipe.recipe_state = 1;
+        const result = await h.run();
+        assert.equal(result.failed, 1);
+        assert.equal(result.completed, 0);
+        assert.equal(h.report().pending.length, 1);
+        await h.run();
+        assert.deepEqual(h.actions(), hint ? ['revealRecipe'] : ['trial', 'research']);
+    }
 });

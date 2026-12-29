@@ -194,6 +194,7 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         restaurant_side_dish: 0,
         restaurant_fallback_strategy: 'none',
         restaurant_inventory_first: true,
+        restaurant_allow_stock_loss: false,
         restaurant_decor_budget: 0,
         restaurant_auto_reveal_hint: false,
     },

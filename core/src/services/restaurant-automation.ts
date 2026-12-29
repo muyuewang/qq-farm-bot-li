@@ -10,14 +10,13 @@ export {};
 const intervals = new WeakMap<object, number>();
 const INITIAL_DELAY_MS = 30_000;
 const CLAIM_PASS_MIN_INTERVAL_MS = 60_000;
-const RESEARCH_PER_ROUND = 2;
 const STUDY_ATTEMPT_COOLDOWN_MS = 30 * 60_000;
 let lastStudyAttemptAt = 0;
 let lastSkipDay = '';
 let lastSkipReason = '';
 let claimDebounceTimer: any = null;
 let notifyHooksInstalled = false;
-let lastClaimPassAt = 0;
+let lastClaimPassAt: number | null = null;
 const errorLogDays = new Map<string, string>();
 
 interface StepOutcome { detail: string, changed: boolean }
@@ -301,14 +300,16 @@ async function runRestaurantClaimPass(): Promise<any> {
 }
 
 function scheduleRestaurantClaimPass(delayMs = 1200): void {
-    if (claimDebounceTimer) clearTimeout(claimDebounceTimer);
+    // 合并为一次尾随领取。持续到达的通知不能把已安排的检查一直推迟。
+    if (claimDebounceTimer) return;
+    const remaining = () => lastClaimPassAt === null ? 0 : CLAIM_PASS_MIN_INTERVAL_MS - (Date.now() - lastClaimPassAt);
     claimDebounceTimer = setTimeout(() => {
         claimDebounceTimer = null;
-        if (Date.now() - lastClaimPassAt < CLAIM_PASS_MIN_INTERVAL_MS) return;
+        if (remaining() > 0) return scheduleRestaurantClaimPass(0);
         runRestaurantClaimPass().catch((cause: any) => {
             logErrorOnce(`pass:${errorSignature(cause)}`, 'restaurant_auto', `餐厅自动领取异常：${cause?.message || cause}`);
         });
-    }, delayMs);
+    }, Math.max(delayMs, remaining()));
 }
 
 function hasClaimableTaskNotify(taskInfo: any): boolean {
@@ -344,79 +345,6 @@ function installRestaurantClaimNotifier(): void {
     });
 }
 
-/** 自动试配 + 金币提示 + 研发：新菜优先、等级高优先、熟练度进度高优先。 */
-async function autoResearchRecipes(snapshot: any, auto: any, guard: any): Promise<StepOutcome> {
-    const { operateRestaurant } = require('./restaurant');
-    // 优先级：① 能直接研发的新菜（status=1）② 等级高的新菜 ③ 熟练度进度高→低（unmastered 的 0~3/4）。
-    const sorted = (snapshot.recipes || [])
-        .filter((r: any) => !r.isSide && Number(r.status) !== 2 && Number(r.status) !== 4)
-        .sort((a: any, b: any) => {
-            const ra = a.canResearch ? 0 : 1;
-            const rb = b.canResearch ? 0 : 1;
-            if (ra !== rb) return ra - rb;
-            const levelDiff = Number(b.level || 0) - Number(a.level || 0);
-            if (levelDiff) return levelDiff;
-            const profDiff = Number(b.proficiency || 0) - Number(a.proficiency || 0);
-            if (profDiff) return profDiff;
-            return Number(a.recipeId || 0) - Number(b.recipeId || 0);
-        });
-    const candidates = sorted.filter((r: any) => r.canResearch && (r.trialProgress?.ingredientIds?.length ||
-        (auto.restaurant_auto_reveal_hint && r.trialProgress?.canReveal))).slice(0, RESEARCH_PER_ROUND);
-    if (!candidates.length) {
-        const pending = sorted.filter((r: any) => Number(r.proficiency || 0) > 0).slice(0, 3);
-        return quiet(pending.length
-            ? `新菜待积累熟练度（按进度高→低）：${pending.map((r: any) => `${r.name}(Lv.${r.level} ${r.proficiency}/${r.proficiencyMax || 4})`).join('、')}`
-            : '暂无可研发菜谱');
-    }
-    const researchBusy = (snapshot.recipes || []).some((r: any) =>
-        Number(r.status) === 4 || Number(r.researchRemainingSec || 0) > 0);
-    const doneNames: string[] = [];
-    const trialReady: string[] = [];
-    let hintsUsed = 0;
-    for (const recipe of candidates) {
-        try {
-            let ingredientIds = (recipe.trialProgress?.ingredientIds || []).map(Number).filter((id: number) => id > 0);
-            if (!ingredientIds.length) {
-                // 提示没有事前报价，启用最低余额、日预算时禁止自动查看。
-                if (auto.restaurant_auto_reveal_hint !== true || !recipe.trialProgress?.canReveal) continue;
-                const revealed = await guard.perform({
-                    key: 'hint:' + recipe.recipeId, label: '查看配方：' + recipe.name, amount: 0, currency: 1034,
-                }, () => operateRestaurant('revealRecipe', { recipeId: recipe.recipeId }));
-                if (!revealed) continue;
-                ingredientIds = (revealed?.recipeHint?.ingredientIds || []).map(Number).filter((id: number) => id > 0);
-                if (!ingredientIds.length) {
-                    ingredientIds = ((revealed?.snapshot?.recipes || [])
-                        .find((r: any) => r.recipeId === recipe.recipeId)?.trialProgress?.ingredientIds || []).map(Number);
-                }
-                if (ingredientIds.length) hintsUsed += 1;
-            }
-            if (!ingredientIds.length) continue;
-            const trial = await operateRestaurant('trial', { recipeId: recipe.recipeId, ingredientIds });
-            if (!trial?.trialResult?.matched) continue;
-            if (researchBusy) {
-                trialReady.push(recipe.name);
-                continue;
-            }
-            const cost = trial.trialResult.researchCost;
-            if (Number(cost?.id) !== 1034 || !Object.hasOwn(cost, 'count') || !/^\d+$/.test(String(cost.count))) continue;
-            const done = await guard.perform({
-                key: 'research:' + recipe.recipeId, label: '研发' + recipe.name, currency: 1034, amount: Number(cost.count),
-            }, () => operateRestaurant('research', { recipeId: recipe.recipeId }));
-            if (!done) continue;
-            doneNames.push(`${recipe.name}(Lv.${recipe.level})`);
-            break;
-        } catch (cause: any) {
-            logErrorOnce(`research:${recipe.recipeId}:${errorSignature(cause)}`, 'restaurant_auto_research',
-                `菜谱「${recipe.name}」自动研发失败：${cause?.message || cause}`);
-            throw cause;
-        }
-    }
-    if (doneNames.length) {
-        return keep(`研发 ${doneNames.length} 道菜谱：${doneNames.join('、')}${hintsUsed ? `（金币提示 ${hintsUsed} 次）` : ''}`);
-    }
-    if (trialReady.length) return quiet(`已有菜品研发中，已完成试配准备：${trialReady.join('、')}`);
-    return quiet('可研发菜谱暂未试配成功');
-}
 
 async function runRestaurantAutomation(_automation?: any, _options: { manual?: boolean } = {}): Promise<any> {
     const { getAutomation } = require('../models/store');
@@ -471,6 +399,7 @@ async function runRestaurantAutomation(_automation?: any, _options: { manual?: b
                     logEvent(event, `餐厅自动化「${label}」完成：${outcome.detail}`, 'ok');
                 } else {
                     quietSteps += 1;
+                    if (event === 'restaurant_auto_research') problems.push(`${label}：${outcome.detail}`);
                 }
             } catch (cause: any) {
                 if (cause?.code === 'RESTAURANT_FRIEND_LEAVE_UNCONFIRMED') halted = true;
@@ -537,21 +466,27 @@ async function runRestaurantAutomation(_automation?: any, _options: { manual?: b
             () => autoUseTakeoutItems(snapshot));
 
         await runStep('菜谱试配和研发', 'restaurant_auto_research', auto.restaurant_auto_research_recipe === true,
-            () => autoResearchRecipes(snapshot, auto, guard));
+            () => require('./restaurant/auto-recipes').autoResearchRecipes(snapshot, auto, guard, operateRestaurant));
         await runStep('领取兼职工资', 'restaurant_auto_claim_reward', auto.restaurant_auto_claim_reward === true,
             () => autoClaimWage(guard));
         await runStep('按空岗雇佣员工', 'restaurant_auto_hire', auto.restaurant_auto_hire === true,
             () => autoHire(auto, guard));
-        await runStep('召回已完成偷师', 'restaurant_auto_recall_study', auto.restaurant_auto_recall_study === true,
-            () => runRecall(snapshot, auto));
+        let recalled = false;
+        await runStep('召回已完成偷师', 'restaurant_auto_recall_study', auto.restaurant_auto_recall_study === true, async () => {
+            const result = await runRecall(snapshot, auto);
+            recalled = result.changed;
+            return result;
+        });
         await runStep('好友餐厅巡查', 'restaurant_auto_patrol',
             auto.restaurant_auto_patrol === true || auto.restaurant_auto_mooch === true || auto.restaurant_auto_place_items === true,
             () => runFriendPatrol(snapshot, auto));
         await runStep('派遣偷师', 'restaurant_auto_study',
             auto.restaurant_auto_study === true && Date.now() - lastStudyAttemptAt >= STUDY_ATTEMPT_COOLDOWN_MS,
             async () => {
-                lastStudyAttemptAt = Date.now();
-                return runStudy(snapshot, auto, guard);
+                // Recall changes both available seats and recipe proficiency.
+                const studyState = recalled ? await getState('recipes') : snapshot;
+                if (!studyState?.exists) return quiet('偷师进度未确认');
+                return runStudy(studyState, auto, guard, () => { lastStudyAttemptAt = Date.now(); });
             });
 
         const summary = `餐厅自动化本轮结束：执行 ${changedSteps} 项，无变化 ${quietSteps} 项，失败 ${failedSteps} 项，跳过 ${skippedSteps} 项`;

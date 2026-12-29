@@ -472,6 +472,7 @@ function mapHireOption(o: any): any {
         optionId: num(o.tier_id),
         cost: num(o.wage),
         wage: num(o.wage),
+        wagePresent: Object.hasOwn(o, 'wage') && /^\d+$/.test(String(o.wage)),
         durationSec,
         durationName: durationSec === 21600 ? '6 小时' : durationSec === 43200 ? '12 小时' : durationSec === 86400 ? '24 小时' : `${Math.round(durationSec / 3600)} 小时`,
     };
@@ -692,7 +693,9 @@ function mapMallProduct(g: any, fallbackSlot: number = 0, balances: Map<number, 
     const discountStartMs = tsMs(g?.promotion_start_time ?? g?.discount_start_time);
     const discountEndMs = tsMs(g?.promotion_end_time ?? g?.discount_end_time);
     const saleEndMs = tsMs(g?.discount_end_time ?? g?.end_time);
-    const hasDiscount = discountPrice > 0 && (discountEndMs > 0 || discountStartMs > 0) && (!discountEndMs || discountEndMs > Date.now());
+    const now = Date.now();
+    const hasDiscount = discountPrice > 0 && (discountEndMs > 0 || discountStartMs > 0) &&
+        discountStartMs <= now && (!discountEndMs || now < discountEndMs);
     const priceCount = isFree ? 0 : (hasDiscount ? discountPrice : unitPrice);
     const shareRaw = g?.share || null;
     const share = shareRaw ? {
