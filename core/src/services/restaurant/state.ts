@@ -49,6 +49,14 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     const taskResult = needTasks ? await optional('餐厅任务', () => rpc('tasks')) : { ok: true, data: null };
     const studyResult = needStudy ? await optional('偷师进度', () => rpc('studyDispatches')) : { ok: true, data: null };
     const bagResult = needBag ? await optional('餐厅仓库', () => rpc('bag', { global_scene_id: 3 })) : { ok: true, data: null };
+    const bag = bagResult.ok ? model.mapBag(bagResult.data, 3) : { capacity: 0, usedSlots: 0, items: [], virtualItems: [], allItems: [] };
+    const mallBalances = new Map<number, number>();
+    if (needMall) {
+        for (const item of bag.allItems || []) {
+            const itemId = model.num(item?.itemId ?? item?.id);
+            if (itemId > 0) mallBalances.set(itemId, model.num(item?.count));
+        }
+    }
     const buildResult = needBuild ? await optional('装修仓库', () => rpc('buildInventory')) : { ok: true, data: null };
     const limitResult = needBuild ? await optional('装修上限', () => rpc('furnitureLimits')) : { ok: true, data: null };
     const learnersResult = view === 'personal' ? await optional('偷师收益', () => rpc('hostLearners')) : { ok: true, data: null };
@@ -72,7 +80,7 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
                     is_manual_open: true,
                     global_scene_id: 3,
                 });
-                const list = model.mapMallList(reply, profile.slotType);
+                const list = model.mapMallList(reply, profile.slotType, mallBalances);
                 tab.products = list.products;
                 tab.refreshSec = list.refreshSec;
                 tab.refreshAtMs = list.refreshAtMs;
@@ -143,7 +151,7 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
         taskError: taskResult.ok ? '' : taskResult.error,
         studyDispatches: dispatches,
         studyError: studyResult.ok ? '' : studyResult.error,
-        bag: bagResult.ok ? model.mapBag(bagResult.data, 3) : { capacity: 0, usedSlots: 0, items: [], virtualItems: [], allItems: [] },
+        bag,
         bagError: bagResult.ok ? '' : bagResult.error,
         mall: mallResult.ok && mallResult.data
             ? { profiles: mallResult.data.profiles || [], tabs: mallResult.data.tabs || [], error: '' }

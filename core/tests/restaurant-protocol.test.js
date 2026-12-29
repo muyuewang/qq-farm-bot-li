@@ -281,6 +281,59 @@ test('餐厅仓库同时解析实体道具与虚拟货币', () => {
     assert.equal(bag.allItems.find(item => item.itemId === 1035).count, 3600);
 });
 
+test('餐厅商城不限购商品省略 field 8 时仍按余额与限制判断可购买', () => {
+    const model = require('../dist/services/restaurant/model');
+    const balances = new Map([[1036, 896], [1004, 0]]);
+    const list = model.mapMallList({
+        goods_list: [
+            {
+                goods_id: 2026122801,
+                name: '10份小份外卖',
+                reward_items: [{ id: 80041, count: 10 }],
+                price: { id: 1036, count: 84 },
+                is_free: false,
+                is_available: false,
+            },
+            {
+                goods_id: 2026122802,
+                name: '小份外卖',
+                reward_items: [{ id: 80041, count: 1 }],
+                price: { id: 1004, count: 10 },
+                is_free: false,
+                is_available: false,
+            },
+            {
+                goods_id: 4001,
+                name: '每日福利',
+                reward_items: [{ id: 80041, count: 1 }],
+                price: { id: 0, count: 0 },
+                is_free: true,
+                purchase_limit: { limit_type: 1, bought_count: 1, limit_count: 1 },
+                is_available: false,
+            },
+            {
+                goods_id: 4002,
+                name: '开业分享',
+                reward_items: [{ id: 80041, count: 2 }],
+                price: { id: 0, count: 0 },
+                is_free: true,
+                purchase_limit: { limit_type: 1, bought_count: 0, limit_count: 1 },
+                is_available: false,
+                share: { share_id: 1, share_only: true, share_status: 1 },
+            },
+        ],
+    }, 8, balances);
+    const byId = new Map(list.products.map((p) => [p.productId, p]));
+    assert.equal(byId.get(2026122801).canBuy, true);
+    assert.equal(byId.get(2026122801).unavailableReason, '');
+    assert.equal(byId.get(2026122802).canBuy, false);
+    assert.equal(byId.get(2026122802).unavailableReason, '余额不足');
+    assert.equal(byId.get(4001).canBuy, false);
+    assert.equal(byId.get(4001).unavailableReason, '已达限购');
+    assert.equal(byId.get(4002).canBuy, false);
+    assert.equal(byId.get(4002).unavailableReason, '需先分享');
+});
+
 test('餐厅菜谱状态区分配餐可上架与主菜未掌握', () => {
     const model = require('../dist/services/restaurant/model');
     const side = model.mapRecipeProgress({ dish_id: 1900403, recipe_state: 0, proficiency: 0 });
