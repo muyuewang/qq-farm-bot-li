@@ -359,8 +359,8 @@ function confirmRelogin() {
 const navItems = computed(() => {
   const space = spaceOfRoute(route.meta)
   const items = getSpaceMenu(space)
-    // 餐厅活动统一收进底栏「活动」，侧栏其余入口不变。
-    .filter(item => space !== 'restaurant' || !['activity', 'opening', 'battlePass'].includes(String(item.meta?.restaurantSection || '')))
+    // 活动聚合页由移动端底栏「活动」进入；桌面侧栏保留「开业大吉」「爆单计划」独立入口（好友之后）。
+    .filter(item => space !== 'restaurant' || String(item.meta?.restaurantSection || '') !== 'activity')
   return items.map(item => ({
     path: item.path ? `/${item.path}` : '/',
     label: item.label,
