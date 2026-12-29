@@ -12,7 +12,7 @@ function fixture() {
     const snapshot = {
         info: { level: 10 }, friends: gids.map(gid => ({ gid, name: 'test' + gid })),
         recipes: [1901001, 1901003].map(recipeId => ({ recipeId, status: 0, notMastered: true })),
-        studyDispatches: [], bag: { bagType: 3, allItems: [{ itemId: 390001, count: 1, canUse: true }] },
+        studyDispatches: [], bag: { bagType: 3, allItems: [{ itemId: 390001, uid: '77', count: 1, canUse: true }] },
     };
     const auto = { restaurant_friend_gids: [...gids], restaurant_auto_patrol: true,
         restaurant_auto_study: true, restaurant_auto_recall_study: true, restaurant_study_limit: 20 };
@@ -103,10 +103,30 @@ test('social: clean only eligible targets and never place more restaurant trash 
     await h.visit();
     assert.deepEqual(h.by('cleanTrash').map(x => x.host_gid), ['13']);
     assert.equal(h.by('useItem').length, 1);
-    assert.deepEqual(h.by('useItem')[0], { item: { id: 390001, count: 1 }, target: { host_gid: '12' } });
+    assert.deepEqual(h.by('useItem')[0], {
+        item: { id: 390001, count: 1, uid: '77' }, target: { host_gid: '12', use_config_id: 0 },
+    });
     h.snapshot.bag.allItems[0].realCount = 0;
     await h.visit();
     assert.equal(h.by('useItem').length, 1);
+});
+
+test('social: retry restaurant trash use with parameter fallbacks on 1000020', async () => {
+    const h = fixture();
+    Object.assign(h.auto, { restaurant_auto_patrol: false, restaurant_auto_mooch: true, restaurant_auto_place_items: true });
+    let attempts = 0;
+    h.replies.useItem = () => {
+        attempts++;
+        if (attempts === 1) throw Object.assign(Error('请求参数错误'), { code: 1000020 });
+        return { used_items: [{ id: 390001, count: 1 }] };
+    };
+    const result = await h.visit();
+    assert.equal(result.changed, true);
+    assert.match(result.detail, /放置餐厅垃圾 1 份/);
+    assert.equal(attempts, 2);
+    assert.deepEqual(h.by('useItem')[1], {
+        item: { id: 390001, count: 1, uid: '77' }, target: { host_gid: '12' },
+    });
 });
 
 test('social: only use unlocked trash from an available restaurant bag', async () => {

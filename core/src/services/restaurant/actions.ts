@@ -490,11 +490,24 @@ async function operate(action: string, input: any = {}): Promise<any> {
             const request: any = { host_gid: gid, dish_id: recipeId };
             const hostType = Number(payload.hostType ?? payload.host_type ?? 0);
             if (Number.isSafeInteger(hostType) && hostType > 0) request.host_type = hostType;
-            const reply = await rpc('dispatchStudy', request, true);
+            // 派遣偷师要求处于对方餐厅场景内；「查看餐厅」读取完即离场，因此这里独立进出对方场景。
+            const host = { host_gid: gid, global_scene_id: 3 };
+            await rpc('enterFriend', { ...host, reason: 2 }, true);
+            let reply: any;
+            let leaveError = '';
+            try {
+                reply = await rpc('dispatchStudy', request, true);
+            } finally {
+                try {
+                    await rpc('leaveFriend', host, true);
+                } catch (cause: any) {
+                    leaveError = String(cause?.message || cause || '离开好友餐厅失败');
+                }
+            }
             const cost = reply.preview?.max_tuition ? model.mapItemChanges([reply.preview.max_tuition])[0] : null;
             if (cost) costs = [cost];
             const sec = model.num(reply.preview?.plan_study_sec);
-            notice = `已开始偷师 ${model.dishName(recipeId)}${sec ? `（约 ${Math.ceil(sec / 60)} 分钟）` : ''}${cost ? `，预计消耗 ${cost.name} ×${cost.amount}` : ''}`;
+            notice = `已开始偷师 ${model.dishName(recipeId)}${sec ? `（约 ${Math.ceil(sec / 60)} 分钟）` : ''}${cost ? `，预计消耗 ${cost.name} ×${cost.amount}` : ''}${leaveError ? `；离开好友餐厅失败：${leaveError}` : ''}`;
             event = 'restaurant_study_dispatch';
             completed = 1;
             break;

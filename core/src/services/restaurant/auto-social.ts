@@ -95,6 +95,7 @@ export async function runFriendPatrol(snapshot: any, auto: any) {
     if (!clean && !place && auto.restaurant_auto_patrol !== true) return skipped('未开启好友巡查');
     if (quiet(auto)) return skipped('好友静默时段');
     const stack = snapshot.bag?.allItems?.find((item: any) => item.itemId === RESTAURANT_TRASH);
+    const trashUid = stack?.uid ? String(stack.uid).trim() : '';
     let stock = place && !snapshot.bagError && snapshot.bag?.bagType === 3 && stack?.canUse === true &&
         !stack.locked && !stack.is_locked ? Number(stack.realCount ?? stack.count) : 0;
     if (!positive(stock)) stock = 0;
@@ -116,9 +117,26 @@ export async function runFriendPatrol(snapshot: any, auto: any) {
                     if (positive(Number(reply?.cleaned_count))) cleaned += Number(reply.cleaned_count);
                 }
                 if (stock > 0 && !quiet(auto)) {
-                    const reply = await rpc('useItem', {
-                        item: { id: RESTAURANT_TRASH, count: 1 }, target: { host_gid: gid },
-                    }, true);
+                    // 官方 ItemService.Use 要求携带背包条目 uid（否则 1000020 请求参数错误）；
+                    // use_config_id 在不同服务端校验组合下可能为 0 或省略，按参数错误降级重试。
+                    const candidates = [
+                        trashUid ? { item: { id: RESTAURANT_TRASH, count: 1, uid: trashUid }, target: { host_gid: gid, use_config_id: 0 } } : null,
+                        trashUid ? { item: { id: RESTAURANT_TRASH, count: 1, uid: trashUid }, target: { host_gid: gid } } : null,
+                        { item: { id: RESTAURANT_TRASH, count: 1 }, target: { host_gid: gid, use_config_id: 0 } },
+                        { item: { id: RESTAURANT_TRASH, count: 1 }, target: { host_gid: gid } },
+                    ].filter(Boolean) as any[];
+                    let reply: any = null, lastError: any = null;
+                    for (const candidate of candidates) {
+                        try {
+                            reply = await rpc('useItem', candidate, true);
+                            break;
+                        } catch (cause: any) {
+                            lastError = cause;
+                            const msg = `${cause?.message || cause || ''} ${cause?.code ?? ''}`;
+                            if (!msg.includes('1000020') && !msg.includes('1000019')) throw cause;
+                        }
+                    }
+                    if (!reply) throw lastError;
                     if (reply?.used_items?.length !== 1 || Number(reply.used_items[0].id) !== RESTAURANT_TRASH ||
                         Number(reply.used_items[0].count) !== 1) throw Error('放置餐厅垃圾未确认，请核对库存');
                     stock--;
