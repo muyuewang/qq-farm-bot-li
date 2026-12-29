@@ -1,0 +1,73 @@
+<script setup lang="ts">
+import BaseInput from '@/components/ui/BaseInput.vue'
+import BaseSelect from '@/components/ui/BaseSelect.vue'
+import BaseSwitch from '@/components/ui/BaseSwitch.vue'
+import catalog from '@/data/restaurantCatalog.json'
+
+defineProps<{ disabled?: boolean }>()
+const automation = defineModel<Record<string, any>>({ required: true })
+const ranking = [
+  { value: 'level', label: '最高等级' },
+  { value: 'exp', label: '每份经验最高' },
+  { value: 'profit', label: '每份利润最高' },
+]
+const strategies = [...ranking, { value: 'preferred', label: '指定菜品' }]
+const fallback = [{ value: 'none', label: '保留当前槽位' }, ...ranking]
+
+function dishOptions(type: 'main' | 'side') {
+  return [{ value: 0, label: '不调整' }, ...Object.entries(catalog.dishes)
+    .filter(([, dish]) => dish.type === type)
+    .map(([id, dish]) => ({ value: Number(id), label: `${dish.name} · Lv.${dish.level}` }))]
+}
+const mains = dishOptions('main')
+const sides = dishOptions('side')
+</script>
+
+<template>
+  <div class="mt-3 min-w-0 space-y-3">
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <BaseSelect
+        v-model="automation.restaurant_dish_strategy" label="选菜策略" :options="strategies"
+        :disabled="disabled || !automation.restaurant_auto_select_dish"
+      />
+      <template v-if="automation.restaurant_dish_strategy === 'preferred'">
+        <BaseSelect
+          v-model="automation.restaurant_main_dish" label="指定主菜" :options="mains" filterable
+          :disabled="disabled || !automation.restaurant_auto_select_dish"
+        />
+        <BaseSelect
+          v-model="automation.restaurant_side_dish" label="指定配餐" :options="sides" filterable
+          :disabled="disabled || !automation.restaurant_auto_select_dish"
+        />
+        <BaseSelect
+          v-model="automation.restaurant_fallback_strategy" label="指定菜品不可用时" :options="fallback"
+          :disabled="disabled || !automation.restaurant_auto_select_dish"
+        />
+      </template>
+      <BaseInput
+        id="restaurant-restock-threshold" v-model="automation.restaurant_restock_threshold"
+        label="剩余库存不超过（%）时补货" type="number" :min="0" :max="100" :precision="0"
+        :disabled="disabled || !automation.restaurant_auto_restock"
+      />
+      <BaseInput
+        id="restaurant-restock-count" v-model="automation.restaurant_restock_count"
+        label="每槽单次补货上限（份）" type="number" :min="0" :max="9999" :precision="0"
+        :disabled="disabled || !automation.restaurant_auto_restock"
+      />
+    </div>
+    <div class="border rounded-md p-3" style="border-color: var(--ui-border)">
+      <BaseSwitch
+        v-model="automation.restaurant_inventory_first" label="库存优先，等待售完再换菜"
+        :disabled="disabled || !automation.restaurant_auto_select_dish || !automation.restaurant_auto_restock"
+      />
+      <p class="mt-2 text-xs text-gray-500 leading-relaxed dark:text-gray-400">
+        已选好新菜时暂停该槽补货，其他槽位照常补货。关闭此项仍不会覆盖库存，只在巡查时恰好售完才换菜。
+      </p>
+    </div>
+    <p class="text-xs text-gray-500 leading-relaxed dark:text-gray-400">
+      主菜和配餐每轮各调整一个槽位，先用空槽，再选售价最低的槽位。只选已掌握且未上架的菜品。
+      <span v-if="automation.restaurant_dish_strategy === 'preferred'">选「不调整」时，该类菜品不使用备选策略。</span>
+      库存阈值填 0 表示仅售罄后补货，填 100 表示有缺口就补。单次上限填 0 表示在可用美食金币内补满。
+    </p>
+  </div>
+</template>
