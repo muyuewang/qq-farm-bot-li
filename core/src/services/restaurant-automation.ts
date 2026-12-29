@@ -578,20 +578,14 @@ async function runRestaurantAutomation(automation?: any, options: { manual?: boo
         await runStep('低库存自动补货', 'restaurant_auto_restock', auto.restaurant_auto_restock === true, async () => {
             const low = (snapshot.slots || []).filter((s: any) => s.active && s.dishId > 0 && s.maxStock > 0 && s.stock < s.maxStock);
             if (!low.length) return quiet('所有菜品库存充足');
-            try {
-                const r = await operateRestaurant('restock', { all: true });
-                return keep(`补货 ${r?.completed || low.length} 个槽位`);
-            } catch (cause: any) {
-                // 服务端部分版本不支持 all=true（1000020），回退为逐槽位官方 RestockDish。
-                if (!String(cause?.message || cause).includes('1000020')) throw cause;
-                let done = 0;
-                for (const slot of low) {
-                    const count = Math.max(1, Number(slot.maxStock) - Number(slot.stock));
-                    await operateRestaurant('restock', { slotId: slot.slotId, count });
-                    done += 1;
-                }
-                return keep(`逐槽位补货 ${done} 个槽位`);
+            // 服务端 RestockDish(all=true) 会返回 1000020，直接逐槽位调用官方 RestockDish。
+            let done = 0;
+            for (const slot of low) {
+                const count = Math.max(1, Number(slot.maxStock) - Number(slot.stock));
+                await operateRestaurant('restock', { slotId: slot.slotId, count });
+                done += 1;
             }
+            return keep(`逐槽位补货 ${done} 个槽位`);
         });
 
         await runStep('自动打扫餐厅垃圾', 'restaurant_auto_clean_trash', auto.restaurant_auto_clean_trash === true, async () => {

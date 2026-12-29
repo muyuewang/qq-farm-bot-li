@@ -217,10 +217,24 @@ async function operate(action: string, input: any = {}): Promise<any> {
             if (all) {
                 const targets = slots.filter(s => s.active && s.dishId > 0 && s.maxStock > 0 && s.stock < s.maxStock);
                 if (!targets.length) throw error('RESTAURANT_NOTHING_TO_RESTOCK', '所有菜品库存已满，无需补货');
-                const reply = await rpc('restock', { all: true }, true);
-                costs = snapshotCosts(reply);
-                completed = targets.length;
-                notice = `已一键补货 ${targets.length} 个菜品槽位${costs.length ? `，消耗 ${costText(costs)}` : ''}`;
+                // 官方 RestockDish(all=true) 在当前服务端会返回 1000020，一键补货改为逐槽位调用官方 RestockDish。
+                let done = 0;
+                const failures: string[] = [];
+                for (const target of targets) {
+                    const count = Math.max(1, target.maxStock - target.stock);
+                    try {
+                        const reply = await rpc('restock', {
+                            slot: { slot_id: target.slotId, dish_id: target.dishId, count },
+                        }, true);
+                        costs = mergeRewards([...costs, ...snapshotCosts(reply)]);
+                        done += 1;
+                    } catch (cause: any) {
+                        failures.push(`${target.dishName || `槽位 ${target.slotId}`}：${cause?.message || cause}`);
+                    }
+                }
+                if (!done) throw error('RESTAURANT_RESTOCK_FAILED', failures[0] || '补货失败');
+                completed = done;
+                notice = `已一键补货 ${done} 个菜品槽位${costs.length ? `，消耗 ${costText(costs)}` : ''}${failures.length ? `；${failures.length} 个失败：${failures.join('；')}` : ''}`;
                 event = 'restaurant_restock';
                 break;
             }
