@@ -12,7 +12,7 @@ function fixture() {
     const snapshot = {
         info: { level: 10 }, friends: gids.map(gid => ({ gid, name: 'test' + gid })),
         recipes: [1901001, 1901003].map(recipeId => ({ recipeId, status: 0, notMastered: true })),
-        studyDispatches: [], bag: { allItems: [{ itemId: 390001, count: 1 }] },
+        studyDispatches: [], bag: { bagType: 3, allItems: [{ itemId: 390001, count: 1, canUse: true }] },
     };
     const auto = { restaurant_friend_gids: [...gids], restaurant_auto_patrol: true,
         restaurant_auto_study: true, restaurant_auto_recall_study: true, restaurant_study_limit: 20 };
@@ -65,7 +65,7 @@ function fixture() {
     return {
         snapshot, auto, calls, quotes, replies, guard, setTime: m => { minute = m; },
         by: action => calls.filter(c => c.route === action).map(c => c.body),
-        visit: () => runFriendPatrol(snapshot, auto), study: () => runStudy(snapshot, auto, guard),
+        visit: () => runFriendPatrol(snapshot, auto), study: onAttempt => runStudy(snapshot, auto, guard, onAttempt),
         recall: () => runRecall(snapshot, auto),
     };
 }
@@ -107,6 +107,32 @@ test('social: clean only eligible targets and never place more restaurant trash 
     h.snapshot.bag.allItems[0].realCount = 0;
     await h.visit();
     assert.equal(h.by('useItem').length, 1);
+});
+
+test('social: only use unlocked trash from an available restaurant bag', async () => {
+    const h = fixture();
+    const { mapBag } = require('../dist/services/restaurant/model');
+    Object.assign(h.auto, { restaurant_auto_patrol: false, restaurant_auto_place_items: true });
+    const bag = (scene, locked) => mapBag({ global_scene_id: scene,
+        physical_items: [{ id: 390001, count: 2, is_locked: locked }] });
+    const locked = bag(3, true);
+    assert.equal(locked.allItems[0].canUse, true);
+    assert.equal(locked.allItems[0].locked, true);
+    const rawLock = bag(3, false);
+    rawLock.allItems[0].is_locked = true;
+    const disabled = bag(3, false);
+    disabled.allItems[0].canUse = false;
+    for (const blocked of [locked, rawLock, disabled, bag(1, false)]) {
+        h.snapshot.bag = blocked;
+        await h.visit();
+    }
+    h.snapshot.bag = bag(3, false);
+    h.snapshot.bagError = 'offline';
+    await h.visit();
+    assert.deepEqual(h.calls, []);
+    h.snapshot.bagError = '';
+    await h.visit();
+    assert.equal(h.by('useItem').length, 2);
 });
 
 test('social: respect overnight and daytime quiet windows; only recall completed dispatches', async () => {
@@ -158,6 +184,28 @@ test('social: three occupied slots, study read failure and mastered recipes prev
     h.snapshot.recipes = h.snapshot.recipes.map(r => ({ ...r, status: 2, mastered: true, notMastered: false }));
     await h.study();
     assert.equal(h.by('dispatchStudy').length, 0);
+});
+
+test('social: start the study cooldown only on the first sent visit, never on local skips', async () => {
+    const h = fixture();
+    let attempts = 0;
+    const run = () => h.study(() => { attempts++; });
+    Object.assign(h.auto, { restaurant_quiet_enabled: true, restaurant_quiet_start: '10:00', restaurant_quiet_end: '16:00' });
+    await run();
+    h.auto.restaurant_quiet_enabled = false;
+    h.snapshot.studyDispatches = [1, 1, 2].map(status => ({ status }));
+    await run();
+    h.snapshot.studyDispatches = [];
+    h.auto.restaurant_friend_gids = [];
+    await run();
+    h.auto.restaurant_friend_gids = ['12', '13'];
+    await assert.rejects(runWithSendContext({ check: () => new Error('cancelled'), onSent() {} }, run), /cancelled/);
+    assert.equal(attempts, 0);
+    assert.deepEqual(h.calls, []);
+    h.replies.enterFriend = new Error('code=1054003');
+    await run();
+    assert.equal(h.by('enterFriend').length, 2);
+    assert.equal(attempts, 1);
 });
 
 test('social: require explicit permitted tuition, small enough for limit and balance; a blocked guard stops writes', async () => {

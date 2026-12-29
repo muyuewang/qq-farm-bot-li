@@ -2,7 +2,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createRequire } = require('node:module');
 const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const vm = require('node:vm');
+const { makeGuard } = require('../dist/services/restaurant/auto-budget');
+const { getAmbientSendContext } = require('../dist/services/ranch/context');
 
 const slot = (slotId, dishId, stock = 0, kind = 1) => ({ slotId, dishId, stock, kind, active: true, maxStock: 10 });
 const recipe = recipeId => ({ recipeId, mastered: true });
@@ -17,6 +21,8 @@ function kitchen() {
     const auto = { restaurant_auto_select_dish: true, restaurant_auto_restock: true };
     const guard = {
         availableCoins: async () => 1000,
+        isSlotPending: () => false,
+        mustSellOut: () => false,
         async perform(request, run) {
             requests.push(request);
             return run();
@@ -36,7 +42,7 @@ function kitchen() {
         module: mod, exports: mod.exports,
         require: key => key === './index' ? restaurant : local(key),
     }, { filename: file });
-    return { snapshot, auto, guard, requests, writes, lowest: mod.exports.lowestPriceSlot,
+    return { snapshot, auto, guard, requests, writes, restaurant, engine: mod.exports, lowest: mod.exports.lowestPriceSlot,
         run: () => mod.exports.runKitchen(snapshot, auto, guard),
         preview: () => mod.exports.previewKitchen(snapshot, auto, guard) };
 }
@@ -55,7 +61,7 @@ test('replace only the cheapest active slot per kind, ties by slot ID, empty fir
     assert.ok(h.requests.every(r => r.currency === 1034));
 });
 
-test('waiting for sellout skips only that slot; disabling the wait never discards inventory', async () => {
+test('waiting for sellout skips only that slot; a legacy disabled switch cannot discard or refill old stock', async () => {
     const h = kitchen();
     h.snapshot.slots = [slot(1, 1902001, 3), slot(2, 1902002, 7)];
     const preview = await h.preview();
@@ -69,7 +75,146 @@ test('waiting for sellout skips only that slot; disabling the wait never discard
     h.writes.length = 0;
     h.auto.restaurant_inventory_first = false;
     await h.run();
-    assert.deepEqual(h.writes.map(x => x.action), ['restock', 'restock']);
+    assert.deepEqual(h.writes.map(x => x.slotId), [2]);
+});
+
+function installBudget(t, h, coins) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'restaurant-kitchen-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    h.snapshot.bag = { bagType: 3, allItems: [{ itemId: 1034, count: coins }] };
+    const reload = (day = '2026-12-29') => Object.assign(h.guard,
+        makeGuard(h.auto, h.snapshot, { file: path.join(dir, 'test.json'), day }));
+    reload();
+    return reload;
+}
+
+test('pending restock does not reserve the slot budget twice or block other dishes', async t => {
+    const h = kitchen();
+    h.auto.restaurant_auto_select_dish = false;
+    h.snapshot.slots = [slot(1, 1902002), slot(4, 1900001, 0, 2)];
+    const reload = installBudget(t, h, 110);
+    await assert.rejects(h.guard.perform({ key: 'restock:1:1902002', label: 'test', amount: 110, currency: 1034 }, async () => {
+        getAmbientSendContext().onSent('restaurant', 'RestockDish');
+        throw new Error('timeout');
+    }), /timeout/);
+    reload();
+    const plan = await h.preview();
+    assert.match(plan.items[0].reason, /待核对/);
+    assert.equal(plan.items[0].count, 0);
+    assert.equal(plan.estimatedCost, 50);
+    assert.equal(plan.items[1].count, 10);
+    h.restaurant.operateRestaurant = async (action, payload) => {
+        h.writes.push([action, payload.slotId]);
+        return { completed: 10, costs: [{ itemId: 1034, amount: 50 }] };
+    };
+    await h.run();
+    assert.deepEqual(h.writes, [['restock', 4]]);
+    assert.equal(h.guard.report().pending.length, 1);
+    assert.equal(await h.guard.availableCoins(), 60);
+    h.auto.restaurant_auto_select_dish = true;
+    assert.match((await h.preview()).items[0].reason, /待核对/);
+});
+
+test('a better recipe stops restocking at the 80% threshold, even if funds are temporarily short', async () => {
+    const h = kitchen();
+    h.snapshot.slots = [{ ...slot(1, 1902002, 640), maxStock: 800 }];
+    Object.assign(h.auto, { restaurant_inventory_first: false, restaurant_dish_strategy: 'exp', restaurant_restock_threshold: 80 });
+    for (const permission of [undefined, false, 'true']) {
+        h.auto.restaurant_allow_stock_loss = permission;
+        assert.equal((await h.run()).changed, false);
+        assert.match((await h.preview()).items[0].reason, /暂停补货/);
+    }
+    h.auto.restaurant_inventory_first = true;
+    h.auto.restaurant_allow_stock_loss = true;
+    assert.equal((await h.run()).changed, false);
+    h.guard.availableCoins = async () => 11;
+    assert.equal((await h.run()).changed, false);
+    assert.match((await h.preview()).items[0].reason, /预算不足/);
+    assert.deepEqual(h.writes, []);
+});
+
+function installActions(h, slot, replace) {
+    const file = require.resolve('../dist/services/restaurant/actions');
+    const local = createRequire(file);
+    const transport = {
+        inScene: run => run(),
+        error: (code, message) => Object.assign(new Error(message), { code }),
+        rpc: async (name, payload) => {
+            if (name === 'get') return { restaurant: { dish_slots: { main_slot: [slot] } } };
+            assert.equal(name, 'replaceDish');
+            h.writes.push(payload.dish_id);
+            getAmbientSendContext().onSent('restaurant', 'ReplaceDish');
+            return replace(payload);
+        },
+    };
+    const stubs = { './transport': transport, './auto-dishes': h.engine, './state': { readSnapshot: async () => h.snapshot },
+        '../../utils/utils': { log() {} } };
+    const mod = { exports: {} };
+    vm.compileFunction(fs.readFileSync(file, 'utf8'), ['module', 'exports', 'require'], { filename: file })(
+        mod, mod.exports, key => stubs[key] || local(key));
+    h.restaurant.operateRestaurant = mod.exports.operate;
+}
+
+test('explicit stock disposal validates fresh inventory, defers a refused swap across days and resumes when sold out', async t => {
+    const h = kitchen();
+    Object.assign(h.auto, { restaurant_inventory_first: false, restaurant_allow_stock_loss: true,
+        restaurant_dish_strategy: 'preferred', restaurant_main_dish: 1902003 });
+    h.snapshot.slots = [slot(1, 1902002, 8)];
+    const reload = installBudget(t, h, 110);
+    const live = { slot_id: 1, unlocked: true, remaining: 9, capacity: 10, dish_id: 1902002 };
+    installActions(h, live, payload => {
+        if (live.remaining) throw Object.assign(new Error('refused'), { name: 'GatewayError', serviceName: 'restaurant', methodName: 'ReplaceDish' });
+        return { slot: payload };
+    });
+    assert.match((await h.preview()).items[0].reason, /损失旧菜 8 份/);
+    await assert.rejects(h.run(), /变化/);
+    live.remaining = 8;
+    await assert.rejects(h.restaurant.operateRestaurant('replaceDish', {
+        slotId: 1, dishId: 1902003, expectedDishId: live.dish_id, expectedStock: 8, allowStockLoss: true,
+    }), /变化/);
+    assert.equal(h.writes.length, 0);
+    await assert.rejects(h.run(), /refused/);
+    assert.equal(h.guard.report().pending.length, 0);
+    reload('2026-12-30');
+    live.remaining = h.snapshot.slots[0].stock = 5;
+    assert.match((await h.preview()).items[0].reason, /拒绝.*售完/);
+    assert.equal((await h.run()).changed, false);
+    assert.deepEqual(h.writes, [1902003]);
+    live.remaining = h.snapshot.slots[0].stock = 0;
+    assert.equal((await h.run()).changed, true);
+    assert.equal(h.guard.mustSellOut(1, 1902002), false);
+    assert.deepEqual(h.writes, [1902003, 1902003]);
+});
+
+test('explicit stock loss permits a verified higher-exp swap, never replenishing old stock in the same run', async t => {
+    const h = kitchen();
+    Object.assign(h.auto, { restaurant_inventory_first: false, restaurant_allow_stock_loss: true,
+        restaurant_dish_strategy: 'exp', restaurant_restock_threshold: 80 });
+    h.snapshot.info.level = 7;
+    h.snapshot.recipes.push(recipe(1902004));
+    h.snapshot.slots = [{ ...slot(1, 1902002, 640), maxStock: 800 }];
+    installBudget(t, h, 10000);
+    installActions(h, { slot_id: 1, unlocked: true, remaining: 640, capacity: 800, dish_id: 1902002 },
+        payload => ({ slot: payload }));
+    assert.equal((await h.run()).changed, true);
+    assert.deepEqual(h.writes, [1902004]);
+    assert.equal(h.guard.report().spent, 0);
+    assert.equal(h.guard.report().pending.length, 0);
+});
+
+test('ambiguous stock replacement stays pending even when a different dish becomes preferable', async t => {
+    const h = kitchen();
+    Object.assign(h.auto, { restaurant_inventory_first: false, restaurant_allow_stock_loss: true });
+    h.snapshot.slots = [slot(1, 1902001, 7)];
+    const reload = installBudget(t, h, 110);
+    installActions(h, { slot_id: 1, unlocked: true, remaining: 7, capacity: 10, dish_id: 1902001 },
+        () => ({ slot: { slot_id: 1, dish_id: 1902002 } }));
+    await assert.rejects(h.run(), { outcomeUnknown: true });
+    reload('2026-12-30');
+    h.snapshot.recipes[2].mastered = false;
+    assert.match((await h.preview()).items[0].reason, /待核对/);
+    assert.equal((await h.run()).changed, false);
+    assert.deepEqual(h.writes, [1902003]);
 });
 
 test('restock uses only known catalog costs; quantity limit, shared budget and threshold are inclusive', async () => {

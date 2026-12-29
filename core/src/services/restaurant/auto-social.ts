@@ -43,7 +43,7 @@ function exitFailed() {
     return Object.assign(Error('好友餐厅离场未确认，停止本轮巡查'), { code: 'RESTAURANT_FRIEND_LEAVE_UNCONFIRMED' });
 }
 
-async function visit<T>(gid: string, run: () => Promise<T>): Promise<T | undefined> {
+async function visit<T>(gid: string, run: () => Promise<T>, onEnterSent?: () => void): Promise<T | undefined> {
     const host = { host_gid: gid, global_scene_id: 3 };
     const parent = getAmbientSendContext();
     const socket = getWs();
@@ -55,6 +55,7 @@ async function visit<T>(gid: string, run: () => Promise<T>): Promise<T | undefin
                 check: (service: string, method: string) => parent?.check(service, method) || null,
                 onSent(service: string, method: string) {
                     leave = true;
+                    onEnterSent?.();
                     parent?.onSent(service, method);
                 },
             }, () => rpc('enterFriend', { ...host, reason: 2 }, true));
@@ -94,8 +95,9 @@ export async function runFriendPatrol(snapshot: any, auto: any) {
     if (!clean && !place && auto.restaurant_auto_patrol !== true) return skipped('未开启好友巡查');
     if (quiet(auto)) return skipped('好友静默时段');
     const stack = snapshot.bag?.allItems?.find((item: any) => item.itemId === RESTAURANT_TRASH);
-    let stock = place && !snapshot.bagError ? Number(stack?.realCount ?? stack?.count) : 0;
-    if (!positive(stock) || stack?.canUse === false) stock = 0;
+    let stock = place && !snapshot.bagError && snapshot.bag?.bagType === 3 && stack?.canUse === true &&
+        !stack.locked && !stack.is_locked ? Number(stack.realCount ?? stack.count) : 0;
+    if (!positive(stock)) stock = 0;
     if (!clean && !stock && auto.restaurant_auto_patrol !== true) return skipped('暂无餐厅垃圾道具');
     const ids = hosts(snapshot, auto, 'patrol');
     if (!ids.length) return skipped('暂无白名单内可访问的好友');
@@ -135,7 +137,7 @@ function tuition(item: any): number | undefined {
     return Number.isSafeInteger(fee) ? fee : undefined;
 }
 
-export async function runStudy(snapshot: any, auto: any, guard: any) {
+export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?: () => void) {
     if (auto.restaurant_auto_study !== true || quiet(auto)) return skipped('偷师未开启或处于好友静默时段');
     if (snapshot.studyError || snapshot.recipeError || !Array.isArray(snapshot.studyDispatches) ||
         !Array.isArray(snapshot.recipes)) return skipped('偷师或菜谱进度未确认');
@@ -178,7 +180,8 @@ export async function runStudy(snapshot: any, auto: any, guard: any) {
                 });
                 return result ? { changed: true, detail: `已派遣${label}，预计最多 ${chosen.fee} 美食金币` }
                     : skipped('偷师被预算或重复提交保护拦截');
-            });
+            }, onAttempt);
+            onAttempt = undefined;
             if (outcome) return outcome;
         }
         return skipped('没有符合条件和学费限制的偷师菜品');

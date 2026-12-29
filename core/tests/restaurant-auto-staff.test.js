@@ -95,6 +95,19 @@ test('only an explicit zero NPC wage on an open selected shift is free; stale sn
     assert.equal(h.checks[0].currency, 1034);
 });
 
+test('an unquoted tier cannot outrank or block an explicitly free employee', async () => {
+    const h = fixture();
+    const missing = { tier_id: 1, hire_sec: 21600 };
+    // An omitted protobuf field can still inherit a zero from the message prototype.
+    h.replies.candidates.candidates.unshift(
+        { ...h.candidate, cfg_id: 14, hire_costs: [missing] },
+        { ...h.candidate, cfg_id: 15, hire_costs: [Object.assign(Object.create({ wage: 0 }), missing)] },
+    );
+    assert.equal((await h.hire()).changed, true);
+    assert.deepEqual(h.writes, [['hire', { targets: [{ source: 1, cfg_id: 16, tier_id: 1, job: 1 }] }]]);
+    assert.equal(h.checks.length, 1);
+});
+
 test('no writes on incomplete, full, incompatible or changed offers and quotas', async () => {
     for (const change of [
         h => { h.config.restaurant_auto_hire = false; },

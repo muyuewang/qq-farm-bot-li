@@ -133,6 +133,7 @@ const saving = ref(false)
 const running = ref(false)
 const busy = computed(() => saving.value || running.value)
 const error = ref('')
+const pendingSave = ref(false)
 const revision = ref(0)
 const automation = ref<Record<string, any>>({})
 const baseline = ref<Record<string, any>>({})
@@ -172,6 +173,7 @@ async function load() {
   const id = currentAccountId.value
   const token = ++generation
   baseline.value = {}
+  pendingSave.value = false
   reset()
   if (!id)
     return
@@ -194,9 +196,18 @@ async function load() {
   }
 }
 
+function changedFields() {
+  const fields = Object.fromEntries(changed.value.map(key => [key, automation.value[key]]))
+  if ('restaurant_inventory_first' in fields || 'restaurant_allow_stock_loss' in fields) {
+    fields.restaurant_inventory_first = automation.value.restaurant_inventory_first
+    fields.restaurant_allow_stock_loss = automation.value.restaurant_allow_stock_loss
+  }
+  return fields
+}
+
 watch(currentAccountId, (_, previous) => {
   if (previous && changed.value.length)
-    drafts.set(previous, Object.fromEntries(changed.value.map(k => [k, automation.value[k]])))
+    drafts.set(previous, changedFields())
   void load()
 }, { immediate: true })
 
@@ -208,14 +219,19 @@ async function save() {
   saving.value = true
   error.value = ''
   try {
-    const patch = Object.fromEntries(changed.value.map(key => [key, automation.value[key]]))
-    const result = await settingStore.saveSettings(id, { automation: patch })
+    const result = await settingStore.saveSettings(id, { automation: changedFields() })
     if (token !== generation)
       return
-    if (!result.ok)
+    if (!result.ok && !result.saved)
       throw new Error(result.error || '保存失败')
+    // HTTP 202 也已持久化，撤销必须以服务端保存值为准。
     syncFromStore()
     revision.value++
+    pendingSave.value = !result.ok
+    if (pendingSave.value) {
+      toast.warning('餐厅策略已保存，运行进程尚未确认生效')
+      return
+    }
     toast.success('餐厅策略已保存')
   }
   catch (cause) {
@@ -230,7 +246,7 @@ async function save() {
 async function runAutomation() {
   const accountId = currentAccountId.value
   const token = generation
-  if (!ready.value || busy.value || dirty.value || !connected.value || !automation.value.restaurant_auto_enabled)
+  if (!ready.value || busy.value || dirty.value || pendingSave.value || !connected.value || !automation.value.restaurant_auto_enabled)
     return
   running.value = true
   try {
@@ -291,6 +307,12 @@ async function manualAction(action: string) {
     <p v-if="error" class="text-sm text-red-600 dark:text-red-400" role="alert">
       {{ error }}
     </p>
+    <div v-if="pendingSave" class="flex flex-wrap items-center gap-2 text-sm text-amber-700 dark:text-amber-400" role="alert">
+      策略已保存，运行进程尚未确认生效。撤销仅恢复已保存值，如需关闭付费功能请修改后再次保存。
+      <BaseButton variant="secondary" size="sm" :disabled="busy || dirty" @click="load">
+        重新读取已保存策略
+      </BaseButton>
+    </div>
     <p v-if="settingsLoading && !ready" class="py-8 text-center text-sm text-gray-500 dark:text-gray-400" role="status">
       正在读取餐厅策略…
     </p>
@@ -319,7 +341,7 @@ async function manualAction(action: string) {
           立即执行沿用已保存的开关和预算，手动单项操作不计入预算。
         </p>
         <div class="mt-3 flex flex-wrap items-center justify-end gap-2">
-          <BaseButton variant="secondary" size="sm" :loading="running" :disabled="busy || dirty || !connected || !automation.restaurant_auto_enabled" @click="runAutomation">
+          <BaseButton variant="secondary" size="sm" :loading="running" :disabled="busy || dirty || pendingSave || !connected || !automation.restaurant_auto_enabled" @click="runAutomation">
             立即执行一轮自动化
           </BaseButton>
           <BaseButton variant="primary" size="sm" :loading="saving" :disabled="busy || !dirty || !!validation" @click="save">
@@ -351,8 +373,9 @@ async function manualAction(action: string) {
           </p>
         </div>
         <template v-if="group.id === 'restaurant-kitchen'">
-          <RestaurantDishPolicy v-model="automation" :disabled="busy" />
+          <RestaurantDishPolicy :key="currentAccountId" v-model="automation" :disabled="busy" />
           <p class="policy-help">
+            没有试做记录时，自动从候选食材中选择组合试做；未匹配时不反复提交同一组合。
             配方提示没有事前报价，设置了每日上限或最低保留余额时不自动购买提示。
           </p>
         </template>
