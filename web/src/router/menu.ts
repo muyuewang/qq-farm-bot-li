@@ -10,7 +10,7 @@ export interface MenuItem {
     fullBleed?: boolean
     gameSpace?: GameSpace
     ranchSection?: 'personal' | 'illustrated' | 'mall' | 'friends' | 'activity'
-    restaurantSection?: 'overview' | 'activity' | 'opening' | 'battlePass' | 'personal' | 'decor' | 'recipes' | 'warehouse' | 'work' | 'friends' | 'mall' | 'settings'
+    restaurantSection?: 'overview' | 'activity' | 'opening' | 'battlePass' | 'tasks' | 'personal' | 'decor' | 'recipes' | 'warehouse' | 'work' | 'friends' | 'mall' | 'settings'
   }
 }
 
@@ -102,6 +102,7 @@ export const restaurantMenuRoutes: MenuItem[] = [
   { path: 'restaurant/friends', name: 'restaurant-friends', label: '好友', icon: 'i-carbon-user-avatar', component: () => import('@/views/Restaurant.vue'), meta: { gameSpace: 'restaurant', restaurantSection: 'friends' } },
   { path: 'restaurant/opening', name: 'restaurant-opening', label: '开业大吉', icon: 'i-carbon-gift', component: () => import('@/views/Restaurant.vue'), meta: { gameSpace: 'restaurant', restaurantSection: 'opening' } },
   { path: 'restaurant/battlepass', name: 'restaurant-battlepass', label: '爆单计划', icon: 'i-carbon-growth', component: () => import('@/views/Restaurant.vue'), meta: { gameSpace: 'restaurant', restaurantSection: 'battlePass' } },
+  { path: 'restaurant/tasks', name: 'restaurant-tasks', label: '任务', icon: 'i-carbon-task', component: () => import('@/views/Restaurant.vue'), meta: { gameSpace: 'restaurant', restaurantSection: 'tasks' } },
   { path: 'restaurant/activity', name: 'restaurant-activity', label: '活动', icon: 'i-carbon-gift', component: () => import('@/views/Restaurant.vue'), meta: { gameSpace: 'restaurant', restaurantSection: 'activity' } },
   { path: 'restaurant/settings', name: 'restaurant-settings', label: '策略设置', icon: 'i-carbon-settings', component: () => import('@/views/Settings.vue'), meta: { gameSpace: 'restaurant', restaurantSection: 'settings' } },
 ]

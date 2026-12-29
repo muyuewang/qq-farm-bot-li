@@ -6,6 +6,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import { useRoute } from 'vue-router'
 import api, { getApiErrorMessage } from '@/api'
 import PageTabs from '@/components/PageTabs.vue'
+import RestaurantDecorRoom from '@/components/RestaurantDecorRoom.vue'
 import RestaurantTaskPanel from '@/components/RestaurantTaskPanel.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import RunLogCard from '@/components/RunLogCard.vue'
@@ -29,13 +30,14 @@ const TABS: SectionTab[] = [
   { key: 'activity', label: '活动', icon: 'i-carbon-gift', path: '/restaurant/activity' },
   { key: 'opening', label: '开业大吉', icon: 'i-carbon-gift', path: '/restaurant/opening' },
   { key: 'battlePass', label: '爆单计划', icon: 'i-carbon-growth', path: '/restaurant/battlepass' },
+  { key: 'tasks', label: '任务', icon: 'i-carbon-task', path: '/restaurant/tasks' },
 ]
 // 顶栏菜单只在个人页面展示，概览页不显示顶栏；活动只在活动页体现。
 // 个人页顶栏参考牧场「我的任务」布局：个人 / 我的任务 / 菜谱 / 仓库 / 商城 / 工作 / 好友。
 const PERSONAL_TABS: SectionTab[] = [
-  ...TABS.filter(tab => !['overview', 'activity', 'opening', 'battlePass'].includes(tab.key)).slice(0, 1),
+  ...TABS.filter(tab => !['overview', 'activity', 'opening', 'battlePass', 'tasks'].includes(tab.key)).slice(0, 1),
   { key: 'myTasks', label: '我的任务', icon: 'i-carbon-task', path: '/restaurant/personal' },
-  ...TABS.filter(tab => !['overview', 'activity', 'opening', 'battlePass'].includes(tab.key)).slice(1),
+  ...TABS.filter(tab => !['overview', 'activity', 'opening', 'battlePass', 'tasks'].includes(tab.key)).slice(1),
 ]
 
 const CATALOG: any = catalogData
@@ -922,6 +924,14 @@ function saveLayout() {
   }
   void act('saveLayout', { placements: placementPayload() })
 }
+async function previewDecor(payload: any) {
+  await act('previewLayout', payload)
+}
+async function saveDecor(payload: any) {
+  const result = await act('saveLayout', payload)
+  if (result)
+    await reload()
+}
 
 function fmt(value: unknown): string {
   const n = Number(value || 0)
@@ -1360,6 +1370,11 @@ function markImageFailed(key: string) {
 
         </template>
 
+        <!-- 任务：成长任务 / 每日任务列表与领取 -->
+        <template v-else-if="activeSection === 'tasks'">
+          <RestaurantTaskPanel @changed="reload" />
+        </template>
+
         <!-- 我的任务：与牧场个人页「我的任务」一致，每日礼包与任务 / 成长任务 -->
         <template v-else-if="activeSection === 'myTasks'">
           <RestaurantTaskPanel @changed="reload" />
@@ -1482,6 +1497,19 @@ function markImageFailed(key: string) {
               </div>
             </div>
             <div v-if="state.buildError" class="rest-inline-error">家具目录读取失败：{{ state.buildError }}</div>
+            <RestaurantDecorRoom
+              v-if="decorTab === 'build'"
+              :placements="state.layout?.placements || []"
+              :owned="state.build?.owned || []"
+              :expansion="state.expansion"
+              :busy="busy"
+              :layout-preview="layoutPreview"
+              :pending-item="selectedFurniture"
+              @preview="previewDecor"
+              @save="saveDecor"
+              @clear-pending="selectedFurniture = null"
+              @clear-preview="restaurant.clearLayoutPreview()"
+            />
             <div class="filter-bar">
               <button
                 v-for="category in ['全部', '基础设施', '摆件', '墙饰', '地毯']"
@@ -1513,7 +1541,7 @@ function markImageFailed(key: string) {
               </div>
             </div>
 
-            <div v-if="selectedFurniture" class="placement-panel">
+            <div v-if="decorTab === 'skin' && selectedFurniture" class="placement-panel">
               <div class="placement-panel__head">
                 <div class="rest-row__dish">
                   <img v-if="selectedFurniture.hasIcon" class="dish-icon dish-icon--sm" :src="selectedFurniture.furnitureIcon" :alt="selectedFurniture.name || selectedFurniture.furnitureType">

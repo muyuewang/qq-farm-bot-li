@@ -81,7 +81,27 @@ function logEvent(event: string, message: string): void {
     } catch { /* 日志失败不影响操作结果 */ }
 }
 
-function normalizePlacementUpdates(raw: any): any[] {
+function packedUint32(ids: number[]): Buffer {
+    const bytes: number[] = [];
+    for (const id of ids) {
+        let n = Number(id) >>> 0;
+        while (n > 127) {
+            bytes.push((n & 127) | 128);
+            n >>>= 7;
+        }
+        bytes.push(n);
+    }
+    return Buffer.from(bytes);
+}
+
+function normalizeRemovedInstanceIds(raw: any): number[] {
+    if (!Array.isArray(raw) || !raw.length) return [];
+    if (raw.length > 80) throw error('RESTAURANT_INVALID_INPUT', '一次最多回收 80 件家具');
+    return raw.map((value: any) => intValue(value, '家具实例', 1, 2147483647))
+        .filter((v: number, i: number, arr: number[]) => arr.indexOf(v) === i);
+}
+
+function normalizePlacementUpdates(raw: any, requireInstance = false): any[] {
     if (!Array.isArray(raw) || !raw.length) throw error('RESTAURANT_INVALID_INPUT', '请先选择要摆放的家具');
     if (raw.length > 80) throw error('RESTAURANT_INVALID_INPUT', '一次最多保存 80 个家具位置');
     return raw.map((item: any) => {
@@ -98,11 +118,29 @@ function normalizePlacementUpdates(raw: any): any[] {
         const placed: any = { placement };
         if (instanceId !== undefined && instanceId !== null && instanceId !== '' && Number(instanceId) > 0) {
             placed.instance_id = intValue(instanceId, '家具实例', 1, 2147483647);
+        } else if (requireInstance) {
+            throw error('RESTAURANT_INVALID_INPUT', '移动家具缺少家具实例编号');
         } else {
             placed.item_id = intValue(itemId, '家具编号', 1);
         }
+        const skinRaw = item?.skinId ?? item?.skin_id ?? item?.skin?.skin_id;
+        if (skinRaw !== undefined && skinRaw !== null && skinRaw !== '' && Number(skinRaw) > 0) {
+            placed.skin = { skin_id: intValue(skinRaw, '皮肤编号', 1) };
+        }
         return placed;
     });
+}
+
+function normalizeLayoutChange(payload: any): { change: any, added: number, updated: number, removed: number } {
+    const addedRaw = payload.added ?? payload.placements ?? [];
+    const updatedRaw = payload.updated ?? [];
+    const removed = normalizeRemovedInstanceIds(payload.removedInstanceIds ?? payload.removed_instance_ids ?? payload.removed ?? []);
+    const added = Array.isArray(addedRaw) && addedRaw.length ? normalizePlacementUpdates(addedRaw) : [];
+    const updated = Array.isArray(updatedRaw) && updatedRaw.length ? normalizePlacementUpdates(updatedRaw, true) : [];
+    if (!added.length && !updated.length && !removed.length) {
+        throw error('RESTAURANT_INVALID_INPUT', '请先调整要保存的家具布局');
+    }
+    return { change: { added, updated, removed_instance_ids: packedUint32(removed) }, added: added.length, updated: updated.length, removed: removed.length };
 }
 
 async function operate(action: string, input: any = {}): Promise<any> {
@@ -491,18 +529,19 @@ async function operate(action: string, input: any = {}): Promise<any> {
             return { status: 'confirmed', visit, notice, refreshRequired: false, completed: 1 };
         }
         case 'previewLayout': {
-            const placements = normalizePlacementUpdates(payload.placements);
-            const reply = await rpc('previewLayout', { change: { added: placements, removed_instance_ids: Buffer.alloc(0) } }, true);
+            const normalized = normalizeLayoutChange(payload);
+            const reply = await rpc('previewLayout', { change: normalized.change }, true);
             layoutPreview = model.mapLayoutPreview(reply);
             return { status: 'confirmed', layoutPreview, notice: '已计算装修评分与消耗', refreshRequired: false };
         }
         case 'saveLayout': {
-            const placements = normalizePlacementUpdates(payload.placements);
-            const reply = await rpc('saveLayout', { change: { added: placements, removed_instance_ids: Buffer.alloc(0) } }, true);
+            const normalized = normalizeLayoutChange(payload);
+            const reply = await rpc('saveLayout', { change: normalized.change }, true);
             costs = model.mapItemChanges(reply?.costs || []);
-            notice = `装修已保存，共摆放 ${placements.length} 件${costs.length ? `，消耗 ${costText(costs)}` : ''}`;
+            const moved = normalized.updated + normalized.added;
+            notice = `装修已保存：${moved} 件家具${normalized.removed ? `，回收 ${normalized.removed} 件` : ''}${costs.length ? `，消耗 ${costText(costs)}` : ''}`;
             event = 'restaurant_layout_save';
-            completed = placements.length;
+            completed = moved + normalized.removed;
             break;
         }
         case 'buyMallGoods': {
