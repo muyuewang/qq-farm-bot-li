@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import api, { getApiErrorMessage } from '@/api'
 
-export type RestaurantSection = 'overview' | 'opening' | 'battlePass' | 'personal' | 'recipes' | 'warehouse' | 'work' | 'friends' | 'mall'
+export type RestaurantSection = 'overview' | 'activity' | 'opening' | 'battlePass' | 'personal' | 'myTasks' | 'decor' | 'recipes' | 'warehouse' | 'work' | 'friends' | 'mall'
 
 export interface RestaurantOperationResult {
   status: 'confirmed' | 'skipped'
@@ -15,6 +15,8 @@ export interface RestaurantOperationResult {
   rewards?: Array<{ itemId: number, name: string, amount: number, amountText?: string, icon?: string }>
   visit?: any
   layoutPreview?: any
+  previewResign?: { employmentId: string, lostWage: number }
+  trustCheck?: any
 }
 
 export const useRestaurantStore = defineStore('restaurant', () => {
