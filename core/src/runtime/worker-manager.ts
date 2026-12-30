@@ -28,6 +28,13 @@ const API_CALL_TIMEOUTS_MS: Record<string, number> = {
     scanWeatherFriends: 60000,
     getWeatherFriends: 30000,
     clearRanchIllustratedNew: 40000,
+    // 餐厅需要切换到 scene 3 并串行读取/恢复多个快照，默认 10 秒会在进入页面时直接超时。
+    // 数值低于前端对应请求的超时时间，确保超时能以业务错误返回而不是让页面请求先被中断。
+    getRestaurantState: 40000,
+    operateRestaurant: 40000,
+    getRestaurantCareer: 25000,
+    getRestaurantBag: 25000,
+    runRestaurantAutomation: 110000,
     // 锁定/解锁是面板写操作，需要排在自动化任务之后执行（内部还会先拉一次背包再发 LockItems/UnlockItems），
     // 与 useItem 同类：后台巡查占用互斥队列时默认超时会直接以 API Timeout 失败，前端只看到「锁定失败」。
     setItemsLocked: 40000,
