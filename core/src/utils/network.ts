@@ -391,7 +391,8 @@ async function loginGameScene(globalSceneId: number): Promise<any> {
     const scene = types.PlayerSceneLoginReply.decode(response.body);
     const data = globalSceneId === 2 ? scene.big_farm_scene_ext_data
         : globalSceneId === 3 ? scene.restaurant_scene_ext_data : scene.farm_scene_ext_data;
-    if (scene.global_scene_id !== globalSceneId || !data?.length) throw new Error('游戏场景登录回包不完整');
+    // 餐厅详情通过 restaurantpb 读取，服务端可能不下发 restaurant_scene_ext_data。
+    if (scene.global_scene_id !== globalSceneId || (globalSceneId !== 3 && !data?.length)) throw new Error('游戏场景登录回包不完整');
     userState.globalSceneId = globalSceneId;
     if (toNum(scene.server_time) > 0) syncServerTime(toNum(scene.server_time));
     return scene;
