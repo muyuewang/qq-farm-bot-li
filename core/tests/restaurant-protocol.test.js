@@ -350,3 +350,17 @@ test('餐厅菜谱状态区分配餐可上架与主菜未掌握', () => {
     const masteredMain = model.mapRecipeProgress({ dish_id: 1902004, recipe_state: 2 });
     assert.equal(masteredMain.mastered, true);
 });
+
+test('BuildRedDot 的皮肤 ID 是 64 位（11 位十进制），uint32 会抛 index out of range', async () => {
+    const ns = await loadRestaurant();
+    const skinIds = ['180100010011', '180200010017', '180300010011', '180600010003', '180700010008'];
+    const furnitureIds = ['18080008', '18080014', '18090005', '18090017', '18100020', '18100028'];
+    const raw = Buffer.from(
+        `1a1888c2cf088ec2cf089590d008a190d008b4ded008bcded008` +
+        `221e9ba0b0f69e05a1e287a69f059ba4dfd59f0593eae5e4a00598acbd94a105`,
+        'hex',
+    );
+    const dot = ns.lookupType('BuildRedDot').decode(raw);
+    assert.deepEqual(dot.unlocked_furniture_ids.map(String), furnitureIds);
+    assert.deepEqual(dot.unlocked_skin_ids.map(String), skinIds);
+});
