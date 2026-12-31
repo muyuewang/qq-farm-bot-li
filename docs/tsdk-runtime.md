@@ -4,13 +4,13 @@
 
 ## 版本与来源
 
-项目当前使用 `core/src/utils/tsdk.wasm`，来源为 2026-12-29 11:12 QQ 端农场小程序运行时解包目录 `%APPDATA%\QQEX\miniapp\temps\miniapp_src\1112386029_3_b3d5303b82b0c9557047f185785cb7c5\tsdk\tsdk.wasm`（同目录 `game.js` 内的版本串即 `v3.9.0.1798455819`）中的 TSDK `v3.9.0.1798455819`。文件大小为 160,930 bytes，对应客户端 `1.19.0.8_20261228`（`assets/resources/import/27/...json` 的 `config.version=1.19.0.8, proto=20261228`；`project.config.json` 的 `projectname=client_1.19.0.8`；微信第 102 包与之对齐）。
+项目当前使用 `core/src/utils/tsdk.wasm`，来源为 2026-12-31 15:46 QQ 端农场小程序运行时解包目录 `%APPDATA%\QQEX\miniapp\temps\miniapp_src\1112386029_3_ee55678c77e1422886126656feda9fe1\tsdk\tsdk.wasm`（同目录 `game.js` 内的版本串即 `v3.9.0.1798627191`）中的 TSDK `v3.9.0.1798627191`。文件大小为 160,923 bytes，对应客户端 `1.19.0.10_20261228`（`assets/resources/import/27/...json` 的 `config.version=1.19.0.10, proto=20261228`；`project.config.json` 的 `projectname=client_1.19.0.10`）。
 
 ```text
-35fc50a0e0b26b09d80dd2c3f81ee52b9396fd112a34e1981d170cf278659709
+dcd8dae1247aa7f878dee6d0948bc85a2e3525804d2dbf54ad691454511ab34d
 ```
 
-该构建为客户端实际加载的 QQ 侧包，本轮只做了离线验证：Node 初始化成功、`tsdk-transform-regression` 加解密往返一致、合成账号初始化凭据可稳定复现（102 bytes，见下方回归向量），**尚未用新抓包做在线握手比对**。QQ 宿主特征布局（`currentPtr 17288` / `referencePtr 17352`）在这一版仍然成立，未出现「布局与已验证版本不一致」。旧版备份见 `backups/tsdk-20261229-11908/`。
+该构建为客户端实际加载的 QQ 侧包，本轮只做了离线验证：Node 初始化成功、`tsdk-transform-regression` 加解密往返一致、合成账号初始化凭据可稳定复现（102 bytes，见下方回归向量），**尚未用新抓包做在线握手比对**。QQ 宿主特征布局（`currentPtr 17288` / `referencePtr 17352`）在这一版仍然成立，未出现「布局与已验证版本不一致」。
 
 运行时固定参数：
 
@@ -23,7 +23,7 @@ App ID 和宿主输入按账号平台选择。QQ 使用官方桌面端的设备�
 
 微信官方 `imports.a.o` 同时负责环境探测并写回结果，Node 目前没有实现，不能将它仅视作函数列表读取。相同合成输入下官方 JS 与 Node 的初始化凭据逐字节一致；与真实微信样本的剩余差异来自 SDK 自检位图，未通过改写位图消除。具体排查与边界见 [微信连接诊断](wechat-connection.md#微信宿主与初始化凭据进一步排查)。
 
-2026-12-25 的 `v3.9.0.1798110877`（QQ）与 `v3.9.0.1798110183`（微信）被 2026-12-28 的 `v3.9.0.1798376485`（QQ）与 `v3.9.0.1798375661`（微信）取代。以下为历史验证记录。
+2026-12-29 的 `v3.9.0.1798455819`（QQ，1.19.0.8）被 2026-12-31 的 `v3.9.0.1798627191`（QQ，1.19.0.10）取代。以下为历史验证记录。
 
 - QQ 官方包 `tsdk.wasm`（`v3.9.0.1796042371`，161,084 bytes，SHA-256 `01a47de91567f97c7e6b9e3477c73efa86915df40121ba9e5f39e813ce39c984`）保持 22 个导入与 61 个导出不变；连接 1 中 162 个非空请求体全部完成解密与重加密逐字节比对（162/162 一致），绑定对应 OpenID 后的 Node 一次性初始化凭据与抓包输出逐字节一致（112/112 bytes）；心跳间隔约 25 秒（35 条 `Heartbeat` 均成功），`AceService.AntiData` 共 51 组往返（其中 1 条含 1,081 字节非空 `result`）。
 - 微信第 89 版官方包 `tsdk-wx.wasm`（`v3.9.0.1796041765`，160,875 bytes，SHA-256 `a7bedecd9690d9e4b83a990976d462dd3be3e7312729ba7987942106c69527eb`）保持 22 个导入与 61 个导出不变；连接 2 中 36/36 个非空请求体加解密往返逐字节一致（含 4 条 `Heartbeat` 与 12 组 `AntiData`，其中 1 条非空 `result`），Node 运行时一次性凭据与抓包一致 127/128 bytes（仅索引 124 保留微信 SDK 自检位图差异）。上述均为官方抓包消息的离线核验，不作为新版长期 Node 在线验证。

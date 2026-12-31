@@ -133,9 +133,9 @@ test('parallel QQ and WeChat workers select their own protocol, App ID and WASM'
     // 2026-12-01 起 QQ 与微信各自下发独立构建：文件不同，哈希与版本号也不同。
     // 断言钉死两端各自的构建，避免以后误把某一端换成另一端的 wasm。
     assert.notEqual(result[0].build.file, result[1].build.file);
-    assert.equal(result[0].build.version, 'v3.9.0.1798455819');
+    assert.equal(result[0].build.version, 'v3.9.0.1798627191');
     assert.equal(result[1].build.version, 'v3.9.0.1798454949');
-    assert.equal(result[0].build.sha256, '35fc50a0e0b26b09d80dd2c3f81ee52b9396fd112a34e1981d170cf278659709');
+    assert.equal(result[0].build.sha256, 'dcd8dae1247aa7f878dee6d0948bc85a2e3525804d2dbf54ad691454511ab34d');
     assert.equal(result[1].build.sha256, '451e303b1a80d2a41304d43a5f10730d729e852740aa66bb962ad9582d867cf6');
 });
 

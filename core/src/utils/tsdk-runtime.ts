@@ -13,15 +13,15 @@ const { isVerbose } = require('./log-throttle');
 const { createAceVm } = require('./acevm-interpreter');
 
 // 两端各自下发独立构建：
-//   QQ   v3.9.0.1798455819 / 160930 B / 35fc50a0…（2026-12-29 11:12，QQEX 农场小程序
-//        解包目录 %APPDATA%\QQEX\miniapp\temps\miniapp_src\1112386029_3_b3d5303b82b0c9557047f185785cb7c5\tsdk\tsdk.wasm，
-//        同目录 game.js 内的版本串即 v3.9.0.1798455819，对应客户端 1.19.0.8_20261228）
-//   微信  v3.9.0.1798454949 / 160877 B / 451e303b…（2026-12-29 第 102 包 game.js + tsdk/tsdk.wasm，
-//        与 QQ 1.19.0.8_20261228 同步，对应客户端 1.19.0.8_20261228）
+//   QQ   v3.9.0.1798627191 / 160923 B / dcd8dae1…（2026-12-31 15:46，QQEX 农场小程序
+//        解包目录 %APPDATA%\QQEX\miniapp\temps\miniapp_src\1112386029_3_ee55678c77e1422886126656feda9fe1\tsdk\tsdk.wasm，
+//        同目录 game.js 内的版本串即 v3.9.0.1798627191，对应客户端 1.19.0.10_20261228）
+//   微信  v3.9.0.1798454949 / 160877 B / 451e303b…（2026-12-29 第 102 包 game.js + tsdk/tsdk.wasm；
+//        本次未更换微信 WASM，客户端版本统一按 QQ 1.19.0.10_20261228）
 // 二进制与版本号必须成对换：version 会被写进 wasm 内部再上报，
 // 只改其一会让 ACE 初始化直接失败。
-const TSDK_VERSION = 'v3.9.0.1798455819';
-const TSDK_SHA256 = '35fc50a0e0b26b09d80dd2c3f81ee52b9396fd112a34e1981d170cf278659709';
+const TSDK_VERSION = 'v3.9.0.1798627191';
+const TSDK_SHA256 = 'dcd8dae1247aa7f878dee6d0948bc85a2e3525804d2dbf54ad691454511ab34d';
 const TSDK_BUILDS = Object.freeze({
     qq: { file: 'tsdk.wasm', version: TSDK_VERSION, sha256: TSDK_SHA256 },
     wx: { file: 'tsdk-wx.wasm', version: 'v3.9.0.1798454949', sha256: '451e303b1a80d2a41304d43a5f10730d729e852740aa66bb962ad9582d867cf6' },
