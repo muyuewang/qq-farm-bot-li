@@ -42,6 +42,12 @@ function schedulerRef() {
         _scheduler = require('./scheduler');
     return _scheduler;
 }
+// 放虫/放草是逐块发送的写请求，短时间连发几十条会被服务端判定为异常操作并静默断开。
+// 每轮每位好友只做少量捣乱，并加长冷却，保持正常玩家节奏。
+const MAX_BAD_OPERATIONS_PER_VISIT = 3;
+const BAD_OPERATION_FRIEND_COOLDOWN_MS = 10 * 60_000;
+const badOperationLastAt = new Map();
+networkEvents.on('disconnected', () => badOperationLastAt.clear());
 // ============ 内部状态 ============
 let friendsListCache = null;
 let friendsListCacheTime = 0;
@@ -874,7 +880,9 @@ async function visitFriend(friend, totalActions, myGid, accountId, options = {})
         && !!isAutomationOn('friend_close_help_harvest');
     const closeHelpPlantEnabled = !!options.allowCloseHelpPlant
         && !!isAutomationOn('friend_close_help_plant');
-    if (!stealEnabled && !badEnabled && !helpEnabled && !closeHelpHarvestEnabled && !closeHelpPlantEnabled) {
+    const badOnCooldown = badEnabled
+        && Date.now() - (badOperationLastAt.get(String(gid)) || 0) < BAD_OPERATION_FRIEND_COOLDOWN_MS;
+    if (!stealEnabled && !helpEnabled && !closeHelpHarvestEnabled && !closeHelpPlantEnabled && (!badEnabled || badOnCooldown)) {
         // 这一轮对这位好友无事可做：一个请求都不发
         return {
             acted: false,
@@ -1064,29 +1072,38 @@ async function visitFriend(friend, totalActions, myGid, accountId, options = {})
                 totalActions.closePlant += plantedLandCount;
             }
         }
-        // 3. 捣乱操作 (放虫/放草)
-        if (badEnabled && !schedulerRef().isBadOperationLimitReached()) {
+        // 3. 捣乱操作 (放虫/放草)：限制单轮数量与好友冷却，避免逐块写请求刷屏触发风控。
+        const badKey = String(gid);
+        const badReady = Date.now() - (badOperationLastAt.get(badKey) || 0) >= BAD_OPERATION_FRIEND_COOLDOWN_MS;
+        if (badEnabled && badReady && !schedulerRef().isBadOperationLimitReached()) {
+            let badBudget = MAX_BAD_OPERATIONS_PER_VISIT;
+            let badDone = 0;
             if (status.canPutWeed.length > 0) {
                 const remaining = schedulerRef().getRemainingBadOperationTimes();
-                const toProcess = status.canPutWeed.slice(0, remaining);
+                const toProcess = status.canPutWeed.slice(0, Math.min(1, remaining, badBudget));
                 const ok = await putWeeds(gid, toProcess);
                 if (ok > 0) {
                     actions.push(`放草${ok}`);
                     totalActions.putWeed += ok;
+                    badDone += ok;
+                    badBudget -= ok;
                 }
-                if (!schedulerRef().isBadOperationLimitReached())
-                    await randomDelay(500, 800);
+                if (!schedulerRef().isBadOperationLimitReached() && badBudget > 0)
+                    await randomDelay(900, 1400);
             }
-            if (!schedulerRef().isBadOperationLimitReached() && status.canPutBug.length > 0) {
+            if (badBudget > 0 && !schedulerRef().isBadOperationLimitReached() && status.canPutBug.length > 0) {
                 const remaining = schedulerRef().getRemainingBadOperationTimes();
-                const toProcess = status.canPutBug.slice(0, remaining);
+                const toProcess = status.canPutBug.slice(0, Math.min(1, remaining, badBudget));
                 const ok = await putInsects(gid, toProcess);
                 if (ok > 0) {
                     actions.push(`放虫${ok}`);
                     totalActions.putBug += ok;
+                    badDone += ok;
+                    badBudget -= ok;
                 }
-                await randomDelay(500, 800);
             }
+            if (badDone > 0)
+                badOperationLastAt.set(badKey, Date.now());
         }
         if (actions.length > 0) {
             log('好友', `${name}: ${actions.join('/')}`, {

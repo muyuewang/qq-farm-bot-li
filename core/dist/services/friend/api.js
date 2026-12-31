@@ -372,7 +372,8 @@ async function putPlantItemsDetailed(friendGid, landIds, RequestType, ReplyType,
                 throw e;
         }
         if (index < ids.length - 1 && !schedulerRef().isBadOperationLimitReached()) {
-            await randomDelay(80, 160);
+            // 逐块写操作放慢到接近手动点击的节奏，避免瞬时连续写被服务端风控。
+            await randomDelay(450, 750);
         }
     }
     const limitReached = schedulerRef().isBadOperationLimitReached();
