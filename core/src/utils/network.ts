@@ -23,9 +23,9 @@ const {
     isGatewayIdleForLowPriority,
 } = require('./low-priority-gate');
 const {
-    backgroundPacingWaitMs,
+    businessPacingWaitMs,
     describeRequestClassMarker,
-    isBackgroundPacedClass,
+    isBusinessPacedClass,
     isClassQueueFull,
     maxQueuedForClass,
     resolveRequestClass,
@@ -150,7 +150,7 @@ const MAX_DESCRIBED_PENDING_REQUESTS = 6;
 let nextRequestId = 1;
 let wsErrorState = { code: 0, at: 0, message: '' };
 let lastRequestPressureLogAt = 0;
-let lastBackgroundSentMono = 0;
+let lastBusinessSentMono = 0;
 const networkScheduler = createScheduler('network');
 const gatewayTokens = new GatewayTokenProvider();
 let lastHeartbeatMono = performance.now();
@@ -254,7 +254,7 @@ function takeDispatchableRequest(): { request?: QueuedRequest; waitMs?: number }
     const index = selectDispatchIndex(requestQueue, Array.from(pendingCallbacks.values()), performance.now());
     if (index < 0) return {};
     const candidate = requestQueue[index];
-    const waitMs = backgroundPacingWaitMs(candidate.requestClass, lastBackgroundSentMono, performance.now());
+    const waitMs = businessPacingWaitMs(candidate.requestClass, lastBusinessSentMono, performance.now());
     if (waitMs > 0) return { waitMs };
     return { request: requestQueue.splice(index, 1)[0] };
 }
@@ -263,7 +263,7 @@ function drainRequestQueue(): void {
     while (requestQueue.length > 0) {
         const { request, waitMs } = takeDispatchableRequest();
         if (!request) {
-            if (waitMs) networkScheduler.setTimeoutTask('background_pace', waitMs, () => drainRequestQueue());
+            if (waitMs) networkScheduler.setTimeoutTask('business_pace', waitMs, () => drainRequestQueue());
             break;
         }
 
@@ -274,7 +274,7 @@ function drainRequestQueue(): void {
 
         const seq = clientSeq;
         request.seq = seq;
-        if (isBackgroundPacedClass(request.requestClass)) lastBackgroundSentMono = performance.now();
+        if (isBusinessPacedClass(request.requestClass)) lastBusinessSentMono = performance.now();
         const pending: PendingRequest | undefined = request.expectReply ? {
             serviceName: request.serviceName,
             methodName: request.methodName,
@@ -1237,7 +1237,7 @@ function clearNetworkRuntime(reason: string): void {
     rejectAllQueuedRequests(`请求已中断: ${reason}`);
     rejectAllPendingRequests(`请求已中断: ${reason}`);
     networkScheduler.clearAll();
-    lastBackgroundSentMono = 0;
+    lastBusinessSentMono = 0;
     stopAceRuntime(true);
     gatewayTokens.clear();
     invalidateLandForecast();
