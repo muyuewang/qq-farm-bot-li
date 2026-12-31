@@ -83,3 +83,23 @@ test('运行日志筛选补齐餐厅新增事件标签', () => {
   for (const text of ['好友餐厅送花', '调整员工岗位', '按配比调岗', '爆单计划空领', '结清偷师学费'])
     assert.match(filters, new RegExp(text))
 })
+
+
+test('餐厅活动菜单使用卡片进入详情，个人顶栏只保留个人/我的任务/仓库', () => {
+  const view = read('src/views/Restaurant.vue')
+  const sidebar = read('src/components/Sidebar.vue')
+  assert.match(view, /const restaurantActivities = computed/)
+  assert.match(view, /path: '\/restaurant\/opening'/)
+  assert.match(view, /path: '\/restaurant\/battlepass'/)
+  assert.match(view, /formatActivityPeriod\(/)
+  assert.match(view, /activeSection === 'opening'/)
+  assert.match(view, /activeSection === 'battlePass'/)
+  assert.doesNotMatch(view, /expandedActivities/)
+  const personalBlock = view.slice(view.indexOf('const PERSONAL_TABS'), view.indexOf('const CATALOG'))
+  for (const key of ["'personal'", "'myTasks'", "'warehouse'"])
+    assert.match(personalBlock, new RegExp(key))
+  for (const key of ["'decor'", "'recipes'", "'mall'", "'work'", "'friends'"])
+    assert.doesNotMatch(personalBlock, new RegExp(key))
+  assert.match(sidebar, /\['opening', 'battlePass', 'tasks', 'warehouse'\]/)
+  assert.match(view, /class="rest-activity-entry"/)
+})

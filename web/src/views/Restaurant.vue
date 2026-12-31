@@ -3,7 +3,7 @@ import { NButton } from 'naive-ui/es/button'
 import { NTab } from 'naive-ui/es/tabs'
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import api, { getApiErrorMessage } from '@/api'
 import PageTabs from '@/components/PageTabs.vue'
 import RestaurantDecorRoom from '@/components/RestaurantDecorRoom.vue'
@@ -34,12 +34,12 @@ const TABS: SectionTab[] = [
   { key: 'battlePass', label: '爆单计划', icon: 'i-carbon-growth', path: '/restaurant/battlepass' },
   { key: 'tasks', label: '任务', icon: 'i-carbon-task', path: '/restaurant/tasks' },
 ]
-// 顶栏菜单只在个人页面展示，概览页不显示顶栏；活动只在活动页体现。
-// 个人页顶栏参考牧场「我的任务」布局：个人 / 我的任务 / 菜谱 / 仓库 / 商城 / 工作 / 好友。
+// 顶栏菜单只在个人页面展示，概览页不显示顶栏。
+// 个人页顶栏只放个人 / 我的任务 / 仓库；菜谱、商城、工作、好友等继续从侧边栏进入。
 const PERSONAL_TABS: SectionTab[] = [
-  ...TABS.filter(tab => !['overview', 'activity', 'opening', 'battlePass', 'tasks'].includes(tab.key)).slice(0, 1),
+  { key: 'personal', label: '个人', icon: 'i-carbon-sprout', path: '/restaurant/personal' },
   { key: 'myTasks', label: '我的任务', icon: 'i-carbon-task', path: '/restaurant/personal' },
-  ...TABS.filter(tab => !['overview', 'activity', 'opening', 'battlePass', 'tasks'].includes(tab.key)).slice(1),
+  { key: 'warehouse', label: '仓库', icon: 'i-carbon-cube', path: '/restaurant/personal' },
 ]
 
 const CATALOG: any = catalogData
@@ -111,17 +111,11 @@ const personalTab = ref<RestaurantSection>('personal')
 const activeSection = computed<RestaurantSection>(() => {
   if (section.value === 'personal')
     return personalTab.value
-  if (section.value === 'opening' || section.value === 'battlePass')
-    return 'activity'
   return section.value
 })
 watch(section, (next) => {
   if (next === 'personal')
     personalTab.value = 'personal'
-  if (next === 'opening')
-    expandedActivities.opening = true
-  if (next === 'battlePass')
-    expandedActivities.battlePass = true
 })
 
 const createForm = reactive({ name: '', cuisineId: 2, avatar: 1 })
@@ -398,8 +392,7 @@ const overviewTodo = computed(() => [
   { label: '偷师进行中', value: activeDispatches.value.length, icon: 'i-carbon-education text-sky-500' },
   { label: '可清理垃圾', value: state.value?.social?.trashes?.length || 0, icon: 'i-carbon-clean text-violet-400' },
 ])
-// 活动页：每个活动默认折叠，展开后按栏目左右切换（开业大吉按星点/天数，爆单计划按免费/进阶）
-const expandedActivities = reactive<Record<string, boolean>>({ opening: false, battlePass: false })
+// 活动页：活动卡片进入详情，详情页按栏目左右切换（开业大吉按星点/天数，爆单计划按免费/进阶）
 const openingColumn = ref('tiers')
 const battlePassColumn = ref('group-1')
 const openingTabsEl = ref<HTMLElement | null>(null)
@@ -455,6 +448,50 @@ const battlePassColumnTiers = computed<any[]>(() => {
   if (!col) return []
   return (battlePass.value?.tiers || []).filter((t: any) => Number(t.groupId) === Number(col.groupId))
 })
+const activityDateFormatter = new Intl.DateTimeFormat('zh-CN', {
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+})
+function formatActivityTime(ms: unknown): string {
+  const value = Number(ms || 0)
+  if (!Number.isFinite(value) || value <= 0)
+    return ''
+  return activityDateFormatter.format(new Date(value))
+}
+function formatActivityPeriod(activity: any): string {
+  const begin = formatActivityTime(activity?.beginMs)
+  const end = formatActivityTime(activity?.endMs)
+  if (begin && end)
+    return `${begin} - ${end}`
+  if (begin)
+    return `${begin} 开始`
+  if (end)
+    return `${end} 结束`
+  return '活动时间待定'
+}
+const restaurantActivities = computed(() => [
+  {
+    key: 'opening',
+    name: opening.value?.title || '开业大吉',
+    icon: 'i-carbon-gift',
+    path: '/restaurant/opening',
+    desc: '七日签到与每日任务，累计星点领取奖励',
+    activity: opening.value,
+    claimable: Number(opening.value?.claimableTaskCount || 0) + Number(opening.value?.claimableTierCount || 0),
+  },
+  {
+    key: 'battlePass',
+    name: battlePass.value?.title || '爆单计划',
+    icon: 'i-carbon-growth',
+    path: '/restaurant/battlepass',
+    desc: '完成经营目标积攒积分，解锁免费与进阶奖励',
+    activity: battlePass.value,
+    claimable: Number(battlePass.value?.claimableCount || 0),
+  },
+])
 function switchActivityColumn(columns: any[], current: string, delta: number, setter: (key: string) => void, el: HTMLElement | null) {
   if (!columns.length) return
   const index = Math.max(0, columns.findIndex(c => c.key === current))
@@ -1467,25 +1504,60 @@ function markImageFailed(key: string) {
 
         </template>
 
-        <!-- 活动页：点击底栏活动后直接展示当前所有活动 -->
+        <!-- 活动页：活动卡片入口，点击进入开业大吉 / 爆单计划详情 -->
         <template v-else-if="activeSection === 'activity'">
           <div v-if="state.activityError" class="rest-alert rest-alert--error">
             <span>活动数据读取失败：{{ state.activityError }}</span>
             <NButton size="tiny" :loading="loading || busy" @click="reload">重试</NButton>
           </div>
 
-          <!-- 开业大吉：默认折叠，展开后按星点 / 天数左右切换栏目 -->
-          <section class="rest-card activity-card">
-            <button type="button" class="activity-fold__head" @click="expandedActivities.opening = !expandedActivities.opening">
-              <span class="inline-flex items-center gap-2">
-                <span class="i-carbon-gift" />
-                <b>开业大吉</b>
-                <small v-if="opening" class="rest-muted-text">可领 {{ opening.claimableTaskCount + opening.claimableTierCount }} 项</small>
-                <small v-if="activeOpeningColumn" class="rest-muted-text">· {{ activeOpeningColumn.label }}</small>
+          <div class="rest-activity-grid">
+            <RouterLink
+              v-for="item in restaurantActivities"
+              :key="item.key"
+              :to="item.path"
+              class="rest-activity-entry"
+              :class="{ 'rest-activity-entry--inactive': !item.activity }"
+            >
+              <span class="rest-activity-entry__topline">
+                <span class="rest-activity-entry__icon"><span :class="item.icon" /></span>
+                <span class="rest-activity-entry__status" :class="{ 'is-active': !!item.activity, 'is-claimable': item.claimable > 0 }">
+                  {{ item.claimable > 0 ? `可领 ${item.claimable} 项` : item.activity ? '进行中' : '未开启' }}
+                </span>
               </span>
-              <span class="activity-fold__toggle">{{ expandedActivities.opening ? '收起' : '展开' }} <span :class="expandedActivities.opening ? 'i-carbon-chevron-up' : 'i-carbon-chevron-down'" /></span>
-            </button>
-            <section v-if="expandedActivities.opening && opening" class="activity-fold__body">
+              <strong class="rest-activity-entry__name">{{ item.name }}</strong>
+              <span class="rest-activity-entry__desc">{{ item.desc }}</span>
+              <span class="rest-activity-entry__period"><span class="i-carbon-time" />活动时间：{{ formatActivityPeriod(item.activity) }}</span>
+              <span class="rest-activity-entry__footer">
+                <span>{{ item.activity ? '查看详情' : '进入活动' }}</span>
+                <span class="i-carbon-arrow-right" />
+              </span>
+            </RouterLink>
+          </div>
+          <div v-if="!opening && !battlePass && !loading" class="rest-empty">当前没有进行中的餐厅活动</div>
+        </template>
+
+        <!-- 开业大吉详情：从活动卡片进入，按星点 / 天数左右切换栏目 -->
+        <template v-else-if="activeSection === 'opening'">
+          <div v-if="state.activityError" class="rest-alert rest-alert--error">
+            <span>活动数据读取失败：{{ state.activityError }}</span>
+            <NButton size="tiny" :loading="loading || busy" @click="reload">重试</NButton>
+          </div>
+          <div class="rest-activity-detail__head">
+            <RouterLink to="/restaurant/activity" class="rest-activity-back">
+              <span class="i-carbon-arrow-left" />活动
+            </RouterLink>
+            <div class="rest-activity-detail__title">
+              <span class="rest-kicker">餐厅活动</span>
+              <h2><span class="i-carbon-gift" />{{ opening?.title || '开业大吉' }}</h2>
+              <span class="rest-muted-text">活动时间：{{ formatActivityPeriod(opening) }}</span>
+            </div>
+            <NButton circle quaternary :loading="loading || busy" title="刷新活动" aria-label="刷新活动" @click="reload">
+              <template #icon><span class="i-carbon-renew" /></template>
+            </NButton>
+          </div>
+          <section v-if="opening" class="rest-card activity-card">
+            <section class="activity-detail__body">
               <div v-if="openingColumns.length > 1" class="activity-columns">
                 <button type="button" class="activity-columns__arrow" :disabled="activeOpeningColumn === openingColumns[0]" @click="stepOpeningColumn(-1)">‹</button>
                 <div ref="openingTabsEl" class="activity-columns__strip">
@@ -1556,21 +1628,31 @@ function markImageFailed(key: string) {
                 </div>
               </template>
             </section>
-            <div v-if="expandedActivities.opening && !opening && !loading" class="rest-empty">当前没有进行中的开业大吉活动</div>
           </section>
+          <div v-else-if="!loading" class="rest-card rest-empty">当前没有进行中的开业大吉活动</div>
+        </template>
 
-          <!-- 爆单计划：默认折叠，展开后按免费 / 进阶栏目左右切换 -->
-          <section class="rest-card activity-card battle-pass-card">
-            <button type="button" class="activity-fold__head" @click="expandedActivities.battlePass = !expandedActivities.battlePass">
-              <span class="inline-flex items-center gap-2">
-                <span class="i-carbon-growth" />
-                <b>爆单计划</b>
-                <small v-if="battlePass" class="rest-muted-text">可领 {{ battlePass.claimableCount }} 档</small>
-                <small v-if="activeBattlePassColumn" class="rest-muted-text">· {{ activeBattlePassColumn.label }}</small>
-              </span>
-              <span class="activity-fold__toggle">{{ expandedActivities.battlePass ? '收起' : '展开' }} <span :class="expandedActivities.battlePass ? 'i-carbon-chevron-up' : 'i-carbon-chevron-down'" /></span>
-            </button>
-            <section v-if="expandedActivities.battlePass && battlePass" class="activity-fold__body">
+        <!-- 爆单计划详情：从活动卡片进入，按免费 / 进阶左右切换栏目 -->
+        <template v-else-if="activeSection === 'battlePass'">
+          <div v-if="state.activityError" class="rest-alert rest-alert--error">
+            <span>活动数据读取失败：{{ state.activityError }}</span>
+            <NButton size="tiny" :loading="loading || busy" @click="reload">重试</NButton>
+          </div>
+          <div class="rest-activity-detail__head">
+            <RouterLink to="/restaurant/activity" class="rest-activity-back">
+              <span class="i-carbon-arrow-left" />活动
+            </RouterLink>
+            <div class="rest-activity-detail__title">
+              <span class="rest-kicker">餐厅活动</span>
+              <h2><span class="i-carbon-growth" />{{ battlePass?.title || '爆单计划' }}</h2>
+              <span class="rest-muted-text">活动时间：{{ formatActivityPeriod(battlePass) }}</span>
+            </div>
+            <NButton circle quaternary :loading="loading || busy" title="刷新活动" aria-label="刷新活动" @click="reload">
+              <template #icon><span class="i-carbon-renew" /></template>
+            </NButton>
+          </div>
+          <section v-if="battlePass" class="rest-card activity-card battle-pass-card">
+            <section class="activity-detail__body">
               <div v-if="battlePassColumns.length > 1" class="activity-columns">
                 <button type="button" class="activity-columns__arrow" :disabled="activeBattlePassColumn === battlePassColumns[0]" @click="stepBattlePassColumn(-1)">‹</button>
                 <div ref="battlePassTabsEl" class="activity-columns__strip">
@@ -1630,9 +1712,8 @@ function markImageFailed(key: string) {
                 </div>
               </div>
             </section>
-            <div v-if="expandedActivities.battlePass && !battlePass && !loading" class="rest-empty">当前没有进行中的爆单计划活动</div>
           </section>
-
+          <div v-else-if="!loading" class="rest-card rest-empty">当前没有进行中的爆单计划活动</div>
         </template>
 
         <!-- 任务：成长任务 / 每日任务列表与领取 -->
@@ -2775,21 +2856,62 @@ function markImageFailed(key: string) {
 .career-dish img { width: 30px; height: 30px; flex: none; object-fit: contain; }
 .career-dish__name { min-width: 0; flex: 1; overflow: hidden; color: #4b2e18; text-overflow: ellipsis; white-space: nowrap; }
 .career-dish b { color: #b06220; font-variant-numeric: tabular-nums; }
-.activity-fold__head {
+.rest-activity-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.rest-activity-entry {
   display: flex;
-  width: 100%;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
   gap: 8px;
-  padding: 2px 0;
-  border: 0;
-  background: transparent;
+  padding: 14px;
+  border: 1px solid #f1dfcb;
+  border-radius: 16px;
+  background: linear-gradient(150deg, #fffdf8, #fff5e7);
   color: #4b2e18;
-  font-size: 15px;
-  text-align: left;
+  text-decoration: none;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
-.activity-fold__toggle { display: inline-flex; align-items: center; gap: 4px; flex: none; color: #b06220; font-size: 12px; font-weight: 500; }
-.activity-fold__body { display: flex; flex-direction: column; gap: 12px; padding-top: 10px; border-top: 1px solid #f1dfcb; }
+.rest-activity-entry:hover { transform: translateY(-1px); border-color: #e8a25f; box-shadow: 0 8px 22px rgba(224, 122, 58, 0.12); }
+.rest-activity-entry--inactive { opacity: 0.72; }
+.rest-activity-entry__topline { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rest-activity-entry__icon {
+  display: inline-grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border-radius: 13px;
+  background: linear-gradient(145deg, #fff0d8, #ffe0b5);
+  color: #c46a1f;
+  font-size: 22px;
+}
+.rest-activity-entry__status { padding: 3px 9px; border-radius: 999px; background: #f4e8d7; color: #8a6b50; font-size: 12px; font-weight: 600; }
+.rest-activity-entry__status.is-active { background: #eaf6ee; color: #2b7a4b; }
+.rest-activity-entry__status.is-claimable { background: #fff0d9; color: #b06220; }
+.rest-activity-entry__name { font-size: 17px; line-height: 1.3; }
+.rest-activity-entry__desc { color: #7d5b3d; font-size: 13px; line-height: 1.5; }
+.rest-activity-entry__period { display: inline-flex; align-items: center; gap: 5px; color: #8a6b50; font-size: 12px; font-variant-numeric: tabular-nums; }
+.rest-activity-entry__period .i-carbon-time { width: 14px; height: 14px; flex: none; }
+.rest-activity-entry__footer { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding-top: 4px; color: #b06220; font-size: 12px; font-weight: 600; }
+.rest-activity-detail__head { display: flex; align-items: flex-start; gap: 10px; }
+.rest-activity-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  margin-top: 2px;
+  padding: 6px 10px;
+  border: 1px solid #f1dfcb;
+  border-radius: 999px;
+  background: #fffaf2;
+  color: #7d5b3d;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.rest-activity-back:hover { border-color: #e8a25f; color: #8b4a17; }
+.rest-activity-detail__title { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; }
+.rest-activity-detail__title h2 { display: flex; align-items: center; gap: 6px; margin: 0; color: #4b2e18; font-size: 18px; font-weight: 650; }
+.rest-activity-detail__title h2 .i-carbon-gift,
+.rest-activity-detail__title h2 .i-carbon-growth { width: 18px; height: 18px; color: #c46a1f; }
+.activity-detail__body { display: flex; flex-direction: column; gap: 12px; }
 .activity-columns { display: flex; align-items: stretch; gap: 6px; min-width: 0; }
 .activity-columns__arrow { width: 28px; flex: none; border: 1px solid #f1dfcb; border-radius: 9px; background: #fff8ee; color: #9c6330; font-size: 18px; line-height: 1; cursor: pointer; }
 .activity-columns__arrow:disabled { opacity: 0.4; cursor: not-allowed; }
