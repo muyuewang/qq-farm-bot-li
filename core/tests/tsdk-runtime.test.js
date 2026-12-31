@@ -180,6 +180,25 @@ test('unsupported ACEVM fingerprints exact bounded bytes without executing or re
     }
 });
 
+test('official ACEVM task format executes in the host interpreter instead of returning failure', () => {
+    const runtime = new TsdkRuntime({ dataDir: path.join(os.tmpdir(), 'synthetic-acevm-exec'), platform: 'qq' });
+    runtime.memory = new WebAssembly.Memory({ initial: 2 });
+    const view = new Uint8Array(runtime.memory.buffer);
+    // Encoded [16, 7]: return l[7] (the VM's zero accumulator), a successful no-op task.
+    const task = Buffer.from(JSON.stringify({ opcode: 'IA4', strict: 0, constants: { base: [], fixture: {} } }));
+    try {
+        view.set(task, 64);
+        view[64 + task.length] = 0;
+        assert.equal(runtime.createImports().a.e(64), 1);
+        const result = runtime.getDiagnostics();
+        assert.equal(result.lastUnsupportedAceVmTaskHash, crypto.createHash('sha256').update(task).digest('hex'));
+        assert.equal(result.lastUnsupportedAceVmTaskBytes, task.length);
+        assert.equal(result.lastUnsupportedAceVmTaskReadFailed, false);
+    } finally {
+        runtime.destroy();
+    }
+});
+
 test('compiled pkg layout resolves platform WASM assets from src', async () => {
     const vm = require('node:vm');
     const { createRequire } = require('node:module');
