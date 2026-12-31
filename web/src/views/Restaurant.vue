@@ -202,6 +202,33 @@ const avatar = computed(() => {
 const platformLabel = computed(() => getPlatformLabel(currentAccount.value?.platform))
 watch(avatar, () => { failedAvatar.value = '' })
 const claimableTasks = computed(() => (state.value?.tasks || []).filter((t: any) => t.canClaim).length)
+const isFriendRestaurantOpened = (friend: any) => friend?.restaurantOpened === undefined
+  ? Number(friend?.restaurantLevel || 0) > 0
+  : Boolean(friend.restaurantOpened)
+const sortedFriends = computed(() => {
+  const list = Array.isArray(state.value?.friends) ? [...state.value.friends] : []
+  return list.sort((a: any, b: any) => {
+    const ao = isFriendRestaurantOpened(a) ? 1 : 0
+    const bo = isFriendRestaurantOpened(b) ? 1 : 0
+    if (ao !== bo)
+      return bo - ao
+    if (ao && Number(a.restaurantLevel || 0) !== Number(b.restaurantLevel || 0))
+      return Number(b.restaurantLevel || 0) - Number(a.restaurantLevel || 0)
+    if (Number(a.level || 0) !== Number(b.level || 0))
+      return Number(b.level || 0) - Number(a.level || 0)
+    return String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN')
+      || String(a.gid || '').localeCompare(String(b.gid || ''))
+  })
+})
+const openedFriendCount = computed(() => sortedFriends.value.filter(isFriendRestaurantOpened).length)
+const friendCuisineName = (friend: any) => {
+  const id = Number(friend?.restaurantCuisineId || 0)
+  if (!id) return ''
+  return String(friend?.restaurantCuisineName || CATALOG.cuisines?.[String(id)] || `菜系 ${id}`)
+}
+const friendOptionLabel = (friend: any) => isFriendRestaurantOpened(friend)
+  ? `${friend.name}（${friend.gid}） · 餐厅 Lv.${friend.restaurantLevel || '—'}${friendCuisineName(friend) ? ` · ${friendCuisineName(friend)}` : ''}`
+  : `${friend.name}（${friend.gid}） · 未开启餐厅`
 const ITEM_EMOJI: Record<string, string> = { '1004': '💎', '1034': '🪙', '1035': '⏱️', '1036': '🎫', '80041': '🥡' }
 const CURRENCY_DEFS = [
   { id: 1034, name: '美食金币', icon: '/restaurant-assets/items/1034.png', emoji: '🪙', duration: false },
@@ -345,7 +372,7 @@ async function confirmUseItem() {
 async function useWarehouseItem(item: any) {
   if (itemNeedsTarget(item)) {
     useTargetItem.value = item
-    useTargetGid.value = String(state.value?.friends?.[0]?.gid || '')
+    useTargetGid.value = String(sortedFriends.value.find((f: any) => isFriendRestaurantOpened(f))?.gid || sortedFriends.value[0]?.gid || '')
     return
   }
   const result = await act('useItem', { itemId: Number(item.itemId), count: 1 })
@@ -2155,7 +2182,7 @@ function markImageFailed(key: string) {
             <div v-if="!state.friends.length" class="rest-empty">未读取到好友列表，无法放置互动道具</div>
             <div v-else class="flex flex-wrap items-center gap-2">
               <select v-model="useTargetGid" class="rst-select">
-                <option v-for="f in state.friends" :key="f.gid" :value="f.gid">{{ f.name }}（{{ f.gid }}）</option>
+                <option v-for="f in sortedFriends" :key="f.gid" :value="f.gid" :disabled="!isFriendRestaurantOpened(f)">{{ friendOptionLabel(f) }}</option>
               </select>
               <NButton size="small" type="primary" :loading="useTargetBusy || busy" @click="confirmUseItem">确认使用 ×1</NButton>
             </div>
@@ -2408,8 +2435,8 @@ function markImageFailed(key: string) {
           <section class="rest-card friend-hero">
             <div>
               <div class="rest-kicker">好友餐厅</div>
-              <h3 class="rest-card__title">串门、打扫与偷师 <small>{{ state.friends.length }} 位农场好友</small></h3>
-              <p class="rest-muted-text">点击「查看餐厅」会进入好友餐厅读取装修、员工和可偷师菜谱；点击「帮忙打扫」会进入好友餐厅清理垃圾并获得奖励。</p>
+              <h3 class="rest-card__title">串门、打扫与偷师 <small>{{ state.friends.length }} 位好友 · {{ openedFriendCount }} 位已开启餐厅</small></h3>
+              <p class="rest-muted-text">按餐厅等级从高到低排序，未开启餐厅的好友显示在最后。点击「查看餐厅」会进入好友餐厅读取装修、员工和可偷师菜谱；点击「帮忙打扫」会进入好友餐厅清理垃圾并获得奖励。</p>
             </div>
             <img src="/restaurant-assets/ui/icon-clean.png" alt="打扫" class="friend-hero__icon">
           </section>
@@ -2458,21 +2485,28 @@ function markImageFailed(key: string) {
           </section>
 
           <section class="rest-card">
-            <h3 class="rest-card__title">我的好友 <small>{{ state.friends.length }} 位</small></h3>
+            <h3 class="rest-card__title">我的好友 <small>{{ state.friends.length }} 位 · 已开启 {{ openedFriendCount }} 位</small></h3>
             <div v-if="!state.friends.length" class="rest-empty">好友列表尚未同步，请先到农场「好友」页刷新一次好友列表</div>
             <div class="friend-grid">
-              <div v-for="friend in state.friends" :key="friend.gid" class="friend-card">
+              <div v-for="friend in sortedFriends" :key="friend.gid" class="friend-card" :class="{ 'friend-card--closed': !isFriendRestaurantOpened(friend) }">
                 <img v-if="friend.avatarUrl && !failedAvatars[friend.gid]" :src="friend.avatarUrl" :alt="friend.name" class="friend-card__avatar" @error="failedAvatars[friend.gid] = true">
                 <div v-else class="friend-card__avatar friend-card__avatar--fallback">{{ friendInitial(friend) }}</div>
                 <div class="friend-card__body">
                   <b>{{ friend.name }}</b>
-                  <div class="rest-muted-text">农场 Lv.{{ friend.level || '—' }}</div>
+                  <div v-if="isFriendRestaurantOpened(friend)" class="rest-muted-text friend-card__shop">
+                    <span>餐厅 Lv.{{ friend.restaurantLevel || '—' }}<span v-if="friend.restaurantName"> · {{ friend.restaurantName }}</span></span>
+                    <span v-if="friendCuisineName(friend)" class="rest-tag friend-card__cuisine">
+                      <img class="rst-cuisine-logo" :src="cuisineLogo(friend.restaurantCuisineId)" alt="">{{ friendCuisineName(friend) }}
+                    </span>
+                  </div>
+                  <div v-else class="rest-muted-text"><span class="rest-tag rest-tag--muted">未开启餐厅</span></div>
+                  <div class="rest-muted-text friend-card__farm">农场 Lv.{{ friend.level || '—' }}</div>
                   <span v-if="friend.closeFriendLevel" class="rest-tag">密友 Lv.{{ friend.closeFriendLevel }}</span>
                   <span v-else class="rest-tag rest-tag--muted">普通好友</span>
                 </div>
                 <div class="friend-card__actions">
-                  <NButton size="tiny" :loading="busy" @click="visitFriend(friend)">查看餐厅</NButton>
-                  <NButton size="tiny" :loading="busy" @click="cleanFriend(friend)">
+                  <NButton size="tiny" :disabled="!isFriendRestaurantOpened(friend)" :loading="busy" @click="visitFriend(friend)">查看餐厅</NButton>
+                  <NButton size="tiny" :disabled="!isFriendRestaurantOpened(friend)" :loading="busy" @click="cleanFriend(friend)">
                     <img src="/restaurant-assets/ui/icon-clean.png" alt="" class="btn-icon">帮忙打扫
                   </NButton>
                 </div>
@@ -2804,9 +2838,14 @@ function markImageFailed(key: string) {
 .study-candidate__body { flex: 1 1 auto; min-width: 0; }
 .friend-grid { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
 .friend-card { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px; border: 1px solid var(--rest-line); border-radius: 14px; background: #fffaf2; }
+.friend-card--closed { background: #f7f4ee; opacity: 0.78; }
 .friend-card__avatar { width: 44px; height: 44px; flex: 0 0 auto; border-radius: 50%; object-fit: cover; }
 .friend-card__avatar--fallback { display: grid; place-items: center; background: linear-gradient(145deg, #f8c47b, #d97932); color: #fff; font-weight: 700; }
-.friend-card__body { flex: 1 1 110px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.friend-card__body { flex: 1 1 110px; min-width: 0; display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+.friend-card__farm { font-size: 11px; opacity: 0.75; }
+.friend-card__shop { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.friend-card__cuisine { display: inline-flex; align-items: center; gap: 2px; padding: 1px 6px; background: #ffeed8; color: #a95717; font-size: 11px; font-weight: 600; }
+.friend-card__cuisine .rst-cuisine-logo { width: 14px; height: 14px; margin-right: 0; vertical-align: 0; }
 .friend-card__actions { display: flex; gap: 6px; flex-wrap: wrap; width: 100%; }
 .btn-icon { width: 15px; height: 15px; margin-right: 2px; vertical-align: -2px; object-fit: contain; }
 

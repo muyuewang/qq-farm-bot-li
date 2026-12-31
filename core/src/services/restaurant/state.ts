@@ -22,6 +22,23 @@ async function optional(label: string, run: () => Promise<any>): Promise<{ ok: b
 // null = 尚未成功读到，与读到 0（未选择菜系）区分，避免读取失败时误报「未选择」。
 let knownCuisineId: number | null = null;
 
+/** 好友按餐厅等级降序排列，未开启餐厅的置底；同级按农场等级、昵称、gid 稳定排序。 */
+function sortFriendsByRestaurant(friends: any[]): void {
+    friends.sort((a: any, b: any) => {
+        const ao = a?.restaurantOpened ? 1 : 0;
+        const bo = b?.restaurantOpened ? 1 : 0;
+        if (ao !== bo) return bo - ao;
+        if (ao && Number(a.restaurantLevel) !== Number(b.restaurantLevel)) {
+            return Number(b.restaurantLevel) - Number(a.restaurantLevel);
+        }
+        if (Number(a?.level || 0) !== Number(b?.level || 0)) {
+            return Number(b?.level || 0) - Number(a?.level || 0);
+        }
+        return String(a?.name || '').localeCompare(String(b?.name || ''), 'zh-CN')
+            || String(a?.gid || '').localeCompare(String(b?.gid || ''));
+    });
+}
+
 async function readSnapshot(view: string = 'overview'): Promise<any> {
     let getReply: any;
     try {
@@ -42,6 +59,7 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     const friends = model.mapFriends();
     const needRecipes = view === 'overview' || view === 'recipes' || (view === 'personal' && knownCuisineId === null);
     const needEmploy = view === 'work';
+    const needFriendDirectory = view === 'friends' || view === 'warehouse';
     // 自动召回后会直接读取 recipes 视图续偷，定向任务目标必须随快照一起刷新。
     const needTasks = view === 'overview' || view === 'personal' || view === 'recipes';
     const needStudy = view === 'overview' || view === 'recipes';
@@ -52,7 +70,7 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
 
     const recipeResult = needRecipes ? await optional('菜谱进度', () => rpc('recipeAll')) : { ok: true, data: null };
     const employResult = needEmploy ? await optional('员工概览', () => rpc('employOverview')) : { ok: true, data: null };
-    const candidateResult = needEmploy ? await optional('人才市场', () => rpc('candidates')) : { ok: true, data: null };
+    const candidateResult = needEmploy || needFriendDirectory ? await optional('人才市场', () => rpc('candidates')) : { ok: true, data: null };
     const recordsResult = needEmploy ? await optional('雇佣记录', () => rpc('records')) : { ok: true, data: null };
     const taskResult = needTasks ? await optional('餐厅任务', () => rpc('tasks', { global_scene_id: 3 })) : { ok: true, data: null };
     const studyResult = needStudy ? await optional('偷师进度', () => rpc('studyDispatches')) : { ok: true, data: null };
@@ -113,9 +131,53 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     const candidates = candidateResult.ok ? (candidateResult.data?.candidates || []).map(model.mapCandidate) : [];
     const tasks = taskResult.ok ? model.mapTasks(taskResult.data) : [];
     const taskRobotGids = new Set<string>(activeStudyTaskTargets(tasks).map((target: any) => target.gid));
+    // 人才市场「好友候选」的 person.uid 即好友 gid，restaurant 为该好友自己的餐厅（含餐厅等级）。
+    // 复用一次 candidates RPC 批量拿到大部分好友的餐厅等级，避免逐个好友发起 visitorView。
+    const friendShopByGid = new Map<string, any>();
+    for (const candidate of candidates) {
+        const gid = String(candidate?.person?.uid || '');
+        const shop = candidate?.restaurant;
+        if (!gid || model.num(shop?.level) <= 0) continue;
+        friendShopByGid.set(gid, shop);
+    }
     for (const friend of friends) {
         if (taskRobotGids.has(String(friend.gid)) || isBotAvatarUrl(friend.avatarUrl)) friend.hostType = 1;
+        const shop = friendShopByGid.get(String(friend.gid));
+        friend.restaurantOpened = Boolean(shop);
+        friend.restaurantLevel = shop ? model.num(shop.level) : 0;
+        friend.restaurantName = shop ? model.str(shop.name) : '';
+        const cuisineId = shop ? model.num(shop.cuisineId) : 0;
+        friend.restaurantCuisineId = cuisineId;
+        friend.restaurantCuisineName = cuisineId > 0 ? model.cuisineName(cuisineId) : '';
     }
+    if (view === 'friends' && friendShopByGid.size > 0) {
+        // 少数未出现在人才市场的好友，用 visitorView 核实是否真的未开启餐厅（低并发，失败按未开启处理）。
+        const unverified = friends.filter((f: any) => !f.restaurantOpened && f.gid);
+        for (let i = 0; i < unverified.length; i += 3) {
+            await Promise.all(unverified.slice(i, i + 3).map(async (friend: any) => {
+                try {
+                    const visitorReply = await rpc('visitorView', {
+                        host_gid: String(friend.gid),
+                        ...(Number(friend.hostType) > 0 ? { host_type: Number(friend.hostType) } : {}),
+                    });
+                    const brief = visitorReply?.restaurant?.brief;
+                    const level = model.num(brief?.level);
+                    if (level > 0) {
+                        friend.restaurantOpened = true;
+                        friend.restaurantLevel = level;
+                        friend.restaurantName = model.str(brief?.name);
+                        const cuisineId = model.num(brief?.cuisine_id);
+                        friend.restaurantCuisineId = cuisineId;
+                        friend.restaurantCuisineName = cuisineId > 0 ? model.cuisineName(cuisineId) : '';
+                    }
+                } catch (cause: any) {
+                    if (currentRound() && stopOnGatewayYield(cause)) throw cause;
+                    // 未开启餐厅或不可访问，保持 restaurantOpened = false
+                }
+            }));
+        }
+    }
+    sortFriendsByRestaurant(friends);
     const dispatches = studyResult.ok
         ? (studyResult.data?.records || []).filter((d: any) => model.num(d.dispatch_id) > 0).map((d: any) => model.mapStudyDispatch(d, friends))
         : [];
@@ -315,4 +377,4 @@ async function getRestaurantTasksLive(): Promise<any> {
     });
 }
 
-module.exports = { getState, readSnapshot, getRestaurantCareerLive, getRestaurantBagLive, getRestaurantTasksLive };
+module.exports = { getState, readSnapshot, sortFriendsByRestaurant, getRestaurantCareerLive, getRestaurantBagLive, getRestaurantTasksLive };
