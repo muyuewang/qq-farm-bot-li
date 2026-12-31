@@ -673,7 +673,7 @@ async function runRestaurantAutomation(_automation?: any, _options: { manual?: b
             () => autoHire(auto, guard));
         let recalled = false;
         await runStep('召回已完成偷师', 'restaurant_auto_recall_study', auto.restaurant_auto_recall_study === true, async () => {
-            const result = await runRecall(snapshot, auto);
+            const result = await runRecall(snapshot, auto, guard);
             recalled = result.changed;
             return result;
         });

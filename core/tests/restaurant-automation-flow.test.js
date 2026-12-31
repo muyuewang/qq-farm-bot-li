@@ -51,6 +51,7 @@ function harness(overrides = {}) {
     };
     const inner = {
         './transport': transport, './model': model, './state': { readSnapshot: async () => snapshot },
+        './study-targets': require('../dist/services/restaurant/study-targets'),
         './auto-dishes': require('../dist/services/restaurant/auto-dishes'),
         '../../utils/network': network, '../../utils/utils': utils, '../ranch/context': context,
     };

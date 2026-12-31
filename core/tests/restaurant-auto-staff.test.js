@@ -64,11 +64,15 @@ function fixture() {
             writeJsonFileAtomic: (file, value) => files.set(file, structuredClone(value)),
         },
         '../../config/runtime-paths': { getDataFile: (...parts) => parts.join('/') },
+        '../../gameConfig/restaurant/RestaurantFurniture.json': require('../src/gameConfig/restaurant/RestaurantFurniture.json'),
+        'node:fs': require('node:fs'),
+        'node:path': require('node:path'),
         '../../utils/network': { getUserState: () => user },
         '../../utils/utils': { log() {}, getServerTimeSec: () => Math.floor(now / 1000) },
         './state': { readSnapshot: async () => null },
     };
     const model = modules['./model'] = load('model', modules);
+    modules['./study-targets'] = load('study-targets', modules);
     const work = { exists: true, employees: [], employ: { capacity: 2, slots: [{ role: 1, count: 0, max: 1 }] } };
     const restaurant = modules['./index'] = {
         async getRestaurantState(view) {

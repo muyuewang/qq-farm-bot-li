@@ -66,7 +66,7 @@ function fixture() {
         snapshot, auto, calls, quotes, replies, guard, setTime: m => { minute = m; },
         by: action => calls.filter(c => c.route === action).map(c => c.body),
         visit: () => runFriendPatrol(snapshot, auto), study: onAttempt => runStudy(snapshot, auto, guard, onAttempt),
-        recall: () => runRecall(snapshot, auto),
+        recall: () => runRecall(snapshot, auto, guard),
     };
 }
 
@@ -293,4 +293,57 @@ test('social: keep int64 GIDs exact and never broaden permissions when the cache
     await h.visit();
     await h.study();
     assert.equal(h.by('enterFriend').length, 1);
+});
+
+test('social: task robot restaurant is prioritized with host_type=1 and only its requested dish is chosen', async () => {
+    const h = fixture();
+    h.auto.restaurant_friend_gids = [];
+    h.snapshot.friends.push({ gid: '29309', name: '任务机器人' });
+    h.snapshot.tasks = [{
+        taskId: 500001, desc: '在好友 29309 的餐厅偷师『白开水』',
+        progress: 0, totalProgress: 1, isClaimed: false, isUnlocked: true,
+    }];
+    h.replies.studyCandidates = { candidates: [candidate(1901003, 15), candidate(1900001, 10)] };
+    h.replies.dispatchStudy = { dispatch_id: 8, preview: candidate(1900001, 10).preview };
+    const result = await h.study();
+    assert.equal(result.changed, true);
+    assert.deepEqual(h.by('enterFriend'), [{ host_gid: '29309', global_scene_id: 3, host_type: 1, reason: 2 }]);
+    assert.deepEqual(h.by('studyCandidates'), [{ host_gid: '29309', host_type: 1 }]);
+    assert.deepEqual(h.by('dispatchStudy'), [{ host_gid: '29309', dish_id: 1900001, host_type: 1 }]);
+    assert.deepEqual(h.by('leaveFriend'), [{ host_gid: '29309', global_scene_id: 3, host_type: 1 }]);
+});
+
+test('social: bot friend is auto-included in study with host_type=1 but patrol never enters robot restaurants', async () => {
+    const h = fixture();
+    const bot = { gid: '88', name: '机器人好友', avatarUrl: 'https://example.com/img_botHead1.png' };
+    h.snapshot.friends.push(bot);
+    h.auto.restaurant_friend_gids = ['88'];
+    await h.visit();
+    assert.equal(h.calls.length, 0, '巡查应跳过机器人餐厅');
+    h.auto.restaurant_friend_gids = [];
+    await h.study();
+    assert.deepEqual(h.by('enterFriend'), [{ host_gid: '88', global_scene_id: 3, host_type: 1, reason: 2 }]);
+    assert.ok(h.by('studyCandidates').every(body => body.host_type === 1));
+    assert.ok(h.by('dispatchStudy').every(body => body.host_type === 1));
+    assert.ok(h.by('leaveFriend').every(body => body.host_type === 1));
+});
+
+test('social: pending coin tuition is settled under budget guard on recall; diamond tuition waits for manual confirmation', async () => {
+    const h = fixture();
+    h.snapshot.studyDispatches = [{ dispatchId: '9', status: 2, tuition: { itemId: 1034, amount: 5, name: '美食金币' } }];
+    h.replies.recallStudy = Object.assign(Error('有待缴学费'), { code: 1054111 });
+    h.replies.payStudyTuition = { cost: { id: 1034, count: 5 }, gain_result: { gained_proficiency: 2, total_proficiency: 5 } };
+    const result = await h.recall();
+    assert.equal(result.changed, true);
+    assert.deepEqual(h.by('payStudyTuition'), [{ dispatch_id: '9' }]);
+    assert.deepEqual(h.quotes[0], { key: 'study-tuition:9', label: '结清偷师学费 #9', amount: 5, currency: 1034 });
+
+    const d = fixture();
+    d.snapshot.studyDispatches = [{ dispatchId: '10', status: 2, tuition: { itemId: 1004, amount: 8, name: '钻石' } }];
+    d.replies.recallStudy = Object.assign(Error('有待缴学费'), { code: 1054111 });
+    const skippedResult = await d.recall();
+    assert.equal(skippedResult.changed, false);
+    assert.match(skippedResult.detail, /需手动结清/);
+    assert.equal(d.by('payStudyTuition').length, 0);
+    assert.equal(d.quotes.length, 0);
 });

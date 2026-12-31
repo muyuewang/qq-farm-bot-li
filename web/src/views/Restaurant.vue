@@ -10,11 +10,13 @@ import RestaurantDecorRoom from '@/components/RestaurantDecorRoom.vue'
 import RestaurantTaskPanel from '@/components/RestaurantTaskPanel.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
 import RunLogCard from '@/components/RunLogCard.vue'
+import { useDiamondBalance } from '@/composables/useDiamondBalance'
 import catalogData from '@/data/restaurantCatalog.json'
 import { getPlatformLabel, useAccountStore } from '@/stores/account'
 import { useRestaurantStore, type RestaurantSection } from '@/stores/restaurant'
 import { useStatusStore } from '@/stores/status'
 import { useToastStore } from '@/stores/toast'
+import { resolveRestaurantCurrencyCounts } from '@/utils/restaurant-currency'
 
 interface SectionTab { key: RestaurantSection, label: string, icon: string, path: string }
 
@@ -146,16 +148,15 @@ const CURRENCY_DEFS = [
   { id: 1004, name: '钻石', icon: '/restaurant-assets/items/1004.png', emoji: '💎', duration: false },
   { id: 1035, name: '时钟', icon: '/restaurant-assets/items/1035.png', emoji: '⏱️', duration: true },
 ]
-const assetTiles = computed(() => CURRENCY_DEFS.map((item) => {
-  const bagItems = state.value?.bag?.allItems || state.value?.bag?.virtualItems || state.value?.bag?.items || []
-  const found = bagItems.find((entry: any) => Number(entry.itemId ?? entry.id) === item.id)
-  const count = Number(found?.count || 0)
-  return {
-    ...item,
-    count,
-    display: item.duration ? formatDurationSec(count) : fmt(count),
-  }
-}))
+const { diamond, refresh: refreshDiamond } = useDiamondBalance()
+const assetTiles = computed(() => resolveRestaurantCurrencyCounts(CURRENCY_DEFS, state.value?.bagError ? null : state.value?.bag ?? null, diamond.value).map(item => ({
+  ...item,
+  display: item.count === null ? '—' : item.duration ? formatDurationSec(item.count) : fmt(item.count),
+})))
+// 快照刷新时顺带刷新钻石（接口自带 30s 节流），余额与页面数据同步变化。
+watch(() => state.value?.fetchedAt, () => {
+  void refreshDiamond()
+})
 const mallBalances = computed(() => assetTiles.value.filter(item => item.id !== 1035))
 const opening = computed(() => state.value?.opening || null)
 const battlePass = computed(() => state.value?.battlePass || null)
@@ -423,9 +424,49 @@ const slotGroups = computed(() => {
     { key: 'side', label: '配餐', slots: slots.filter((slot: any) => slot.kind === 2) },
   ].filter(group => group.slots.length)
 })
-const activeDispatches = computed(() => (state.value?.studyDispatches || []).filter((d: any) => d.status === 1))
-const decorCatalogItems = computed(() => (state.value?.build?.items || []).filter((item: any) => decorTab.value === 'skin' ? !!item.isSkin : !item.isSkin))
-const buildItems = computed(() => decorCatalogItems.value.filter((item: any) => buildCategory.value === '全部' || item.category === buildCategory.value))
+const activeDispatches = computed(() => (state.value?.studyDispatches || []).filter((d: any) => [1, 2].includes(Number(d.status))))
+const decorCatalogItems = computed(() => {
+  const list = (state.value?.build?.items || []).filter((item: any) => decorTab.value === 'skin' ? !!item.isSkin : !item.isSkin)
+  if (decorTab.value !== 'skin')
+    return list
+  return [...list].sort((a: any, b: any) => (
+    Number(b.owned > 0) - Number(a.owned > 0)
+    || Number(!isBuildLocked(b)) - Number(!isBuildLocked(a))
+    || Number(a.furnitureTypeCode || 99) - Number(b.furnitureTypeCode || 99)
+    || Number(a.furnitureCfgId || 0) - Number(b.furnitureCfgId || 0)
+  ))
+})
+const SKIN_TYPE_ORDER = ['桌椅', '灶台', '出餐台', '地板', '墙纸', '门', '学艺台', '招牌', '地毯', '摆件', '墙饰']
+const decorFilterOptions = computed(() => {
+  const items = decorCatalogItems.value
+  if (decorTab.value === 'skin') {
+    const counts = new Map<string, number>()
+    for (const item of items) {
+      const t = String(item.furnitureType || item.category || '')
+      if (t) counts.set(t, (counts.get(t) || 0) + 1)
+    }
+    const ordered = [
+      ...SKIN_TYPE_ORDER.filter(t => (counts.get(t) || 0) > 0),
+      ...Array.from(counts.keys()).filter(t => !SKIN_TYPE_ORDER.includes(t)),
+    ]
+    return [
+      { key: '全部', label: '全部', count: items.length },
+      ...ordered.map(t => ({ key: t, label: t, count: counts.get(t) || 0 })),
+    ]
+  }
+  const baseCats = ['基础设施', '摆件', '墙饰', '地毯']
+  return [
+    { key: '全部', label: '全部', count: items.length },
+    ...baseCats.map(cat => ({ key: cat, label: cat, count: items.filter((i: any) => i.category === cat).length })),
+  ]
+})
+const buildItems = computed(() => decorCatalogItems.value.filter((item: any) => {
+  if (buildCategory.value === '全部')
+    return true
+  return decorTab.value === 'skin'
+    ? String(item.furnitureType || item.category || '') === buildCategory.value
+    : item.category === buildCategory.value
+}))
 const decorPercent = computed(() => {
   const decor = state.value?.decor
   if (!decor || !decor.nextLevelScore)
@@ -840,12 +881,27 @@ function productIcon(product: any): string {
   return product?.rewards?.[0]?.icon || ''
 }
 function recallStudy(d: any) {
+  const tuition = dispatchTuition(d)
+  if (tuition) {
+    if (tuition.itemId === 1004) {
+      if (typeof window !== 'undefined' && !window.confirm(`结清该偷师学费需消耗钻石 ×${tuition.amount}，确认支付并结算吗？`))
+        return
+      void act('payStudyTuition', { dispatchId: d.dispatchId, allowDiamond: true })
+      return
+    }
+    void act('payStudyTuition', { dispatchId: d.dispatchId })
+    return
+  }
   void act('recallStudy', { dispatchId: d.dispatchId })
 }
 function visitFriend(friend: any) {
   if (!friend?.gid)
     return
-  void act('visitFriend', { gid: friend.gid })
+  const hostType = Number(friend.hostType)
+  void act('visitFriend', {
+    gid: friend.gid,
+    ...(Number.isSafeInteger(hostType) ? { hostType } : {}),
+  })
 }
 function cleanFriend(friend: any) {
   if (!friend?.gid)
@@ -856,15 +912,39 @@ function dispatchStudy(candidate: any) {
   const gid = visit.value?.gid
   if (!gid)
     return
-  void act('dispatchStudy', { gid, recipeId: candidate.recipeId })
+  void act('dispatchStudy', {
+    gid,
+    recipeId: candidate.recipeId,
+    hostType: Number(visit.value?.hostType || 0),
+  })
 }
 function chooseFurniture(item: any) {
   selectedFurniture.value = item
   restaurant.clearLayoutPreview()
 }
 function isBuildLocked(item: any): boolean {
+  if (item?.isSkin && Number(item?.owned || 0) > 0)
+    return false
   return Number(item.unlockRestaurantLevel || 0) > Number(state.value?.info?.level || 0)
     || Number(item.unlockDecorLevel || 0) > Number(state.value?.decor?.level || 0)
+}
+function buildItemIconSrc(item: any): string {
+  const key = `build-${item.furnitureCfgId}`
+  const primary = String(item.furnitureIcon || '')
+  const fallback = String(item.fallbackIcon || '')
+  if (primary && !failedImages[key])
+    return primary
+  if (fallback && fallback !== primary && !failedImages[`${key}:fb`])
+    return fallback
+  return ''
+}
+function onBuildItemIconError(item: any) {
+  const key = `build-${item.furnitureCfgId}`
+  if (!failedImages[key]) {
+    failedImages[key] = true
+    return
+  }
+  failedImages[`${key}:fb`] = true
 }
 function lockText(item: any): string {
   const need: string[] = []
@@ -916,10 +996,28 @@ function dispatchRemaining(d: any): number {
   return Math.max(0, Number(d.durationSec || 0) - Number(d.elapsedSec || 0) - delta)
 }
 function dispatchProgress(d: any): number {
+  if (Number(d.status) === 2)
+    return 100
   const total = Number(d.durationSec || 0)
   if (!total)
     return 0
   return Math.min(100, Math.max(0, Math.round((total - dispatchRemaining(d)) / total * 100)))
+}
+function dispatchTuition(d: any): { itemId: number, name: string, amount: number } | null {
+  const t = d?.tuition
+  const amount = Number(t?.amount || 0)
+  const itemId = Number(t?.itemId || 0)
+  if (itemId <= 0 || amount <= 0)
+    return null
+  return { itemId, name: String(t?.name || `道具 ${itemId}`), amount }
+}
+function dispatchStatusText(d: any): string {
+  const tuition = dispatchTuition(d)
+  if (Number(d.status) === 2 && tuition)
+    return `待缴学费 ${tuition.name} ×${tuition.amount}`
+  if (Number(d.status) === 2)
+    return '已完成，待召回'
+  return `剩余 ${fmtRemaining(dispatchRemaining(d))}`
 }
 function researchRemaining(recipe: any): number {
   if (recipe.status !== 4)
@@ -1080,11 +1178,11 @@ function markImageFailed(key: string) {
               <img class="dish-icon dish-icon--sm" :src="d.dish.icon" :alt="d.dish.name" @error="markImageFailed(`study-${d.recipeId}`)">
               <div class="study-banner__body">
                 <b>在 {{ d.hostName }} 的餐厅偷师「<span class="rest-dish-name">{{ d.dish.name }}<span v-if="Number(d.dish.level) > 0" class="recipe-level-chip">Lv.{{ d.dish.level }}</span></span>」</b>
-                <div class="rest-muted-text">剩余 {{ fmtRemaining(dispatchRemaining(d)) }} · 已获得熟练度 {{ d.gainedMastery }}/{{ d.targetMastery }}</div>
+                <div class="rest-muted-text">{{ dispatchStatusText(d) }} · 已积累熟练度 {{ d.pendingMastery }}/{{ d.targetMastery }}</div>
                 <div class="decor-progress__bar"><div :style="{ width: `${dispatchProgress(d)}%` }" /></div>
               </div>
               <div class="study-banner__actions">
-                <NButton size="tiny" :loading="busy" @click="recallStudy(d)">召回</NButton>
+                <NButton size="tiny" :type="dispatchTuition(d) ? 'primary' : 'default'" :loading="busy" @click="recallStudy(d)">{{ dispatchTuition(d) ? '缴学费结算' : '召回' }}</NButton>
                 <NButton size="tiny" @click="detailDish = d.dish">查看</NButton>
               </div>
             </div>
@@ -1450,6 +1548,8 @@ function markImageFailed(key: string) {
             <RestaurantDecorRoom
               :placements="state.layout?.placements || []"
               :owned="state.build?.owned || []"
+              :covers="state.layout?.covers || []"
+              :layout-id="state.layout?.layoutId || 0"
               :expansion="state.expansion"
               :busy="busy"
               :layout-preview="layoutPreview"
@@ -1462,31 +1562,37 @@ function markImageFailed(key: string) {
             />
             <div class="filter-bar">
               <button
-                v-for="category in ['全部', '基础设施', '摆件', '墙饰', '地毯']"
-                :key="category"
+                v-for="opt in decorFilterOptions"
+                :key="opt.key"
                 type="button"
                 class="filter-chip"
-                :class="{ 'filter-chip--active': buildCategory === category }"
-                @click="buildCategory = category"
+                :class="{ 'filter-chip--active': buildCategory === opt.key }"
+                @click="buildCategory = opt.key"
               >
-                {{ category }}
-                <small>{{ category === '全部' ? decorCatalogItems.length : decorCatalogItems.filter((i: any) => i.category === category).length }}</small>
+                {{ opt.label }}
+                <small>{{ opt.count }}</small>
               </button>
             </div>
-            <div v-if="!buildItems.length" class="rest-empty">该分类暂无家具</div>
+            <div v-if="!buildItems.length" class="rest-empty">{{ decorTab === 'skin' ? '该分类暂无皮肤' : '该分类暂无家具' }}</div>
             <div v-else class="build-grid">
-              <div v-for="item in buildItems" :key="`${item.cfgId}:${item.furnitureCfgId}`" class="build-item" :class="{ 'build-item--selected': selectedFurniture?.cfgId === item.cfgId, 'build-item--locked': isBuildLocked(item) }">
+              <div v-for="item in buildItems" :key="`${item.cfgId}:${item.furnitureCfgId}`" class="build-item" :class="{ 'build-item--selected': selectedFurniture?.furnitureCfgId === item.furnitureCfgId && selectedFurniture?.cfgId === item.cfgId, 'build-item--locked': isBuildLocked(item) }">
                 <div class="build-item__icon">
-                  <img v-if="item.hasIcon && !failedImages[`build-${item.furnitureCfgId}`]" :src="item.furnitureIcon" :alt="item.name || item.furnitureType" loading="lazy" @error="failedImages[`build-${item.furnitureCfgId}`] = true">
+                  <img v-if="item.hasIcon && buildItemIconSrc(item)" :src="buildItemIconSrc(item)" :alt="item.name || item.furnitureType" loading="lazy" @error="onBuildItemIconError(item)">
                   <span v-else>🪑</span>
+                  <span v-if="item.iconFallback && item.skinTheme" class="build-item__theme">{{ item.skinTheme }}</span>
                 </div>
                 <div class="build-item__body">
                   <b>{{ item.name || item.furnitureType }} <small v-if="!item.name">#{{ item.furnitureCfgId }}</small></b>
-                  <div class="rest-muted-text">{{ item.category }} · {{ fmt(item.price) }} 美食金币</div>
-                  <div class="rest-muted-text">拥有 {{ item.owned }} / 上限 {{ item.limit }} · {{ item.isSkin ? '皮肤' : item.furnitureType }} · {{ isBuildLocked(item) ? lockText(item) : '已解锁' }}</div>
+                  <div class="rest-muted-text">
+                    {{ item.category }} · {{ item.isSkin && item.owned > 0 ? '已拥有' : `${fmt(item.price)} 美食金币` }}
+                  </div>
+                  <div class="rest-muted-text">
+                    <template v-if="item.isSkin">{{ item.furnitureType }}皮肤 · {{ item.owned > 0 ? '可直接使用' : (isBuildLocked(item) ? lockText(item) : '可购买换肤') }}</template>
+                    <template v-else>拥有 {{ item.owned }} / 上限 {{ item.limit }} · {{ item.furnitureType }} · {{ isBuildLocked(item) ? lockText(item) : '已解锁' }}</template>
+                  </div>
                 </div>
                 <NButton size="tiny" :disabled="isBuildLocked(item)" @click="chooseFurniture(item)">
-                  {{ isBuildLocked(item) ? lockText(item) : '摆放' }}
+                  {{ isBuildLocked(item) ? lockText(item) : (item.isSkin ? '换肤' : '摆放') }}
                 </NButton>
               </div>
             </div>
@@ -1512,11 +1618,11 @@ function markImageFailed(key: string) {
               <img class="dish-icon dish-icon--sm" :src="d.dish.icon" :alt="d.dish.name">
               <div class="study-banner__body">
                 <b>在 {{ d.hostName }} 的餐厅偷师「<span class="rest-dish-name">{{ d.dish.name }}<span v-if="Number(d.dish.level) > 0" class="recipe-level-chip">Lv.{{ d.dish.level }}</span></span>」</b>
-                <div class="rest-muted-text">剩余 {{ fmtRemaining(dispatchRemaining(d)) }} · 已获得熟练度 {{ d.gainedMastery }}/{{ d.targetMastery }}</div>
+                <div class="rest-muted-text">{{ dispatchStatusText(d) }} · 已积累熟练度 {{ d.pendingMastery }}/{{ d.targetMastery }}</div>
                 <div class="decor-progress__bar"><div :style="{ width: `${dispatchProgress(d)}%` }" /></div>
               </div>
               <div class="study-banner__actions">
-                <NButton size="tiny" :loading="busy" @click="recallStudy(d)">召回</NButton>
+                <NButton size="tiny" :type="dispatchTuition(d) ? 'primary' : 'default'" :loading="busy" @click="recallStudy(d)">{{ dispatchTuition(d) ? '缴学费结算' : '召回' }}</NButton>
                 <NButton size="tiny" @click="detailDish = d.dish">查看</NButton>
               </div>
             </div>

@@ -3,6 +3,7 @@ export {};
 const { rpc, inScene, error } = require('./transport');
 const { readSnapshot } = require('./state');
 const model = require('./model');
+const { activeStudyTaskTargets, isBotAvatarUrl } = require('./study-targets');
 const { log } = require('../../utils/utils');
 
 /**
@@ -39,6 +40,7 @@ const LABELS: Record<string, string> = {
     claimTask: '领取任务奖励',
     dispatchStudy: '派遣偷师',
     recallStudy: '召回偷师',
+    payStudyTuition: '结清偷师学费',
     visitFriend: '查看好友餐厅',
     previewLayout: '预览装修布局',
     saveLayout: '保存装修布局',
@@ -56,6 +58,39 @@ function intValue(value: any, label: string, min = 0, max = Number.MAX_SAFE_INTE
     const n = Number(value);
     if (!Number.isSafeInteger(n) || n < min || n > max) throw error('RESTAURANT_INVALID_INPUT', `${label}无效`);
     return n;
+}
+
+function hostTypeValue(value: any): number {
+    const n = Number(value ?? 0);
+    return Number.isSafeInteger(n) && n >= 0 && n <= 10 ? n : 0;
+}
+
+function errorCode(cause: any): number {
+    return Number(cause?.code) || Number(String(cause?.message || cause || '').match(/code=(\d+)/)?.[1] || 0);
+}
+
+function isBotFriendGid(gid: string): boolean {
+    try {
+        const match = model.mapFriends().find((f: any) => String(f?.gid || '') === gid);
+        return Boolean(match && isBotAvatarUrl(match.avatarUrl));
+    } catch {
+        return false;
+    }
+}
+
+/** 手动查看机器人好友或任务机器人时，自动识别为 host_type=1。 */
+async function resolveVisitHostType(payload: any, gid: string, probeTasks = true): Promise<number> {
+    if (Object.hasOwn(payload, 'hostType') || Object.hasOwn(payload, 'host_type')) {
+        const explicit = hostTypeValue(payload.hostType ?? payload.host_type);
+        if (explicit > 0) return explicit;
+    }
+    if (isBotFriendGid(gid)) return 1;
+    if (!probeTasks) return 0;
+    try {
+        const reply = await rpc('tasks', { global_scene_id: 3 });
+        if (activeStudyTaskTargets(model.mapTasks(reply)).some((target: any) => target.gid === gid)) return 1;
+    } catch { /* 任务读取失败不阻断普通好友查看 */ }
+    return 0;
 }
 
 function gidValue(value: any): string {
@@ -141,6 +176,13 @@ function normalizePlacementUpdates(raw: any, requireInstance = false): any[] {
         }
         return placed;
     });
+}
+
+function optionalLayoutId(payload: any): number {
+    const raw = payload?.layoutId ?? payload?.layout_id;
+    if (raw === undefined || raw === null || raw === '') return 0;
+    const n = Number(raw);
+    return Number.isSafeInteger(n) && n > 0 ? n : 0;
 }
 
 function normalizeLayoutChange(payload: any): { change: any, added: number, updated: number, removed: number } {
@@ -487,12 +529,38 @@ async function operate(action: string, input: any = {}): Promise<any> {
         case 'dispatchStudy': {
             const gid = gidValue(payload.gid ?? payload.hostGid ?? payload.host_gid);
             const recipeId = intValue(payload.recipeId ?? payload.recipe_id ?? payload.dishId ?? payload.dish_id, '菜谱', 1);
+            let hostType = await resolveVisitHostType(payload, gid, false);
+            const makeHost = (type: number) => ({
+                host_gid: gid,
+                global_scene_id: 3,
+                ...(type > 0 ? { host_type: type } : {}),
+            });
+            let host = makeHost(hostType);
+            try {
+                await rpc('enterFriend', { ...host, reason: 2 }, true);
+            } catch (cause: any) {
+                const code = errorCode(cause);
+                if (hostType === 0 && (code === 1000020 || code === 1054003)) {
+                    hostType = 1;
+                    host = makeHost(hostType);
+                    try {
+                        await rpc('enterFriend', { ...host, reason: 2 }, true);
+                    } catch (retryCause: any) {
+                        if (code === 1054003) throw cause;
+                        if (errorCode(retryCause) === 1000020) {
+                            throw error('RESTAURANT_FRIEND_UNREACHABLE', '该好友或系统 NPC 暂不支持进入餐厅（code=1000020）');
+                        }
+                        throw retryCause;
+                    }
+                } else if (code === 1000020) {
+                    throw error('RESTAURANT_FRIEND_UNREACHABLE', '该好友或系统 NPC 暂不支持进入餐厅（code=1000020）');
+                } else {
+                    throw cause;
+                }
+            }
             const request: any = { host_gid: gid, dish_id: recipeId };
-            const hostType = Number(payload.hostType ?? payload.host_type ?? 0);
-            if (Number.isSafeInteger(hostType) && hostType > 0) request.host_type = hostType;
+            if (hostType > 0) request.host_type = hostType;
             // 派遣偷师要求处于对方餐厅场景内；「查看餐厅」读取完即离场，因此这里独立进出对方场景。
-            const host = { host_gid: gid, global_scene_id: 3 };
-            await rpc('enterFriend', { ...host, reason: 2 }, true);
             let reply: any;
             let leaveError = '';
             try {
@@ -512,41 +580,115 @@ async function operate(action: string, input: any = {}): Promise<any> {
             completed = 1;
             break;
         }
+        case 'payStudyTuition':
         case 'recallStudy': {
             const value = payload.dispatchId ?? payload.dispatch_id;
             const dispatchId = String(value ?? '');
             if ((typeof value === 'number' && !Number.isSafeInteger(value)) ||
                 !/^[1-9]\d{0,18}$/.test(dispatchId) || BigInt(dispatchId) > 9223372036854775807n)
                 throw error('RESTAURANT_INVALID_INPUT', '偷师任务编号无效');
-            const reply = await rpc('recallStudy', { dispatch_id: dispatchId }, true);
-            const gain = reply.gain_result || {};
-            const gained = model.num(gain.gained_proficiency);
-            const total = model.num(gain.total_proficiency);
-            notice = `已召回偷师任务 #${dispatchId}${gained ? `，获得熟练度 +${gained}（当前 ${total}）` : ''}${gain.proficiency_full ? '，熟练度已满' : ''}`;
-            event = 'restaurant_study_recall';
-            completed = 1;
+            const isTuitionDue = (cause: any): boolean => {
+                const code = errorCode(cause);
+                return code === 1054111 || String(cause?.message || cause || '').includes('有待缴学费');
+            };
+            const settleByTuition = async (autoFallback: boolean) => {
+                try {
+                    const listReply = await rpc('studyDispatches');
+                    const match = (listReply?.records || []).find((r: any) => String(r?.dispatch_id ?? '') === dispatchId);
+                    const tuitionItem = match?.tuition;
+                    if (tuitionItem && model.num(tuitionItem.id) === 1004 && model.num(tuitionItem.count) > 0 && payload.allowDiamond !== true) {
+                        throw error('RESTAURANT_DIAMOND_PROTECTED', `结清偷师学费需消耗钻石 ×${model.num(tuitionItem.count)}，请确认后再结清`);
+                    }
+                } catch (cause: any) {
+                    if (cause?.code === 'RESTAURANT_DIAMOND_PROTECTED') throw cause;
+                    // 仅用于前置钻石保护；读取列表失败时不阻断非钻石结清
+                }
+                const payReply = await rpc('payStudyTuition', { dispatch_id: dispatchId }, true);
+                const cost = payReply?.cost && model.num(payReply.cost.id) > 0 && model.num(payReply.cost.count) > 0
+                    ? model.mapItemChanges([payReply.cost])[0] : null;
+                if (cost) costs = [cost];
+                const gain = payReply?.gain_result || {};
+                const gained = model.num(gain.gained_proficiency);
+                const total = model.num(gain.total_proficiency);
+                notice = `${autoFallback ? '已自动结清待缴学费并结算' : '已结清偷师学费'} #${dispatchId}${cost ? `（消耗 ${cost.name} ×${cost.amount}）` : ''}${gained ? `，获得熟练度 +${gained}（当前 ${total}）` : ''}${gain.proficiency_full ? '，熟练度已满' : ''}`;
+                event = 'restaurant_study_pay_tuition';
+                completed = 1;
+            };
+            if (action === 'payStudyTuition') {
+                await settleByTuition(false);
+                break;
+            }
+            try {
+                const reply = await rpc('recallStudy', { dispatch_id: dispatchId }, true);
+                const gain = reply.gain_result || {};
+                const gained = model.num(gain.gained_proficiency);
+                const total = model.num(gain.total_proficiency);
+                notice = `已召回偷师任务 #${dispatchId}${gained ? `，获得熟练度 +${gained}（当前 ${total}）` : ''}${gain.proficiency_full ? '，熟练度已满' : ''}`;
+                event = 'restaurant_study_recall';
+                completed = 1;
+            } catch (cause: any) {
+                if (!isTuitionDue(cause)) throw cause;
+                await settleByTuition(true);
+            }
             break;
         }
         case 'visitFriend': {
             const gid = gidValue(payload.gid);
-            await rpc('enterFriend', { host_gid: gid, global_scene_id: 3, reason: 2 }, true);
+            let hostType = await resolveVisitHostType(payload, gid);
+            const makeHost = (type: number) => ({
+                host_gid: gid,
+                global_scene_id: 3,
+                ...(type > 0 ? { host_type: type } : {}),
+            });
+            let host = makeHost(hostType);
+            try {
+                await rpc('enterFriend', { ...host, reason: 2 }, true);
+            } catch (cause: any) {
+                const code = errorCode(cause);
+                if (code !== 1000020 && code !== 1054003) throw cause;
+                if (hostType === 0) {
+                    hostType = 1;
+                    host = makeHost(hostType);
+                    try {
+                        await rpc('enterFriend', { ...host, reason: 2 }, true);
+                    } catch (retryCause: any) {
+                        // 首次 1054003（餐厅未创建）且按机器人重试仍失败时保留原始错误；1000020 则给出友好提示。
+                        if (code === 1054003) throw cause;
+                        if (errorCode(retryCause) === 1000020) {
+                            throw error('RESTAURANT_FRIEND_UNREACHABLE', '该好友或系统 NPC 暂不支持进入餐厅（code=1000020）');
+                        }
+                        throw retryCause;
+                    }
+                } else if (code === 1000020) {
+                    throw error('RESTAURANT_FRIEND_UNREACHABLE', '该好友或系统 NPC 暂不支持进入餐厅（code=1000020）');
+                } else {
+                    throw cause;
+                }
+            }
             let viewReply: any = null;
             let candidateReply: any = null;
             let leaveError = '';
             try {
-                viewReply = await rpc('visitorView', { host_gid: gid });
+                viewReply = await rpc('visitorView', {
+                    host_gid: gid,
+                    ...(hostType > 0 ? { host_type: hostType } : {}),
+                });
                 try {
-                    candidateReply = await rpc('studyCandidates', { host_gid: gid });
+                    candidateReply = await rpc('studyCandidates', {
+                        host_gid: gid,
+                        ...(hostType > 0 ? { host_type: hostType } : {}),
+                    });
                 } catch { /* 好友可能未开放偷师或没有可偷菜谱 */ }
             } finally {
                 try {
-                    await rpc('leaveFriend', { host_gid: gid, global_scene_id: 3 }, true);
+                    await rpc('leaveFriend', host, true);
                 } catch (cause: any) {
                     leaveError = String(cause?.message || cause || '离开好友餐厅失败');
                 }
             }
             visit = {
                 gid,
+                hostType,
                 ...model.mapVisitor(viewReply?.restaurant),
                 studyCandidates: model.mapStudyCandidates(candidateReply),
             };
@@ -555,13 +697,51 @@ async function operate(action: string, input: any = {}): Promise<any> {
         }
         case 'previewLayout': {
             const normalized = normalizeLayoutChange(payload);
-            const reply = await rpc('previewLayout', { change: normalized.change }, true);
+            const layoutId = optionalLayoutId(payload);
+            const req: any = { change: normalized.change };
+            if (layoutId > 0) req.layout_id = layoutId;
+            const reply = await rpc('previewLayout', req, true);
             layoutPreview = model.mapLayoutPreview(reply);
             return { status: 'confirmed', layoutPreview, notice: '已计算装修评分与消耗', refreshRequired: false };
         }
         case 'saveLayout': {
             const normalized = normalizeLayoutChange(payload);
-            const reply = await rpc('saveLayout', { change: normalized.change }, true);
+            const layoutId = optionalLayoutId(payload);
+            const req: any = { change: normalized.change };
+            if (layoutId > 0) req.layout_id = layoutId;
+            // 官方 SaveLayout 要求服务端先存在与当前布局版本及本次变更一致的预览记录，
+            // 未预览直接保存或预览过期/版本变更会报「缺少有效预览或版本不匹配，需重新预览后保存」。
+            // 在同一场景会话内先执行一次 PreviewSaveLayout，再提交 SaveLayout。
+            const previewReply = await rpc('previewLayout', req, true);
+            layoutPreview = model.mapLayoutPreview(previewReply);
+            const previewCosts = Array.isArray(layoutPreview?.costs) ? layoutPreview.costs : [];
+            const diamondCost = previewCosts.reduce((sum: number, item: any) => (
+                Number(item?.itemId) === 1004 ? sum + Math.abs(Number(item?.amount || 0)) : sum
+            ), 0);
+            if (diamondCost > 0 && payload.allowDiamond !== true) {
+                throw error('RESTAURANT_DIAMOND_PROTECTED', `本次装修需消耗钻石 ×${diamondCost}，请先预览确认后再保存`);
+            }
+            if (Array.isArray(payload.expectedCosts)) {
+                const expectedMap = new Map<number, number>();
+                for (const item of payload.expectedCosts) {
+                    const id = Number(item?.itemId ?? item?.id ?? 0);
+                    const amount = Math.abs(Number(item?.amount ?? item?.count ?? 0));
+                    if (id > 0) expectedMap.set(id, (expectedMap.get(id) || 0) + amount);
+                }
+                for (const item of previewCosts) {
+                    const id = Number(item?.itemId || 0);
+                    const actual = Math.abs(Number(item?.amount || 0));
+                    const expected = expectedMap.get(id) || 0;
+                    if (id > 0 && actual > expected) {
+                        throw error('RESTAURANT_PRICE_CHANGED', `装修消耗已变化（${item.name} ×${actual}），请重新预览后保存`);
+                    }
+                }
+            }
+            const saveReq: any = { change: normalized.change };
+            if (layoutId > 0) saveReq.layout_id = layoutId;
+            const layoutName = String(payload.name ?? '').trim();
+            if (layoutName) saveReq.name = layoutName;
+            const reply = await rpc('saveLayout', saveReq, true);
             costs = model.mapItemChanges(reply?.costs || []);
             const moved = normalized.updated + normalized.added;
             notice = `装修已保存：${moved} 件家具${normalized.removed ? `，回收 ${normalized.removed} 件` : ''}${costs.length ? `，消耗 ${costText(costs)}` : ''}`;
