@@ -57,16 +57,17 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     }
 
     const friends = model.mapFriends();
-    const needRecipes = view === 'overview' || view === 'recipes' || (view === 'personal' && knownCuisineId === null);
-    const needEmploy = view === 'work';
-    const needFriendDirectory = view === 'friends' || view === 'warehouse';
+    const full = view === 'all' || view === 'friends';
+    const needRecipes = full || view === 'overview' || view === 'recipes' || (view === 'personal' && knownCuisineId === null);
+    const needEmploy = full || view === 'work';
+    const needFriendDirectory = full || view === 'friends' || view === 'warehouse';
     // 自动召回后会直接读取 recipes 视图续偷，定向任务目标必须随快照一起刷新。
-    const needTasks = view === 'overview' || view === 'personal' || view === 'recipes';
-    const needStudy = view === 'overview' || view === 'recipes';
-    const needBag = view === 'overview' || view === 'recipes' || view === 'personal' || view === 'decor' || view === 'mall' || view === 'warehouse';
-    const needBuild = view === 'personal' || view === 'decor';
-    const needMall = view === 'mall';
-    const needActivities = view === 'activity' || view === 'opening' || view === 'battlePass';
+    const needTasks = full || view === 'overview' || view === 'personal' || view === 'recipes';
+    const needStudy = full || view === 'overview' || view === 'recipes';
+    const needBag = full || view === 'overview' || view === 'recipes' || view === 'personal' || view === 'decor' || view === 'mall' || view === 'warehouse';
+    const needBuild = full || view === 'personal' || view === 'decor';
+    const needMall = full || view === 'mall';
+    const needActivities = full || view === 'activity' || view === 'opening' || view === 'battlePass';
 
     const recipeResult = needRecipes ? await optional('菜谱进度', () => rpc('recipeAll')) : { ok: true, data: null };
     const employResult = needEmploy ? await optional('员工概览', () => rpc('employOverview')) : { ok: true, data: null };
@@ -85,8 +86,8 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     }
     const buildResult = needBuild ? await optional('装修仓库', () => rpc('buildInventory')) : { ok: true, data: null };
     const limitResult = needBuild ? await optional('装修上限', () => rpc('furnitureLimits')) : { ok: true, data: null };
-    const learnersResult = view === 'personal' ? await optional('偷师收益', () => rpc('hostLearners')) : { ok: true, data: null };
-    const careerResult = view === 'personal'
+    const learnersResult = full || view === 'personal' ? await optional('偷师收益', () => rpc('hostLearners')) : { ok: true, data: null };
+    const careerResult = full || view === 'personal'
         ? await optional('餐厅生涯', () => getRestaurantCareerInfo(getUserState().gid))
         : { ok: true, data: null };
     const activityResult = needActivities ? await optional('餐厅活动', () => rpc('activityList', { game_scene_id: 3 })) : { ok: true, data: null };

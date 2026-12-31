@@ -362,7 +362,10 @@ async function confirmUseItem() {
     if (result) {
       useTargetItem.value = null
       useTargetGid.value = ''
-      await loadLiveBag()
+      if (result.snapshot?.bag)
+        liveBag.value = result.snapshot.bag
+      else
+        await loadLiveBag()
     }
   }
   finally {
@@ -376,8 +379,12 @@ async function useWarehouseItem(item: any) {
     return
   }
   const result = await act('useItem', { itemId: Number(item.itemId), count: 1 })
-  if (result)
-    await loadLiveBag()
+  if (result) {
+    if (result.snapshot?.bag)
+      liveBag.value = result.snapshot.bag
+    else
+      await loadLiveBag()
+  }
 }
 const careerDecorPercent = computed(() => {
   const c = career.value
@@ -794,19 +801,19 @@ const filteredRecipes = computed(() => completedRecipes.value.filter((recipe: an
   return true
 }))
 
-watch(
-  () => [currentAccountId.value, activeSection.value] as const,
-  ([accountId, view]) => {
-    if (!accountId)
-      return
-    void restaurant.load(String(accountId), view)
-    if (activeSection.value === 'personal')
-      void loadLiveCareer()
-    if (activeSection.value === 'warehouse')
-      void loadLiveBag()
-  },
-  { immediate: true },
-)
+let friendsLoadedFor = ''
+watch(currentAccountId, (accountId) => {
+  friendsLoadedFor = ''
+  if (accountId)
+    void restaurant.load(String(accountId), 'all')
+}, { immediate: true })
+watch(activeSection, (view) => {
+  const accountId = String(currentAccountId.value || '')
+  if (!accountId || view !== 'friends' || friendsLoadedFor === accountId)
+    return
+  friendsLoadedFor = accountId
+  void restaurant.load(accountId, 'friends')
+})
 
 watch(state, (next) => {
   if (!next)

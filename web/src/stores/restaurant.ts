@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import api, { getApiErrorMessage } from '@/api'
 
-export type RestaurantSection = 'overview' | 'activity' | 'opening' | 'battlePass' | 'tasks' | 'personal' | 'myTasks' | 'decor' | 'recipes' | 'warehouse' | 'work' | 'friends' | 'mall'
+export type RestaurantSection = 'all' | 'overview' | 'activity' | 'opening' | 'battlePass' | 'tasks' | 'personal' | 'myTasks' | 'decor' | 'recipes' | 'warehouse' | 'work' | 'friends' | 'mall'
 
 export interface RestaurantOperationResult {
   status: 'confirmed' | 'skipped'
@@ -98,7 +98,7 @@ export const useRestaurantStore = defineStore('restaurant', () => {
     error.value = ''
     notice.value = ''
     try {
-      const response = await api.post(`/api/restaurant/${action}`, { ...input, view: lastView }, {
+      const response = await api.post(`/api/restaurant/${action}`, { ...input, view: 'all' }, {
         headers: { 'x-account-id': accountId },
         timeout: 45000,
         skipErrorToast: true,
