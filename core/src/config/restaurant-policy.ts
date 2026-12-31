@@ -1,9 +1,14 @@
 export function normalizeOption(key: string, value: unknown, current: any): any {
     const n = typeof value === 'number' ? value : typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : NaN;
     const integer = (min: number, max: number) => Number.isSafeInteger(n) && n >= min && n <= max ? n : current;
+    const limitNumbers = new Set([
+        'restaurant_max_actions', 'restaurant_max_seconds', 'restaurant_restock_threshold', 'restaurant_restock_target',
+        'restaurant_coin_reserve', 'restaurant_coin_limit', 'restaurant_coin_daily',
+        'restaurant_voucher_daily', 'restaurant_diamond_daily', 'restaurant_voucher_reserve', 'restaurant_diamond_reserve',
+    ]);
+    if (limitNumbers.has(key)) return require('./restaurant-automation').normalizeRestaurantNumber(key, value);
     switch (key) {
     case 'restaurant_interval_minutes': return integer(1, 60);
-    case 'restaurant_restock_threshold': return integer(0, 100);
     case 'restaurant_restock_count': return integer(0, 9999);
     case 'restaurant_auto_buy_takeout_count':
     case 'restaurant_auto_buy_takeout_voucher_count':
@@ -22,6 +27,7 @@ export function normalizeOption(key: string, value: unknown, current: any): any 
         return Array.isArray(value) ? [...new Set(value.filter(role => [1, 2, 3].includes(role)))] : current;
     case 'restaurant_friend_gids':
     case 'restaurant_friend_blacklist':
+    case 'restaurant_decor_gift_gids':
         return Array.isArray(value) && value.length <= 100 && value.every(id =>
             typeof id === 'string' && /^[1-9]\d{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n)
             ? [...new Set(value)] : current;

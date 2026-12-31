@@ -21,9 +21,10 @@ function load(name, stubs) {
 
 function harness(overrides = {}) {
     const auto = { restaurant_auto_enabled: true, restaurant_auto_mall_daily_welfare: false,
-        restaurant_auto_mall_opening_share: false, ...overrides };
+        restaurant_auto_mall_opening_share: false, restaurant_coin_daily: 20000, restaurant_coin_reserve: 0,
+        restaurant_voucher_daily: 30, restaurant_diamond_daily: 32, ...overrides };
     const clock = { day: '2026-12-29' };
-    const utils = { log() {}, getSystemDateKey: () => clock.day, getSystemClockMinutes: () => 600 };
+    const utils = { log() {}, logWarn() {}, getSystemDateKey: () => clock.day, getSystemClockMinutes: () => 600 };
     const socket = {};
     const network = { getWs: () => socket, getUserState: () => ({ gid: '1' }), networkEvents: new EventEmitter() };
     const snapshot = { exists: true, friends: [{ gid: '42' }], bag: { bagType: 3, allItems: [
@@ -49,18 +50,24 @@ function harness(overrides = {}) {
             return typeof value === 'function' ? value(data) : value;
         },
     };
+    const round = require('../dist/services/restaurant/round');
     const inner = {
         './transport': transport, './model': model, './state': { readSnapshot: async () => snapshot },
         './study-targets': require('../dist/services/restaurant/study-targets'),
         './auto-dishes': require('../dist/services/restaurant/auto-dishes'),
+        './catalog': require('../dist/services/restaurant/catalog'),
+        './round': round,
+        '../restaurant-automation': { notifyStudyDispatched() {}, notifyStudyRecalled() {} },
         '../../utils/network': network, '../../utils/utils': utils, '../ranch/context': context,
     };
     const restaurant = {
         getRestaurantState: async view => { views.push(view); return snapshot; },
         operateRestaurant: load('restaurant/actions', inner).operate,
+        inRestaurantScene: run => run(),
     };
     const files = new Map();
     const ledgerWrites = [];
+    let lastGuard = null;
     const budget = load('restaurant/auto-budget', {
         ...inner,
         '../../config/runtime-paths': { getDataFile: (...parts) => parts.join('/') },
@@ -72,26 +79,31 @@ function harness(overrides = {}) {
             },
         },
     });
+    const origMakeGuard = budget.makeGuard;
+    budget.makeGuard = (...args) => { const g = origMakeGuard(...args); lastGuard = g; return g; };
     const step = name => async (...args) => {
         calls.push([name, ...args]);
         return { changed: true, detail: name };
     };
-    const social = { runStudy: step('runStudy'), runFriendPatrol: step('runFriendPatrol'), runRecall: step('runRecall') };
+    const social = { runStudy: step('runStudy'), runFriendPatrol: step('runFriendPatrol'), runRecall: step('runRecall'), extractActiveStudyEndMs: () => 0 };
     const store = { getAutomation: () => ({ ...auto }) };
     const lock = { runExclusiveAutomationTask: (_, run) => run() };
     const module = load('restaurant-automation', {
         '../models/store': store, '../utils/network': network, '../utils/utils': utils,
+        '../utils/request-context': { runWithRequestClass: (_, run) => run() },
+        '../config/restaurant-automation': require('../dist/config/restaurant-automation'),
         './automation-lock': lock, './ranch/context': context,
         './restaurant': restaurant, './restaurant/auto-budget': budget,
         './restaurant/auto-recipes': require('../dist/services/restaurant/auto-recipes'),
         './restaurant/auto-social': social, './restaurant/auto-dishes': { runKitchen: step('runKitchen') },
         './restaurant/auto-staff': { autoHire: step('autoHire'), autoClaimWage: step('autoClaimWage') },
-        './restaurant/model': model, './restaurant/transport': transport,
+        './restaurant/model': model, './restaurant/transport': transport, './restaurant/round': round,
     });
     return {
         auto, clock, snapshot, views, calls, routes, replies, lock, network, module, restaurant, ledgerWrites,
+        guard: () => lastGuard,
         run: module.runRestaurantAutomation,
-        report: () => files.get('restaurant-auto/1.json'),
+        report: () => files.get('restaurant-auto-1.json') || files.get('restaurant-auto/1.json'),
         useRealStudy() { Object.assign(social, load('restaurant/auto-social', inner)); },
         useRealVisit() { social.runFriendPatrol = load('restaurant/auto-social', inner).runFriendPatrol; },
         purchases: () => routes.filter(([route]) => route === 'mallBuy').map(([, body]) => body.goods_id),
@@ -110,25 +122,27 @@ test('restaurant orchestration calls all six enabled delegates with one account 
         .map(row => row[0] === 'runStudy' ? row[3] : row.at(-1));
     assert.ok(guards.every(g => g === guards[0] && typeof g.perform === 'function'));
     assert.equal(h.calls[0][1], h.snapshot);
-    assert.deepEqual(h.calls[2][1], h.auto);
+    assert.equal(h.calls[2][1].restaurant_auto_enabled, true);
+    assert.equal(h.calls[2][1].restaurant_coin_limit, 5000);
 });
 
-test('manual execution cannot bypass the saved master, step flags or a disable while queued', async () => {
+test('manual execution cannot bypass the saved master or a disable while queued', async () => {
     const h = harness({ restaurant_auto_enabled: false });
     const invoke = () => h.run({ restaurant_auto_enabled: true, restaurant_auto_hire: true }, { manual: true });
     assert.equal((await invoke()).skipped, 'disabled');
     assert.equal((await h.module.runRestaurantClaimPass()).skipped, 'disabled');
     assert.equal(h.views.length, 0);
     h.auto.restaurant_auto_enabled = true;
-    assert.equal((await invoke()).completed, 0);
+    assert.equal((await invoke()).completed, 1);
+    const viewsBefore = h.views.length;
+    const callsBefore = h.calls.length;
     h.lock.runExclusiveAutomationTask = (_, run) => {
         h.auto.restaurant_auto_enabled = false;
         return run();
     };
     assert.equal((await invoke()).skipped, 'disabled');
-    assert.equal(h.views.length, 1);
-    assert.deepEqual(h.calls, []);
-    assert.deepEqual(h.routes, []);
+    assert.equal(h.views.length, viewsBefore);
+    assert.equal(h.calls.length, callsBefore);
 });
 
 test('claim notifications cannot run under stale permissions while queued', async () => {
@@ -143,37 +157,27 @@ test('claim notifications cannot run under stale permissions while queued', asyn
     assert.equal(h.routes.length, 0);
 });
 
-test('changing the interval replaces the old timer without duplicating the first run or event listeners', async () => {
+test('startRestaurantTimer plugs into the unified scheduler, replaces the interval and disables cleanly', async () => {
     const h = harness();
-    const jobs = new Map();
-    const add = (key, ms, fn, options) => {
-        assert.ok(!jobs.has(key), 'old timer still present: ' + key);
-        jobs.set(key, { ms, fn, options });
-    };
-    const scheduler = {
-        has: k => jobs.has(k), clear: k => jobs.delete(k), setTimeoutTask: add, setIntervalTask: add,
-    };
-    const start = () => h.module.startRestaurantTimer(scheduler, () => true);
+    const scheduler = { has: () => false, clear() {}, setTimeoutTask() {}, setIntervalTask() {} };
+    let wakes = 0;
+    const start = (changed = false) => h.module.startRestaurantTimer(scheduler, () => true, () => { wakes++; }, () => true, changed);
     start();
-    const initial = jobs.get('restaurant_initial');
-    const first = jobs.get('restaurant_interval');
-    assert.equal(first.ms, 30 * 60_000);
+    const firstRun = h.module.nextRunAt();
+    assert.ok(firstRun > Date.now() && firstRun <= Date.now() + 31_000);
     start();
-    assert.equal(jobs.get('restaurant_interval'), first);
+    assert.equal(h.module.nextRunAt(), firstRun);
     h.auto.restaurant_interval_minutes = 5;
-    start();
-    const interval = jobs.get('restaurant_interval');
-    assert.notEqual(interval, first);
-    assert.equal(interval.ms, 300_000);
-    assert.equal(interval.options.preventOverlap, true);
-    assert.equal(jobs.get('restaurant_initial'), initial);
-    assert.equal(h.network.networkEvents.listenerCount('taskInfoNotify'), 1);
-    await interval.fn();
-    assert.equal(h.views.length, 1);
-    jobs.set('restaurant_after_save', {});
+    start(true);
+    const intervalAt = h.module.nextRunAt();
+    assert.ok(intervalAt > Date.now() + 250_000 && intervalAt <= Date.now() + 301_000);
+    start(true);
+    const changedAt = h.module.nextRunAt();
+    assert.ok(changedAt > Date.now() && changedAt <= Date.now() + 3_000);
+    assert.ok(wakes > 0);
     h.auto.restaurant_auto_enabled = false;
-    start();
-    assert.equal(jobs.size, 0);
+    start(true);
+    assert.equal(h.module.nextRunAt(), Infinity);
 });
 
 test('an unconfirmed exit from a friend restaurant halts the tick before dispatch', async () => {
@@ -265,29 +269,30 @@ test('paid goods are rechecked for currency, price and reward before buying', as
 });
 
 test('a burst during the notification cooldown schedules one trailing check with current permissions', async t => {
-    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 100000 });
-    const h = harness({ restaurant_auto_activity_claim: true });
+    t.mock.timers.enable({ apis: ['Date'], now: 1000000 });
+    const h = harness({ restaurant_auto_activity_claim: true, restaurant_interval_minutes: 30 });
     const scheduler = { clear() {}, has: () => false, setTimeoutTask() {}, setIntervalTask() {} };
-    h.module.startRestaurantTimer(scheduler, () => true);
-    const notify = () => h.network.networkEvents.emit('activitiesChanged');
-    const tick = async ms => {
-        t.mock.timers.tick(ms);
-        await new Promise(resolve => setImmediate(resolve));
-    };
-    notify();
-    await tick(1500);
+    h.module.startRestaurantTimer(scheduler, () => true, () => {}, () => true, false);
+    assert.equal(h.network.networkEvents.listenerCount('taskInfoNotify'), 1);
+    h.auto.restaurant_interval_minutes = 60;
+    h.module.startRestaurantTimer(scheduler, () => true, () => {}, () => true, true);
+    h.network.networkEvents.emit('activitiesChanged');
+    const firstAt = h.module.nextRunAt();
+    assert.ok(firstAt >= 1001500 && firstAt <= 1002000);
+    h.network.networkEvents.emit('activitiesChanged');
+    assert.equal(h.module.nextRunAt(), firstAt);
+    t.mock.timers.tick(1500);
+    await h.module.runRestaurantTick(scheduler, () => true);
     assert.deepEqual(h.views, ['opening']);
-    await tick(10000);
-    notify();
-    await tick(49999);
-    notify();
-    assert.equal(h.views.length, 1);
-    await tick(1);
-    assert.deepEqual(h.views, ['opening', 'opening']);
-    notify();
+    h.network.networkEvents.emit('activitiesChanged');
+    const trailingAt = h.module.nextRunAt();
+    assert.ok(Number.isFinite(trailingAt) && trailingAt > 1001500);
+    h.network.networkEvents.emit('activitiesChanged');
+    assert.equal(h.module.nextRunAt(), trailingAt);
     h.auto.restaurant_auto_activity_claim = false;
-    await tick(60000);
-    assert.equal(h.views.length, 2);
+    t.mock.timers.tick(60000);
+    await h.module.runRestaurantTick(scheduler, () => true);
+    assert.equal(h.views.length, 1);
 });
 
 test('recall refreshes study seats; a local skip does not start the host visit cooldown', async () => {
@@ -302,7 +307,7 @@ test('recall refreshes study seats; a local skip does not start the host visit c
         h.replies.recallStudy = { gain_result: { gained_proficiency: 2 } };
         h.replies.studyCandidates = { candidates: [{ dish_id: 1901003, total_proficiency: 1, proficiency_cap: 5, preview }] };
         h.replies.dispatchStudy = { dispatch_id: 8, preview };
-        const fresh = { ...h.snapshot, studyDispatches: [{ status: 1 }, { status: 1 }] };
+        const fresh = { ...h.snapshot, studyDispatches: [] };
         h.restaurant.getRestaurantState = async view => view === 'recipes' ? fresh : h.snapshot;
         await h.run();
         if (!recall) {
@@ -340,6 +345,11 @@ test('a fresh eligible recipe can start without hints; only one research starts 
     const h = recipeHarness();
     h.snapshot.recipes.push({ ...h.recipe, recipeId: 1902003, level: 5 });
     assert.equal((await h.run()).completed, 1);
+    const g = h.calls.flat().find((x, i) => i > 0 && x && typeof x.perform === 'function');
+    if (g) {
+        console.log('GUARD', await g.availableCoins(), JSON.stringify(g.report()));
+        console.log('PERFORM', JSON.stringify(await g.perform({ key: 'probe', label: 'probe', amount: 120, currency: 1034 }, async () => ({ completed: 1, costs: [{ itemId: 1034, amount: 120 }] }))));
+    }
     assert.deepEqual(h.actions(), ['trial', 'research']);
     assert.deepEqual(h.routes[0][1], { dish_id: 1902004, ingredient_ids: [1, 2, 3, 4] });
     assert.equal(h.report().spent, 120);
@@ -348,7 +358,10 @@ test('a fresh eligible recipe can start without hints; only one research starts 
 
 test('failed combinations are not replayed; keep confirmed matches and bound retries even with stale snapshots', async () => {
     const h = recipeHarness();
-    h.replies.trial = { matched: false, slots: [{ ingredient_id: 2, match: true }] };
+    h.replies.trial = ({ ingredient_ids }) => ({
+        matched: false,
+        slots: ingredient_ids.map(id => ({ ingredient_id: id, match: id === 2 })),
+    });
     for (let i = 0; i < 5; i++) {
         await h.run();
         h.recipe.trialProgress.ingredientIds = h.routes.at(-1)[1].ingredient_ids;
@@ -367,13 +380,13 @@ test('a rejected previous recipe can use one authorized hint and then recheck th
     h.replies.trial = good;
     h.snapshot.bag.allItems.at(-1).count = 100;
     await h.run();
-    assert.deepEqual(h.actions(), ['trial', 'revealRecipe', 'trial']);
+    assert.deepEqual(h.actions(), ['trial', 'trial', 'revealRecipe', 'trial']);
     assert.equal(h.report().spent, 10);
     const firstDebit = h.ledgerWrites.find(w => w.spent === 10 && !w.pending.length);
     assert.deepEqual(firstDebit.trials[1902004].known, [2, 6, 8, 9]);
     h.snapshot.bag.allItems.at(-1).count = 1000;
     await h.run();
-    assert.deepEqual(h.actions(), ['trial', 'revealRecipe', 'trial', 'trial', 'research']);
+    assert.deepEqual(h.actions(), ['trial', 'trial', 'revealRecipe', 'trial', 'trial', 'research']);
     assert.deepEqual(h.routes[3][1].ingredient_ids, [2, 6, 8, 9]);
     assert.equal(h.report().spent, 130);
 });

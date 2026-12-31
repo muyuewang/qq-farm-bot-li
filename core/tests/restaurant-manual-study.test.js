@@ -24,7 +24,7 @@ function loadActions(handlers) {
                 };
             }
             if (request === './state') return { readSnapshot: async () => ({}) };
-            if (request === '../../utils/utils') return { log: () => {} };
+            if (request === '../../utils/utils') return { log: () => {}, logWarn: () => {} };
         }
         return originalLoad.apply(this, arguments);
     };

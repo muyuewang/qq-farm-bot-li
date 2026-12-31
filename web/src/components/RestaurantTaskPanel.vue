@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { NButton } from 'naive-ui/es/button'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import api, { getApiErrorMessage } from '@/api'
@@ -19,17 +18,28 @@ const error = ref('')
 const nowMs = ref(Date.now())
 
 const ITEM_META: Record<string, { name: string, icon: string, tone: string }> = {
+  1001: { name: '金币', icon: '/restaurant-assets/items/1001.png', tone: 'gold' },
   1004: { name: '钻石', icon: '/restaurant-assets/items/1004.png', tone: 'blue' },
   1034: { name: '美食金币', icon: '/restaurant-assets/items/1034.png', tone: 'gold' },
   1035: { name: '时钟', icon: '/restaurant-assets/items/1035.png', tone: 'purple' },
   1036: { name: '厨神券', icon: '/restaurant-assets/items/1036.png', tone: 'green' },
-  1061: { name: '爆单积分', icon: '', tone: 'sky' },
+  1060: { name: '爆单计划礼券', icon: '/restaurant-assets/items/1060.svg', tone: 'amber' },
+  1061: { name: '爆单积分', icon: '/restaurant-assets/items/1061.svg', tone: 'sky' },
   1104: { name: '餐厅经验', icon: '/restaurant-assets/items/1104.png', tone: 'amber' },
   6001: { name: '餐厅经验', icon: '/restaurant-assets/items/1104.png', tone: 'amber' },
+  6020: { name: '摸鱼牌', icon: '/restaurant-assets/items/6020.png', tone: 'pink' },
+  6021: { name: '大麦', icon: '/restaurant-assets/items/6021.png', tone: 'amber' },
+  6022: { name: '满堂红', icon: '/restaurant-assets/items/6022.png', tone: 'pink' },
+  6023: { name: '彩蝶迎宾', icon: '/restaurant-assets/items/6023.png', tone: 'purple' },
   80041: { name: '小份外卖', icon: '/restaurant-assets/items/80041.png', tone: 'orange' },
-  6020: { name: '餐厅装饰', icon: '/restaurant-assets/items/6020.png', tone: 'pink' },
-  390001: { name: '惊喜道具', icon: '/restaurant-assets/items/390001.png', tone: 'pink' },
-  390004: { name: '惊喜道具', icon: '/restaurant-assets/items/390004.png', tone: 'pink' },
+  80042: { name: '中份外卖', icon: '/restaurant-assets/items/80042.png', tone: 'orange' },
+  80043: { name: '大份外卖', icon: '/restaurant-assets/items/80043.png', tone: 'orange' },
+  390001: { name: '餐厅垃圾', icon: '/restaurant-assets/items/390001.png', tone: 'pink' },
+  390002: { name: '钱包', icon: '/restaurant-assets/items/390002.png', tone: 'amber' },
+  390003: { name: '手机', icon: '/restaurant-assets/items/390003.png', tone: 'sky' },
+  390004: { name: '名牌手表', icon: '/restaurant-assets/items/390004.png', tone: 'pink' },
+  390005: { name: '大钻戒', icon: '/restaurant-assets/items/390005.png', tone: 'blue' },
+  390006: { name: '头等彩票', icon: '/restaurant-assets/items/390006.png', tone: 'orange' },
 }
 
 const growthTasks = computed<any[]>(() => data.value?.growthTasks || [])
@@ -235,9 +245,9 @@ onBeforeUnmount(() => {
         <div class="task-hero__sub">每日任务每天 00:00 刷新，成长任务完成后可领取奖励</div>
       </div>
       <div class="task-hero__actions">
-        <NButton circle quaternary size="small" title="刷新任务" aria-label="刷新任务" :loading="loading" @click="request">
-          <template #icon><span class="i-carbon-renew" /></template>
-        </NButton>
+        <BaseButton variant="ghost" size="sm" title="刷新任务" aria-label="刷新任务" :loading="loading" @click="request">
+          <span class="i-carbon-renew" />
+        </BaseButton>
         <BaseButton
           v-if="claimableTotal"
           size="sm"
@@ -252,7 +262,7 @@ onBeforeUnmount(() => {
 
     <div v-if="error" class="task-error">
       <span>{{ error }}</span>
-      <NButton size="tiny" :loading="loading" @click="request">重试</NButton>
+      <BaseButton size="sm" variant="secondary" :loading="loading" @click="request">重试</BaseButton>
     </div>
     <div v-else-if="loading && !data" class="task-loading">正在读取成长任务与每日任务…</div>
 
@@ -278,7 +288,7 @@ onBeforeUnmount(() => {
             :class="{ 'task-row--ready': isReady(task), 'task-row--done': task.isClaimed, 'task-row--locked': !task.isUnlocked }"
           >
             <span class="task-row__state-icon" :class="{ 'is-ready': isReady(task) }">
-              <span :class="task.isClaimed ? 'i-carbon-checkmark-filled' : isReady(task) ? 'i-carbon-gift' : task.isUnlocked ? 'i-carbon-progress' : 'i-carbon-locked'" />
+              <span :class="task.isClaimed ? 'i-carbon-checkmark-filled' : isReady(task) ? 'i-carbon-gift' : task.isUnlocked ? 'i-carbon-in-progress' : 'i-carbon-locked'" />
             </span>
             <div class="task-row__main">
               <div class="task-row__title-line">
@@ -339,7 +349,7 @@ onBeforeUnmount(() => {
             :class="{ 'task-row--ready': isReady(task), 'task-row--done': task.isClaimed, 'task-row--locked': !task.isUnlocked }"
           >
             <span class="task-row__state-icon" :class="{ 'is-ready': isReady(task) }">
-              <span :class="task.isClaimed ? 'i-carbon-checkmark-filled' : isReady(task) ? 'i-carbon-gift' : task.isUnlocked ? 'i-carbon-progress' : 'i-carbon-locked'" />
+              <span :class="task.isClaimed ? 'i-carbon-checkmark-filled' : isReady(task) ? 'i-carbon-gift' : task.isUnlocked ? 'i-carbon-in-progress' : 'i-carbon-locked'" />
             </span>
             <div class="task-row__main">
               <div class="task-row__title-line">
@@ -840,5 +850,147 @@ onBeforeUnmount(() => {
     width: 100%;
     padding-left: 46px;
   }
+}
+
+/* 暗色模式：任务面板的背景、徽标、奖励与状态全部改为跟随餐厅页 --rest-* 语义变量，
+   避免浅色内置背景与暗色主题继承来的浅色文字叠加造成不可读。 */
+.dark .task-page .task-hero {
+  background:
+    radial-gradient(circle at 88% 18%, rgba(242, 166, 90, 0.16), transparent 42%),
+    linear-gradient(120deg, var(--rest-card, #1c232e), var(--rest-card-soft, #222a36));
+  box-shadow: var(--ui-shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.28));
+}
+.dark .task-page .task-hero__badge {
+  background: var(--rest-ok-bg, rgba(74, 222, 128, 0.13));
+  color: var(--rest-green, #6fd08c);
+}
+.dark .task-page .task-error {
+  background: var(--rest-warn-bg, rgba(248, 113, 113, 0.15));
+  color: var(--rest-danger-ink, #ff9b94);
+}
+.dark .task-page .task-loading,
+.dark .task-page .task-empty {
+  background: var(--rest-soft, #232b36);
+  border-color: var(--rest-line, rgba(255, 255, 255, 0.09));
+}
+.dark .task-page .task-section {
+  background: var(--rest-card, #1c232e);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.3);
+}
+.dark .task-page .task-section--daily {
+  background: linear-gradient(180deg, var(--rest-card-soft, #222a36), var(--rest-card, #1c232e));
+}
+.dark .task-page .task-section--growth {
+  background: linear-gradient(180deg, var(--rest-card, #1c232e), var(--rest-card-soft, #222a36));
+}
+.dark .task-page .task-section__icon {
+  background: var(--rest-orange-soft, rgba(242, 166, 90, 0.16));
+  color: var(--rest-accent-ink, #ffc07a);
+}
+.dark .task-page .task-section__icon--daily {
+  background: var(--ui-primary-soft, rgba(125, 211, 252, 0.12));
+  color: var(--ui-primary, #7dd3fc);
+}
+.dark .task-page .task-section__icon--growth {
+  background: var(--rest-ok-bg, rgba(74, 222, 128, 0.13));
+  color: var(--rest-green, #6fd08c);
+}
+.dark .task-page .task-section__count {
+  background: var(--rest-soft, #232b36);
+  color: var(--rest-muted, #b4bdcb);
+}
+.dark .task-page .task-row {
+  background: var(--rest-soft, #232b36);
+  border-color: var(--rest-line, rgba(255, 255, 255, 0.09));
+  color: var(--rest-ink, #e8ecf3);
+}
+.dark .task-page .task-row:hover {
+  border-color: rgba(242, 166, 90, 0.35);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24);
+}
+.dark .task-page .task-row--ready {
+  border-color: rgba(111, 208, 140, 0.4);
+  background: linear-gradient(100deg, var(--rest-card-soft, #222a36), color-mix(in srgb, #4ade80 10%, var(--rest-card-soft, #222a36)));
+}
+.dark .task-page .task-row--done {
+  background: color-mix(in srgb, var(--rest-card, #1c232e) 70%, var(--rest-soft, #232b36));
+}
+.dark .task-page .task-row--locked {
+  opacity: 1;
+}
+.dark .task-page .task-row--locked .task-row__title,
+.dark .task-page .task-row--done .task-row__title {
+  color: var(--rest-muted, #b4bdcb);
+}
+.dark .task-page .task-row__state-icon {
+  background: var(--rest-orange-soft, rgba(242, 166, 90, 0.16));
+  color: var(--rest-accent-ink, #ffc07a);
+}
+.dark .task-page .task-row__state-icon.is-ready {
+  background: var(--rest-ok-bg, rgba(74, 222, 128, 0.13));
+  color: var(--rest-green, #6fd08c);
+}
+.dark .task-page .task-row--locked .task-row__state-icon,
+.dark .task-page .task-row--done .task-row__state-icon {
+  background: var(--rest-track, #333c49);
+  color: var(--rest-muted, #b4bdcb);
+}
+.dark .task-page .task-progress {
+  background: var(--rest-track, #333c49);
+}
+.dark .task-page .task-progress__fill {
+  background: var(--rest-green, #6fd08c);
+}
+.dark .task-page .task-row--done .task-progress__fill {
+  background: var(--rest-muted, #b4bdcb);
+}
+.dark .task-page .task-reward {
+  background: var(--rest-input, #1a202a);
+  border-color: var(--rest-line, rgba(255, 255, 255, 0.09));
+  color: var(--rest-ink, #e8ecf3);
+}
+.dark .task-page .task-reward__fallback {
+  background: var(--rest-track, #333c49);
+  color: var(--rest-ink, #e8ecf3);
+}
+.dark .task-page .task-reward--gold {
+  border-color: rgba(251, 191, 36, 0.32);
+  background: rgba(251, 191, 36, 0.1);
+}
+.dark .task-page .task-reward--green {
+  border-color: rgba(111, 208, 140, 0.32);
+  background: rgba(111, 208, 140, 0.1);
+}
+.dark .task-page .task-reward--blue,
+.dark .task-page .task-reward--sky {
+  border-color: rgba(96, 165, 250, 0.32);
+  background: rgba(96, 165, 250, 0.1);
+}
+.dark .task-page .task-reward--purple {
+  border-color: rgba(167, 139, 250, 0.32);
+  background: rgba(167, 139, 250, 0.1);
+}
+.dark .task-page .task-reward--amber {
+  border-color: rgba(251, 191, 36, 0.32);
+  background: rgba(251, 191, 36, 0.1);
+}
+.dark .task-page .task-reward--orange {
+  border-color: rgba(251, 146, 60, 0.32);
+  background: rgba(251, 146, 60, 0.1);
+}
+.dark .task-page .task-reward--pink {
+  border-color: rgba(244, 114, 182, 0.32);
+  background: rgba(244, 114, 182, 0.1);
+}
+.dark .task-page .task-state {
+  background: var(--rest-track, #333c49);
+  color: var(--rest-muted, #b4bdcb);
+}
+.dark .task-page .task-state--done {
+  background: var(--rest-soft, #232b36);
+  color: var(--rest-muted, #b4bdcb);
+}
+.dark .task-page .task-refresh b {
+  color: var(--rest-ink, #e8ecf3);
 }
 </style>

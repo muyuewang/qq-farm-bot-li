@@ -1,5 +1,6 @@
 export {};
 
+const { currentRound, stopOnGatewayYield } = require('./round');
 const { rpc, inScene } = require('./transport');
 const model = require('./model');
 const { getRestaurantCareerInfo } = require('../career');
@@ -11,10 +12,15 @@ async function optional(label: string, run: () => Promise<any>): Promise<{ ok: b
     try {
         return { ok: true, data: await run() };
     } catch (cause: any) {
+        if (currentRound() && stopOnGatewayYield(cause)) throw cause;
         logWarn('餐厅', `${label}读取失败：${cause?.message || cause}`, { module: 'restaurant', event: 'restaurant_read_failed', result: 'error' });
         return { ok: false, error: String(cause?.message || cause || '读取失败') };
     }
 }
+
+// Restaurant.profile 没有 cuisine_id，菜系只出现在菜谱进度回包里。worker 按账号隔离，模块级变量即每账号一份；
+// null = 尚未成功读到，与读到 0（未选择菜系）区分，避免读取失败时误报「未选择」。
+let knownCuisineId: number | null = null;
 
 async function readSnapshot(view: string = 'overview'): Promise<any> {
     let getReply: any;
@@ -34,9 +40,10 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     }
 
     const friends = model.mapFriends();
-    const needRecipes = view === 'overview' || view === 'recipes';
+    const needRecipes = view === 'overview' || view === 'recipes' || (view === 'personal' && knownCuisineId === null);
     const needEmploy = view === 'work';
-    const needTasks = view === 'overview' || view === 'personal';
+    // 自动召回后会直接读取 recipes 视图续偷，定向任务目标必须随快照一起刷新。
+    const needTasks = view === 'overview' || view === 'personal' || view === 'recipes';
     const needStudy = view === 'overview' || view === 'recipes';
     const needBag = view === 'overview' || view === 'recipes' || view === 'personal' || view === 'decor' || view === 'mall' || view === 'warehouse';
     const needBuild = view === 'personal' || view === 'decor';
@@ -47,7 +54,7 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     const employResult = needEmploy ? await optional('员工概览', () => rpc('employOverview')) : { ok: true, data: null };
     const candidateResult = needEmploy ? await optional('人才市场', () => rpc('candidates')) : { ok: true, data: null };
     const recordsResult = needEmploy ? await optional('雇佣记录', () => rpc('records')) : { ok: true, data: null };
-    const taskResult = needTasks ? await optional('餐厅任务', () => rpc('tasks')) : { ok: true, data: null };
+    const taskResult = needTasks ? await optional('餐厅任务', () => rpc('tasks', { global_scene_id: 3 })) : { ok: true, data: null };
     const studyResult = needStudy ? await optional('偷师进度', () => rpc('studyDispatches')) : { ok: true, data: null };
     const bagResult = needBag ? await optional('餐厅仓库', () => rpc('bag', { global_scene_id: 3 })) : { ok: true, data: null };
     const bag = bagResult.ok ? model.mapBag(bagResult.data, 3) : { capacity: 0, usedSlots: 0, items: [], virtualItems: [], allItems: [] };
@@ -96,7 +103,8 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     const recipeOverview = recipeResult.ok ? model.mapRecipeOverview(recipeResult.data) : null;
     const recipesReply = recipeOverview;
     const recipes = recipesReply ? recipesReply.recipes : [];
-    const cuisineId = recipesReply?.cuisineId || mapped.cuisineId || 0;
+    if (needRecipes && recipeResult.ok) knownCuisineId = recipesReply?.cuisineId || mapped.cuisineId || 0;
+    const cuisineId = knownCuisineId || mapped.cuisineId || 0;
 
     const employReply = employResult.ok ? employResult.data : null;
     const employerState = employReply?.employer_state;
@@ -120,7 +128,7 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
         fetchedAt: Date.now(),
         info: mapped.info,
         cuisineId,
-        cuisineName: cuisineId ? model.cuisineName(cuisineId) : '未选择菜系',
+        cuisineName: cuisineId ? model.cuisineName(cuisineId) : (knownCuisineId === null ? '—' : '未选择菜系'),
         decor: mapped.decor,
         stats: mapped.stats,
         layout: mapped.layout,
@@ -139,7 +147,7 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
                 role: model.num(q.job),
                 roleName: model.roleName(q.job),
                 count: model.num(q.count),
-                max: model.num(q.max) || model.num(q.count),
+                max: model.num(q.max),
                 field3: model.num(q.max),
             })),
             selfJob: selfEmployment,
@@ -178,8 +186,24 @@ async function readSnapshot(view: string = 'overview'): Promise<any> {
     return state;
 }
 
-async function getState(view: string = 'overview'): Promise<any> {
-    return inScene(() => readSnapshot(view));
+async function ensureFriendsCached(): Promise<void> {
+    try {
+        const friendSvc = require('../friend');
+        const cached = typeof friendSvc.getFriendsListCacheOnly === 'function'
+            ? friendSvc.getFriendsListCacheOnly()
+            : [];
+        if (Array.isArray(cached) && cached.length > 0) return;
+        if (typeof friendSvc.getFriendsList === 'function') {
+            await friendSvc.getFriendsList(false);
+        }
+    } catch {
+        // 好友列表预热失败不阻断餐厅快照读取
+    }
+}
+
+async function getState(view: string = 'overview', deadline?: number): Promise<any> {
+    await ensureFriendsCached();
+    return inScene(() => readSnapshot(view), Number.isFinite(deadline) ? { deadline: Number(deadline) } : undefined);
 }
 
 /** 个人页餐厅生涯：直接调用官方 CareerInfoGet(scene=3) 实时接口。 */
@@ -235,6 +259,9 @@ async function getRestaurantTasksLive(): Promise<any> {
             return {
                 id,
                 desc,
+                params: Array.isArray(entry?.params)
+                    ? entry.params.map((value: any) => model.str(value)).filter(Boolean)
+                    : [],
                 taskType: model.num(entry?.type),
                 groupId: model.num(entry?.group),
                 progress,

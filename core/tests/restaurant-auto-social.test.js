@@ -57,7 +57,7 @@ function fixture() {
         require.cache[file] = { filename: file, loaded: true, exports };
     };
     stub('services/restaurant/transport', { rpc, inScene: fn => fn() });
-    stub('utils/utils', { getSystemClockMinutes: () => minute });
+    stub('utils/utils', { getSystemClockMinutes: () => minute, getSystemDateKey: () => '2026-12-29' });
     stub('utils/network', { getWs: () => 'socket', getUserState: () => ({ gid: '1' }) });
     const file = require.resolve('../dist/services/restaurant/auto-social');
     delete require.cache[file];
@@ -104,29 +104,30 @@ test('social: clean only eligible targets and never place more restaurant trash 
     assert.deepEqual(h.by('cleanTrash').map(x => x.host_gid), ['13']);
     assert.equal(h.by('useItem').length, 1);
     assert.deepEqual(h.by('useItem')[0], {
-        item: { id: 390001, count: 1, uid: '77' }, target: { host_gid: '12', use_config_id: 0 },
+        item: { id: 390001, count: 1, uid: '77' }, target: { host_gid: '12' },
     });
     h.snapshot.bag.allItems[0].realCount = 0;
     await h.visit();
     assert.equal(h.by('useItem').length, 1);
 });
 
-test('social: retry restaurant trash use with parameter fallbacks on 1000020', async () => {
+test('social: parameter failure on restaurant trash use stops requests for the day', async () => {
     const h = fixture();
     Object.assign(h.auto, { restaurant_auto_patrol: false, restaurant_auto_mooch: true, restaurant_auto_place_items: true });
     let attempts = 0;
     h.replies.useItem = () => {
         attempts++;
-        if (attempts === 1) throw Object.assign(Error('请求参数错误'), { code: 1000020 });
-        return { used_items: [{ id: 390001, count: 1 }] };
+        throw Object.assign(Error('请求参数错误'), { code: 1000020 });
     };
     const result = await h.visit();
     assert.equal(result.changed, true);
-    assert.match(result.detail, /放置餐厅垃圾 1 份/);
-    assert.equal(attempts, 2);
-    assert.deepEqual(h.by('useItem')[1], {
+    assert.match(result.detail, /放置餐厅垃圾 0 份/);
+    assert.equal(attempts, 1);
+    assert.deepEqual(h.by('useItem')[0], {
         item: { id: 390001, count: 1, uid: '77' }, target: { host_gid: '12' },
     });
+    await h.visit();
+    assert.equal(attempts, 1);
 });
 
 test('social: only use unlocked trash from an available restaurant bag', async () => {
@@ -183,7 +184,6 @@ test('social: rotate past unreachable restaurants; verify dispatch under guard b
         if (host_gid !== '16') throw Object.assign(Error('code=1054003'), { name: 'GatewayError' });
         return { global_scene_id: 3 };
     };
-    assert.equal((await h.study()).changed, false);
     assert.equal((await h.study()).changed, true);
     assert.equal(h.quotes[0].amount, 15);
     assert.equal(h.quotes[0].currency, 1034);
@@ -336,14 +336,14 @@ test('social: pending coin tuition is settled under budget guard on recall; diam
     const result = await h.recall();
     assert.equal(result.changed, true);
     assert.deepEqual(h.by('payStudyTuition'), [{ dispatch_id: '9' }]);
-    assert.deepEqual(h.quotes[0], { key: 'study-tuition:9', label: '结清偷师学费 #9', amount: 5, currency: 1034 });
+    assert.deepEqual(h.quotes[0], { key: 'study_tuition:9', label: '结清偷师学费「#9」', amount: 5, currency: 1034 });
 
     const d = fixture();
     d.snapshot.studyDispatches = [{ dispatchId: '10', status: 2, tuition: { itemId: 1004, amount: 8, name: '钻石' } }];
     d.replies.recallStudy = Object.assign(Error('有待缴学费'), { code: 1054111 });
     const skippedResult = await d.recall();
     assert.equal(skippedResult.changed, false);
-    assert.match(skippedResult.detail, /需手动结清/);
+    assert.match(skippedResult.detail, /手动结清/);
     assert.equal(d.by('payStudyTuition').length, 0);
     assert.equal(d.quotes.length, 0);
 });

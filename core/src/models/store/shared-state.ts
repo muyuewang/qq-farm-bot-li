@@ -160,6 +160,19 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         restaurant_auto_use_items: false,
         /** 自动摆放餐厅装饰道具（大麦 / 满堂红 / 彩蝶迎宾），默认关闭，与外卖道具分开 */
         restaurant_auto_use_decor: false,
+        /** 自动将餐厅鲜花送给指定好友；默认关闭，目标好友必须显式配置 */
+        restaurant_auto_gift_decor: false,
+        restaurant_decor_gift_gids: [],
+        restaurant_auto_study_fast: false,
+        restaurant_max_actions: 10,
+        restaurant_max_seconds: 20,
+        restaurant_restock_target: 100,
+        restaurant_coin_limit: 5000,
+        restaurant_coin_daily: 20000,
+        restaurant_voucher_daily: 0,
+        restaurant_diamond_daily: 0,
+        restaurant_voucher_reserve: 0,
+        restaurant_diamond_reserve: 0,
         /** 自动购买外卖（厨神券 / 钻石拆分为独立开关与份数，默认关闭、每类 1 份） */
         restaurant_auto_buy_takeout: false,
         restaurant_auto_buy_takeout_count: 1,
@@ -193,7 +206,7 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         restaurant_quiet_start: '23:00',
         restaurant_quiet_end: '07:00',
         restaurant_study_limit: 0,
-        restaurant_restock_threshold: 100,
+        restaurant_restock_threshold: 30,
         restaurant_restock_count: 0,
         restaurant_dish_strategy: 'level',
         restaurant_main_dish: 0,
@@ -411,7 +424,8 @@ function cloneAccountConfig(base: Partial<AccountConfig> = DEFAULT_ACCOUNT_CONFI
         : {} as Partial<AutomationConfig>;
     const automation: AutomationConfig = { ...DEFAULT_ACCOUNT_CONFIG.automation };
     for (const key of Object.keys(automation) as Array<keyof AutomationConfig>) {
-        if (key === 'restaurant_friend_gids' || key === 'restaurant_friend_blacklist' || key === 'restaurant_hire_roles') {
+        if (key === 'restaurant_friend_gids' || key === 'restaurant_friend_blacklist' || key === 'restaurant_hire_roles'
+            || key === 'restaurant_decor_gift_gids') {
             (automation as any)[key] = [...(srcAutomation[key] ?? automation[key])];
             continue;
         }

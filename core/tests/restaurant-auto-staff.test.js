@@ -30,12 +30,12 @@ function fixture() {
     const candidate = { cfg_id: 16, target: { name: '厨师', source: 1 }, state: 1, working_job: 1,
         hire_costs: [{ tier_id: 1, hire_sec: 21600, wage: 0 }] };
     const employer = { max_staffs: 2, quotas: [{ job: 1, count: 0, max: 1 }], staffs: [] };
-    const record = { employment_id: '9007199254740999', end_at: now - 1000, claimed_at: 0,
+    const record = { employment_id: '9007199254740999', end_at: Math.floor((now - 120000) / 1000), claimed_at: 0,
         claimable_rewards: [{ id: 1034, count: 15 }] };
     const replies = {
         employOverview: { employer_state: employer },
         candidates: { candidates: [candidate] },
-        records: { records: [record] },
+        records: { records: [record], pending_rewards: [{ id: 1034, count: 15 }] },
         hire: { results: [{ code: 0, source: 1, staff: { staff_id: 7, job: 1, cfg_id: 16, end_at: now + 21600000 } }] },
         claimWage: { employment_ids: [record.employment_id], wage: { id: 1034, count: 15 } },
     };
@@ -65,11 +65,13 @@ function fixture() {
         },
         '../../config/runtime-paths': { getDataFile: (...parts) => parts.join('/') },
         '../../gameConfig/restaurant/RestaurantFurniture.json': require('../src/gameConfig/restaurant/RestaurantFurniture.json'),
+        '../../gameConfig/restaurant/RestaurantLevel.json': require('../src/gameConfig/restaurant/RestaurantLevel.json'),
         'node:fs': require('node:fs'),
         'node:path': require('node:path'),
         '../../utils/network': { getUserState: () => user },
-        '../../utils/utils': { log() {}, getServerTimeSec: () => Math.floor(now / 1000) },
+        '../../utils/utils': { log() {}, logWarn() {}, getServerTimeSec: () => Math.floor(now / 1000) },
         './state': { readSnapshot: async () => null },
+        './round': { currentRound: () => null, stopOnGatewayYield: () => false },
     };
     const model = modules['./model'] = load('model', modules);
     modules['./study-targets'] = load('study-targets', modules);
@@ -79,7 +81,9 @@ function fixture() {
             assert.equal(view, 'work');
             return {
                 ...work, candidates: replies.candidates.candidates.map(model.mapCandidate),
-                employ: { ...work.employ, records: model.mapEmploymentRecords(replies.records) },
+                employ: { ...work.employ,
+                    pendingRewards: model.mapItemChanges(replies.records.pending_rewards || []),
+                    records: model.mapEmploymentRecords(replies.records) },
             };
         },
         operateRestaurant: load('actions', modules).operate,
@@ -134,43 +138,31 @@ test('no writes on incomplete, full, incompatible or changed offers and quotas',
     }
 });
 
-test('paid hiring requires an exact manual food-coin receipt, the same account and both limits', async () => {
+test('paid hiring respects the max wage, per-account coin budget and budget guard', async () => {
     const h = fixture();
     h.candidate.hire_costs[0].wage = 336;
-    h.config.restaurant_hire_limit = 336;
-    h.replies.hire.total_cost = { id: 1034, count: 336 };
-    await h.hire();
-    assert.equal(h.writes.length, 0);
-    await h.manual();
-    h.user.gid++;
-    await h.hire();
-    h.user.gid--;
     h.config.restaurant_hire_limit = 335;
     await h.hire();
+    assert.equal(h.writes.length, 0);
     h.config.restaurant_hire_limit = 336;
     h.guard.availableCoins = async () => 300;
     await h.hire();
-    assert.equal(h.writes.length, 1);
+    assert.equal(h.writes.length, 0);
     h.guard.availableCoins = async () => 500;
     assert.equal((await h.hire()).changed, true);
+    assert.equal(h.writes.length, 1);
     assert.equal(h.checks.at(-1).amount, 336);
     assert.equal(h.checks.at(-1).currency, 1034);
 });
 
-test('a later manual non-coin receipt invalidates the old price; automatic results never authorize spending', async () => {
+test('a budget guard refusal leaves the hire unwritten and retryable', async () => {
     const h = fixture();
     h.candidate.hire_costs[0].wage = 50;
     h.config.restaurant_hire_limit = 50;
-    h.replies.hire.total_cost = { id: 1034, count: 50 };
-    await h.manual();
-    h.candidate.hire_costs[0].wage = 49;
-    await h.hire();
-    assert.equal(h.writes.length, 1);
-    h.candidate.hire_costs[0].wage = 50;
-    h.replies.hire.total_cost = { id: 1036, count: 50 };
-    await h.manual();
-    await h.hire();
-    assert.equal(h.writes.length, 2);
+    h.guard.perform = async () => null;
+    const result = await h.hire();
+    assert.equal(result.changed, false);
+    assert.equal(h.writes.length, 0);
 });
 
 test('empty or conflicting hiring responses require manual review', async () => {

@@ -69,8 +69,10 @@ test('medium and large takeout share one daily diamond allowance', async t => {
     config.restaurant_auto_buy_takeout_diamond_count = 1;
     const quote = { key: 'takeout:medium', label: '中份', amount: 8, currency: 1004 };
     const buy = async () => ({ completed: 1, costs: [{ itemId: 1004, amount: 8 }] });
+    // 钻石每日额度默认 0，表示禁止自动钻石消费。
     assert.equal(await init().perform(quote, buy), null);
     config.restaurant_auto_buy_takeout_diamond = true;
+    config.restaurant_diamond_daily = 16;
     assert.ok(await init().perform(quote, buy));
     assert.equal(await init().perform({ ...quote, key: 'takeout:large' }, buy), null);
     assert.equal(init().report().diamonds, 1);

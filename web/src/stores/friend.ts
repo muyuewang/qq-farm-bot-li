@@ -92,6 +92,7 @@ export interface FriendInteractionBatchDto {
 
 export const useFriendStore = defineStore('friend', () => {
   const friends = ref<any[]>([])
+  const friendsAccountId = ref('')
   const loading = ref(false)
   const friendsListState = ref<'unloaded' | 'ready' | 'partial' | 'error'>('unloaded')
   const friendsError = ref('')
@@ -109,6 +110,7 @@ export const useFriendStore = defineStore('friend', () => {
     knownFriendSettings.value = null
     friendsRequestSequence++
     friends.value = []
+    friendsAccountId.value = ''
     loading.value = false
     friendsListState.value = 'unloaded'
     friendsError.value = ''
@@ -350,6 +352,7 @@ export const useFriendStore = defineStore('friend', () => {
       if (!res.data.ok)
         throw new Error(getApiErrorMessage(res.data, '读取好友列表失败'))
       friends.value = res.data.data
+      friendsAccountId.value = accountId
       friendsListState.value = res.data.partial ? 'partial' : 'ready'
       friendsError.value = ''
     }
@@ -373,6 +376,7 @@ export const useFriendStore = defineStore('friend', () => {
       const res = await api.get('/api/friends/cache', { headers: { 'x-account-id': accountId } })
       if (sequence === friendsRequestSequence && res.data.ok && res.data.data?.length) {
         friends.value = res.data.data
+        friendsAccountId.value = accountId
         friendsListState.value = res.data.partial ? 'partial' : 'ready'
       }
     }
@@ -773,6 +777,7 @@ export const useFriendStore = defineStore('friend', () => {
 
   return {
     friends,
+    friendsAccountId,
     loading,
     friendsListState,
     friendsError,

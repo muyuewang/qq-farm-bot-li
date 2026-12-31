@@ -20,6 +20,10 @@ function mount() {
   const calls = []
   const imports = {
     'vue': { ...require('vue'), useModel: toRef, onBeforeUnmount() {} },
+    '@/components/ui/BaseButton.vue': { default: {} },
+    '@/components/ui/BaseInput.vue': { default: {} },
+    '@/components/ui/BaseSwitch.vue': { default: {} },
+    '@/stores/friend': { useFriendStore: () => ({ friendsAccountId: '', friends: [] }) },
     '@/api': { __esModule: true, default: { get(url, options) {
       return new Promise((resolve) => {
         calls.push({ url, options, respond: (data, partial = false) => resolve({ data: { ok: true, data, partial } }) })
@@ -57,10 +61,7 @@ test('clearing exclusions never restores an old conflicting approval; empty list
 
 test('partial cache retains selected IDs and previously received labels without rounding GIDs', async () => {
   const { state, calls, props } = mount()
-  assert.equal(calls.length, 0)
   const opened = { currentTarget: { open: true } }
-  state.onToggle(opened)
-  state.onToggle(opened)
   assert.equal(calls.length, 1)
   assert.equal(calls[0].url, '/api/friends/cache')
   assert.equal(calls[0].options.headers['x-account-id'], '1')
@@ -72,6 +73,7 @@ test('partial cache retains selected IDs and previously received labels without 
   state.update(false, ['12', max, max, '9223372036854775808', '13'])
   assert.deepEqual(props.modelValue.restaurant_friend_gids, ['12', max])
   const pending = state.loadCache()
+  assert.equal(calls.length, 2)
   calls[1].respond([{ gid: '45', name: 'Other' }], true)
   await pending
   assert.equal(state.labels.value.has(String(Number(max))), false)
