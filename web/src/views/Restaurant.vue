@@ -693,8 +693,39 @@ function avatarInitial(name: unknown): string {
 }
 
 const resignPreview = ref<any>(null)
+// 此弹窗只来自我的兼职 TrustCheckStart 回执，不是接收方的互动邀请。
 const trustCheck = ref<any>(null)
+const showTrustCheck = ref(false)
 const trustOption = ref(1)
+const jobId = computed(() => state.value?.employ?.selfJob?.employmentId)
+const trustStatus = computed(() => {
+  const check = trustCheck.value
+  if (!check)
+    return ''
+  if (check.byTimeout)
+    return '已超时'
+  if (check.receiverOption)
+    return '对方已回应'
+  if (check.hasUnreadResult)
+    return '有新结果'
+  if (check.deadlineMs > 0 && check.deadlineMs <= nowMs.value)
+    return '已到截止时间'
+  if (!check.nextAction)
+    return '无待处理操作'
+  return '已发起，等待对方回应'
+})
+const canReviewTrustCheck = computed(() => trustCheck.value?.hasUnreadResult
+  || (trustCheck.value?.deadlineMs > nowMs.value && !!trustCheck.value.nextAction
+    && !trustCheck.value.byTimeout && !trustCheck.value.receiverOption))
+
+let trustGeneration = 0
+watch([currentAccountId, activeSection, jobId], () => {
+  trustGeneration++
+  trustCheck.value = null
+  showTrustCheck.value = false
+  trustOption.value = 1
+})
+
 async function previewResign(job: any) {
   const result = await act('previewResign', { employmentId: job.employmentId })
   if (result?.previewResign)
@@ -711,28 +742,31 @@ async function confirmResign() {
   }
 }
 async function startTrustCheck(job: any) {
-  const result = await act('trustCheckStart', { employmentId: job.employmentId, option: Number(trustOption.value) || 1 })
-  if (result?.trustCheck)
-    trustCheck.value = { ...result.trustCheck, employmentId: job.employmentId, shopName: job.shopName }
-  else if (result)
-    await reload()
-}
-async function decideTrustCheck(option: number) {
-  const current = trustCheck.value
-  if (!current)
+  if (!job?.employmentId || job.employmentId !== jobId.value || busy.value || loading.value)
     return
-  const result = await act('trustCheckDecide', { employmentId: current.employmentId, checkId: current.checkId, option })
-  if (result) {
-    trustCheck.value = result.trustCheck ? { ...result.trustCheck, employmentId: current.employmentId, shopName: current.shopName } : null
+  if (canReviewTrustCheck.value) {
+    showTrustCheck.value = true
+    return
+  }
+  const generation = trustGeneration
+  const result = await act('trustCheckStart', { employmentId: job.employmentId, option: Number(trustOption.value) || 1 })
+  if (generation !== trustGeneration || job.employmentId !== jobId.value)
+    return
+  if (result?.trustCheck) {
+    trustCheck.value = { ...result.trustCheck, employmentId: job.employmentId, shopName: job.shopName }
+    showTrustCheck.value = true
+  }
+  else if (result) {
     await reload()
   }
 }
 async function markTrustCheckViewed() {
   const current = trustCheck.value
-  if (!current)
+  if (!showTrustCheck.value || !current?.hasUnreadResult || current.employmentId !== jobId.value || busy.value)
     return
   const result = await act('trustCheckMarkViewed', { employmentId: current.employmentId, checkId: current.checkId })
-  if (result) {
+  if (result && current === trustCheck.value) {
+    showTrustCheck.value = false
     trustCheck.value = null
     await reload()
   }
@@ -1964,8 +1998,10 @@ function markImageFailed(key: string) {
                 </div>
                 <div class="rest-actions">
                   <NButton size="small" :loading="busy" @click="previewResign(state.employ.selfJob)">辞职</NButton>
-                  <NButton size="small" type="primary" :loading="busy" @click="startTrustCheck(state.employ.selfJob)">互动</NButton>
-                  <select v-model.number="trustOption" class="trust-option" aria-label="互动选项">
+                  <NButton size="small" type="primary" :loading="busy" :disabled="loading" @click="startTrustCheck(state.employ.selfJob)">
+                    {{ canReviewTrustCheck ? '查看互动' : '发起互动' }}
+                  </NButton>
+                  <select v-if="!canReviewTrustCheck" v-model.number="trustOption" class="trust-option" aria-label="互动选项">
                     <option :value="1">互动方式 1</option>
                     <option :value="2">互动方式 2</option>
                     <option :value="3">互动方式 3</option>
@@ -2139,24 +2175,28 @@ function markImageFailed(key: string) {
       </div>
 
       <!-- 互动（信任检查）面板 -->
-      <div v-if="trustCheck" class="dish-modal" @click.self="trustCheck = null">
+      <div v-if="showTrustCheck && trustCheck" class="dish-modal" @click.self="showTrustCheck = false">
         <div class="dish-modal__panel">
           <div class="dish-modal__head">
             <h3>员工互动</h3>
-            <button type="button" class="link-btn" @click="trustCheck = null">关闭</button>
+            <button type="button" class="link-btn" @click="showTrustCheck = false">
+              关闭
+            </button>
           </div>
           <p class="rest-muted-text">「{{ trustCheck.shopName || '当前兼职' }}」· 互动 #{{ trustCheck.checkId }} · 截止 {{ fmtSec(trustCheck.deadlineAt) }}</p>
           <div class="info-list info-list--compact">
-            <div><span>发起方选项</span><b>{{ trustCheck.senderOption || '—' }}</b></div>
-            <div><span>接收方选项</span><b>{{ trustCheck.receiverOption || '待回应' }}</b></div>
-            <div><span>下一步</span><b>{{ trustCheck.nextAction || '已完成' }}</b></div>
+            <div><span>我的选择</span><b>{{ trustCheck.senderOption || '—' }}</b></div>
+            <div v-if="trustCheck.receiverOption">
+              <span>对方选择</span><b>{{ trustCheck.receiverOption }}</b>
+            </div>
+            <div><span>互动状态</span><b role="status">{{ trustStatus }}</b></div>
           </div>
           <div v-if="trustCheck.hasUnreadResult" class="rest-actions">
             <NButton size="small" :loading="busy" @click="markTrustCheckViewed">标记结果已读</NButton>
           </div>
-          <div v-else class="rest-actions">
-            <NButton v-for="opt in [1, 2, 3]" :key="`decide-${opt}`" size="small" type="primary" :loading="busy" @click="decideTrustCheck(opt)">选择 {{ opt }}</NButton>
-          </div>
+          <p v-else-if="canReviewTrustCheck" class="rest-muted-text">
+            你是发起方，无需再次选择。此处显示发起时的回执，最新结果请在游戏内查看。
+          </p>
         </div>
       </div>
 
