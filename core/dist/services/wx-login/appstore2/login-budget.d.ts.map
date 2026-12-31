@@ -1,0 +1,1 @@
+{"version":3,"file":"login-budget.d.ts","sourceRoot":"","sources":["../../../../src/services/wx-login/appstore2/login-budget.ts"],"names":[],"mappings":"AAAA,OAAO,EAAE,CAAC;AAaV,MAAM,WAAW,iBAAiB;IAChC,oBAAoB;IACpB,OAAO,EAAE,OAAO,CAAC;IACjB,6BAA6B;IAC7B,IAAI,EAAE,MAAM,CAAC;IACb,qCAAqC;IACrC,YAAY,EAAE,MAAM,CAAC;CACtB"}
