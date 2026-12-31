@@ -1,7 +1,7 @@
 import type { StudyHostDishMark, StudyHostMark } from './auto-budget';
 
 const { getSystemClockMinutes } = require('../../utils/utils');
-const { getUserState, getWs } = require('../../utils/network');
+const { getUserState, getWs, getGatewayLoad } = require('../../utils/network');
 const { getAmbientSendContext, runWithSendContext } = require('../ranch/context');
 const { currentRound, stopOnGatewayYield } = require('./round');
 const { inScene, rpc } = require('./transport');
@@ -14,6 +14,17 @@ const RESTAURANT_TRASH = 390001;
 const HOST_TYPE_BOT = 1;
 const STUDY_FAST_SCAN_LIMIT = 8;
 const STUDY_WHITELIST_LIMIT = 100;
+/**
+ * 偷师扫描相邻两次成功进场之间的最小间隔（毫秒）。
+ * 服务端对短时间内密集的场景切换（EnterScene/LeaveScene）会静默停止回包导致掉线，
+ * 因此逐位扫描好友时必须拉开间隔，不能像以前一样连续进出十几家餐厅。
+ */
+const STUDY_ENTER_GAP_MS = 1200;
+/** 单轮最多成功进入的好友餐厅数；超出后按现有续扫机制分批完成，避免单轮场景切换突发。 */
+const STUDY_MAX_ENTERS_PER_ROUND = 4;
+/** 一趟偷师扫描跨多轮完成时，续扫状态的有效期（毫秒）；超过后重新开始一趟（对应正常调度周期）。 */
+const STUDY_SCAN_PASS_TTL_MS = 10 * 60_000;
+const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 /** 扫描多好友比等级时至少为最终派遣保留的剩余单轮时长（毫秒）。 */
 const STUDY_DISPATCH_RESERVE_MS = 4500;
 /** 尚未找到候选时继续扫描下一位好友所需的最低剩余时长（毫秒）。 */
@@ -135,6 +146,15 @@ function allRobotGids(snapshot: any): Set<string> {
 
 // Each account worker rotates visiting and studying independently, including failed visits.
 const cursor = { patrol: '', study: '' };
+// 一趟偷师扫描可能因分批节流跨多轮完成：记录本趟已访问过的好友，续扫时跳过它们继续往后扫，
+// 避免排序靠前但超出预算的好友每轮都重复进出场景、后面的好友永远扫不到。
+const studyScanPass = { startedAt: 0, visited: new Set<string>(), overBudget: 0 };
+/** 清空偷师扫描进度（供测试与账号重置使用，不影响生产自动化流程）。 */
+export function resetStudyScanPass(): void {
+    studyScanPass.startedAt = 0;
+    studyScanPass.visited.clear();
+    studyScanPass.overBudget = 0;
+}
 function hosts(snapshot: any, auto: any, kind: keyof typeof cursor, options?: { limit?: number }): string[] {
     if (!Array.isArray(snapshot.friends)) return [];
     if (kind === 'patrol' && !Array.isArray(auto.restaurant_friend_gids)) return [];
@@ -615,7 +635,7 @@ function exitFailed() {
 async function visit<T>(
     gid: string,
     run: () => Promise<T>,
-    hooks?: { onEnterSent?: () => void; onRefused?: (code: number) => void; hostType?: number },
+    hooks?: { onEnterSent?: () => void; onEntered?: () => void; onRefused?: (code: number) => void; hostType?: number },
 ): Promise<T | undefined> {
     const hostType = Number(hooks?.hostType || 0);
     const host = {
@@ -653,6 +673,7 @@ async function visit<T>(
         }
         leave = true;
         if (Number(entered?.global_scene_id) !== 3 || getWs() !== socket) return;
+        hooks?.onEntered?.();
         return await run();
     } finally {
         if (leave) {
@@ -1046,6 +1067,22 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
         }
     };
 
+    const passNow = Date.now();
+    if (studyScanPass.startedAt === 0 || passNow - studyScanPass.startedAt > STUDY_SCAN_PASS_TTL_MS) {
+        resetStudyScanPass();
+        studyScanPass.startedAt = passNow;
+    }
+    if (studyScanPass.visited.size > 0 && queue.every(entry => studyScanPass.visited.has(entry.gid))) {
+        const passOverBudget = studyScanPass.overBudget;
+        const total = queue.length;
+        resetStudyScanPass();
+        return skipped(
+            passOverBudget > 0
+                ? `发现可偷师菜品但超出学费上限或可用美食金币不足（${passOverBudget} 位，已核查 ${total} 位好友）`
+                : `已核查白名单内 ${total} 位好友，暂无可派遣的偷师目标`,
+        );
+    }
+
     return inRestaurant(async () => {
         let unreachable = 0;
         let unavailable = 0;
@@ -1053,10 +1090,37 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
         let overBudget = 0;
         let stopAll = false;
         let deadlineStopped = false;
+        let visitBudgetStopped = false;
+        let gatewayStopped = false;
+        let enteredCount = 0;
+        let lastEnteredAt = 0;
         let scanned = 0;
         let attemptedAny = false;
         let dispatchedNow: any = null;
         const viable: Array<{ gid: string; chosen: any; hostType: number }> = [];
+
+        // 两次成功进入好友餐厅之间至少间隔 STUDY_ENTER_GAP_MS；单轮进入数达到上限或网关不健康时提前收尾。
+        const waitNextStudyEnter = async (): Promise<boolean> => {
+            if (lastEnteredAt > 0) {
+                const wait = lastEnteredAt + STUDY_ENTER_GAP_MS - Date.now();
+                if (wait > 0) {
+                    const round = currentRound();
+                    if (round && round.deadline - Date.now() - wait < STUDY_SCAN_RESERVE_MS) {
+                        deadlineStopped = true;
+                        return false;
+                    }
+                    await sleep(wait);
+                }
+            }
+            if (stopAll || quiet(auto)) return false;
+            // 与 utils/low-priority-gate 的 isGatewayHealthyForBusiness 同口径：漏心跳或存在长时间在途请求时先停手。
+            const load = typeof getGatewayLoad === 'function' ? getGatewayLoad() : null;
+            if (load && (Number(load.heartbeatMisses) > 0 || Number(load.oldestPendingAgeMs) >= 5000)) {
+                gatewayStopped = true;
+                return false;
+            }
+            return true;
+        };
 
         const recordViable = (gid: string, chosen: any, hostType: number) => {
             const idx = viable.findIndex(v => v.gid === gid);
@@ -1132,7 +1196,7 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
         const primaryEnd = primaryQueue.length;
         const compareAcrossHosts = fastStudy || hasTaskTargets;
         let queueIndex = 0;
-        while (queueIndex < queue.length && !stopAll && !quiet(auto) && !deadlineStopped) {
+        while (queueIndex < queue.length && !stopAll && !quiet(auto) && !deadlineStopped && !visitBudgetStopped && !gatewayStopped) {
             for (; queueIndex < queue.length; queueIndex++) {
                 const entry = queue[queueIndex];
                 const gid = entry.gid;
@@ -1145,6 +1209,13 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
                     if (scanned >= STUDY_FAST_SCAN_LIMIT) break;
                     if (!canExceedBestViable(entry, viable[0], preferMain)) break;
                 }
+                // 本趟扫描前面批次已去过的好友不再重复进入，继续往后扫剩余白名单。
+                if (studyScanPass.visited.has(gid)) continue;
+                // 单轮成功进场次数与间隔双重限制：把一次连扫十几位好友的突发拆成多批。
+                if (enteredCount >= STUDY_MAX_ENTERS_PER_ROUND) {
+                    visitBudgetStopped = true;
+                    break;
+                }
                 const round = currentRound();
                 if (round) {
                     const leftMs = round.deadline - Date.now();
@@ -1154,6 +1225,7 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
                         break;
                     }
                 }
+                if (!(await waitNextStudyEnter())) break;
 
                 cursor.study = gid;
                 scanned += 1;
@@ -1207,6 +1279,7 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
                         && (c.fee === 0 || c.fee <= maxAllowedFee));
                     if (selectable.length > 0 && choices.length === 0) {
                         overBudget += 1;
+                        studyScanPass.overBudget += 1;
                         return;
                     }
                     const chosen = choices.sort((a: any, b: any) => compareStudyCandidate(a, b, preferMain))[0];
@@ -1225,7 +1298,8 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
                         if (!dispatchedNow) dropViable(gid);
                     }
                 }, {
-                    onEnterSent: () => { attemptedAny = true; },
+                    onEnterSent: () => { attemptedAny = true; studyScanPass.visited.add(gid); },
+                    onEntered: () => { enteredCount += 1; lastEnteredAt = Date.now(); },
                     onRefused: (code: number) => {
                         unreachable += 1;
                         if (!entry.taskRecipeId) markLocked(gid, code);
@@ -1237,6 +1311,7 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
                     return skipped('已在其他好友餐厅偷师，等本次结束后再派');
                 }
                 if (dispatchedNow) {
+                    resetStudyScanPass();
                     if (attemptedAny) onAttempt?.();
                     return dispatchedNow;
                 }
@@ -1249,16 +1324,21 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
             // 已收集的候选若在二次进场时变满或刚偷过，继续从刚才的中断位置扫描剩余好友。
             for (const target of [...viable]) {
                 if (stopAll || quiet(auto)) break;
+                if (!(await waitNextStudyEnter())) break;
                 const outcome = await visit(
                     target.gid,
                     () => dispatchInCurrentScene(target.gid, target.chosen, target.hostType),
-                    { hostType: target.hostType },
+                    {
+                        hostType: target.hostType,
+                        onEntered: () => { enteredCount += 1; lastEnteredAt = Date.now(); },
+                    },
                 );
                 if (stopAll) {
                     if (attemptedAny) onAttempt?.();
                     return skipped('已在其他好友餐厅偷师，等本次结束后再派');
                 }
                 if (outcome) {
+                    resetStudyScanPass();
                     if (attemptedAny) onAttempt?.();
                     return outcome;
                 }
@@ -1266,12 +1346,22 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
             viable.length = 0;
         }
 
-        if (deadlineStopped) {
-            return skipped(`本轮时长将尽（已核查 ${scanned}/${queue.length} 位好友），稍后继续扫描剩余白名单`, {
-                retryAfterMs: STUDY_INCOMPLETE_RETRY_MS,
-                incomplete: true,
-            });
+        if (deadlineStopped || visitBudgetStopped || gatewayStopped) {
+            const checked = studyScanPass.visited.size || scanned;
+            return skipped(
+                gatewayStopped
+                    ? `连接压力偏大，本轮暂停偷师扫描（已核查 ${checked}/${queue.length} 位好友），稍后继续`
+                    : visitBudgetStopped
+                        ? `本轮已核查 ${checked}/${queue.length} 位好友，为避免密集进出场景暂停，稍后继续`
+                        : `本轮时长将尽（已核查 ${checked}/${queue.length} 位好友），稍后继续扫描剩余白名单`,
+                {
+                    retryAfterMs: STUDY_INCOMPLETE_RETRY_MS,
+                    incomplete: true,
+                },
+            );
         }
+        const totalOverBudget = Math.max(overBudget, studyScanPass.overBudget);
+        resetStudyScanPass();
         if (attemptedAny) onAttempt?.();
         const shouldRetryBusy = fastStudy && (unavailable > 0 || totalSkippedBusy > 0 || plan.knownLearnableCount > 0);
         const busyRetryMs = totalSkippedBusy > 0 && earliestBusyUntil > Date.now()
@@ -1279,7 +1369,7 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
             : STUDY_BUSY_RETRY_MS;
         const retryExtra = shouldRetryBusy ? { retryAfterMs: busyRetryMs } : undefined;
         if (unavailable || totalSkippedBusy) return skipped(`好友餐厅接待位已满或刚偷过（${unavailable + totalSkippedBusy} 位），稍后再试`, retryExtra);
-        if (overBudget) return skipped(`发现可偷师菜品但超出学费上限或可用美食金币不足（${overBudget} 位）`);
+        if (totalOverBudget > 0) return skipped(`发现可偷师菜品但超出学费上限或可用美食金币不足（${totalOverBudget} 位）`);
         if (locked && scanned === locked) return skipped(`偷师未开放（餐厅等级不足，${locked} 位）`);
         if (unreachable && scanned === unreachable) return skipped(`好友餐厅暂不可进入（${unreachable} 位）`);
         const summaryParts: string[] = [];
