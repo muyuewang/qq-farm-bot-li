@@ -652,22 +652,11 @@ function hasClaimableTaskNotify(taskInfo: any): boolean {
     return (info.actives || []).some((a: any) => (a.rewards || []).some((r: any) => Number(r.status) === 2));
 }
 
-/** 监听餐厅场景的任务/活动变更通知，出现可领取奖励时立即触发自动领取（有最小间隔保护）。 */
+/** 任务/活动通知触发的独立领取已停用：它会为了几项只读检查频繁切入/退出餐厅场景，
+ *  短时间内的场景来回切换容易被网关静默断流。奖励领取统一并入定时巡查，夜间轮次也能一次领完。 */
 function installRestaurantClaimNotifier(): void {
     if (notifyHooksInstalled) return;
     notifyHooksInstalled = true;
-    const { networkEvents } = require('../utils/network');
-    const { getAutomation } = require('../models/store');
-    networkEvents.on('taskInfoNotify', (taskInfo: any, context?: { globalSceneId?: number }) => {
-        if (context?.globalSceneId !== 3) return;
-        if (!isEnabled(getAutomation() || {})) return;
-        if (!hasClaimableTaskNotify(taskInfo)) return;
-        scheduleRestaurantClaimPass(1000);
-    });
-    networkEvents.on('activitiesChanged', () => {
-        if (!isEnabled(getAutomation() || {})) return;
-        scheduleRestaurantClaimPass(1500);
-    });
 }
 
 

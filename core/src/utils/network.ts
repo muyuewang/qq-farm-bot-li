@@ -421,7 +421,13 @@ function getDailyShareInfo(id: number): any {
     return state?.dateKey === dateKey ? { ...state } : { shareCount: '0', claimed: false, dateKey };
 }
 
+const MIN_SCENE_LOGIN_GAP_MS = 2000;
+let lastSceneLoginAt = 0;
 async function loginGameScene(globalSceneId: number): Promise<any> {
+    // 场景切换加最小间隔，避免餐厅/牧场在极短时间内反复切入切出被网关判定异常而静默断流。
+    const waitMs = lastSceneLoginAt + MIN_SCENE_LOGIN_GAP_MS - Date.now();
+    if (waitMs > 0) await new Promise(resolve => setTimeout(resolve, waitMs));
+    lastSceneLoginAt = Date.now();
     const body = types.PlayerSceneLoginRequest.encode({ global_scene_id: globalSceneId }).finish();
     const response = await sendMsgAsync('gamepb.globalscenepb.GlobalSceneService', 'PlayerSceneLogin', body);
     const scene = types.PlayerSceneLoginReply.decode(response.body);

@@ -268,31 +268,20 @@ test('paid goods are rechecked for currency, price and reward before buying', as
     assert.deepEqual(h.purchases(), []);
 });
 
-test('a burst during the notification cooldown schedules one trailing check with current permissions', async t => {
+test('任务与活动通知不再单独切入餐厅场景领取，由定时巡查统一处理', async t => {
     t.mock.timers.enable({ apis: ['Date'], now: 1000000 });
     const h = harness({ restaurant_auto_activity_claim: true, restaurant_interval_minutes: 30 });
     const scheduler = { clear() {}, has: () => false, setTimeoutTask() {}, setIntervalTask() {} };
     h.module.startRestaurantTimer(scheduler, () => true, () => {}, () => true, false);
-    assert.equal(h.network.networkEvents.listenerCount('taskInfoNotify'), 1);
-    h.auto.restaurant_interval_minutes = 60;
-    h.module.startRestaurantTimer(scheduler, () => true, () => {}, () => true, true);
+    assert.equal(h.network.networkEvents.listenerCount('taskInfoNotify'), 0);
+    assert.equal(h.network.networkEvents.listenerCount('activitiesChanged'), 0);
+    const before = h.module.nextRunAt();
+    h.network.networkEvents.emit('taskInfoNotify', {
+        growth_tasks: [{ is_unlocked: true, is_claimed: false, total_progress: 1, progress: 1 }],
+    }, { globalSceneId: 3 });
     h.network.networkEvents.emit('activitiesChanged');
-    const firstAt = h.module.nextRunAt();
-    assert.ok(firstAt >= 1001500 && firstAt <= 1002000);
-    h.network.networkEvents.emit('activitiesChanged');
-    assert.equal(h.module.nextRunAt(), firstAt);
-    t.mock.timers.tick(1500);
-    await h.module.runRestaurantTick(scheduler, () => true);
-    assert.deepEqual(h.views, ['opening']);
-    h.network.networkEvents.emit('activitiesChanged');
-    const trailingAt = h.module.nextRunAt();
-    assert.ok(Number.isFinite(trailingAt) && trailingAt > 1001500);
-    h.network.networkEvents.emit('activitiesChanged');
-    assert.equal(h.module.nextRunAt(), trailingAt);
-    h.auto.restaurant_auto_activity_claim = false;
-    t.mock.timers.tick(60000);
-    await h.module.runRestaurantTick(scheduler, () => true);
-    assert.equal(h.views.length, 1);
+    assert.equal(h.module.nextRunAt(), before);
+    assert.deepEqual(h.views, []);
 });
 
 test('recall refreshes study seats; a local skip does not start the host visit cooldown', async () => {
