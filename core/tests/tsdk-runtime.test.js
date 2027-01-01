@@ -17,12 +17,12 @@ const {
 
 // 漂移基准，不是官方对拍结果：同一合成输入下确定性输出，换 TSDK 版本时尾部整段会变（v3.9.0.1793452320 与 v3.9.0.1793764291 两版之间前 40 字节仍不变）。
 // 官方凭据一致性见 docs/tsdk-runtime.md 与 docs/wechat-connection.md 的当日复核记录，本地只负责抓住「非预期的输入变化」。
-// 2026-12-31 重算：QQ 端 TSDK 换到 v3.9.0.1798627191（160923 B，取自 QQEX 农场小程序解包目录
-// 1112386029_3_ee55678c77e1422886126656feda9fe1，对应客户端 1.19.0.10）后，
+// 2027-01-01 重算：QQ 端 TSDK 换到 v3.9.0.1798710294（161054 B，取自 QQEX 农场小程序解包目录
+// 1112386029_3_d83b41712a78ac6e6b2ce8b11fc0f400，对应客户端 1.19.0.12）后，
 // version 字符串会进入 wasm 输出，凭据向量随之变化。连续两次运行结果一致，
 // 与时间无关，可稳定固化。
 const EXPECTED_QQ_CREDENTIAL_BYTES = Buffer.from(
-    "344e0d774812caf143fabc83bfe2fef9f863b450d5ee978e5c7b50dfa10f02df7b677d833d074125a409ba9b2f873e509575bf32e782431ebb258281311455a0af3434cf9178688380aa32e25f93d4657a3a9f342d946b2959252a5d2b80044b62deaf2ed3b8",
+    "344e0d774812caf143fabc83bfe2fef9f863b450d5ee978e5c7b50dfa10f02df7b677d833d074125b8f5a59f59de88ed99b53547c52e46e5779cf3f5c923b8fdbb47f05d51c5a5f794775e73e1989c014a72d6e80cfc4ea4c6c007b807b7b9842d10162dd3b8",
     "hex",
 );
 
@@ -56,7 +56,7 @@ test('bundled TSDK matches the audited official QQ build', () => {
     const wasmPath = path.join(__dirname, '..', 'src', 'utils', 'tsdk.wasm');
     const hash = crypto.createHash('sha256').update(fs.readFileSync(wasmPath)).digest('hex');
 
-    assert.equal(TSDK_VERSION, 'v3.9.0.1798627191');
+    assert.equal(TSDK_VERSION, 'v3.9.0.1798710294');
     assert.equal(hash, TSDK_SHA256);
 });
 
@@ -97,7 +97,7 @@ test('QQ host inputs reproduce the complete audited credential byte vector', asy
 
 test('WeChat loads its audited WASM and reports unsupported host calls without user data', async () => {
     const build = TSDK_BUILDS.wx;
-    assert.equal(build.version, 'v3.9.0.1798454949');
+    assert.equal(build.version, 'v3.9.0.1798709487');
     assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname, '../src/utils', build.file))).digest('hex'), build.sha256);
     const originalGet = https.get;
     const originalRequest = https.request;
