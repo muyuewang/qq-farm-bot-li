@@ -19,8 +19,8 @@ export declare function syncKnownFriendGidsFromFriends(friends: any[]): number[]
 export declare function getEffectiveKnownQqFriendGids(): number[];
 export declare function syncKnownFriendGidsFromRecentVisitors(force?: boolean, priority?: 'low' | 'normal'): Promise<number[]>;
 export declare function removeKnownFriendGid(friendGid: any, friendName?: string, reason?: string): boolean;
-export declare function fetchFriendsByGids(gids: number[], sceneId: 1 | 2, priority?: 'low' | 'normal'): Promise<any[]>;
-export declare function fetchAllFriendsForScene(sceneId: 1 | 2, priority?: 'low' | 'normal'): Promise<any>;
+export declare function fetchFriendsByGids(gids: number[], sceneId: 1 | 2 | 3, priority?: 'low' | 'normal'): Promise<any[]>;
+export declare function fetchAllFriendsForScene(sceneId: 1 | 2 | 3, priority?: 'low' | 'normal'): Promise<any>;
 export declare function fetchQqFriendsByKnownGids(priority?: 'low' | 'normal', forceSync?: boolean): Promise<{
     friends: any[];
     partial: boolean;

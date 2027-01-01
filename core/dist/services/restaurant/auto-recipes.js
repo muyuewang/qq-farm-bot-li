@@ -1,14 +1,13 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.autoResearchRecipes = autoResearchRecipes;
-const PER_ROUND_RECIPES = 2;
-const PER_ROUND_TRIALS = 8;
+const PER_ROUND_RECIPES = 3;
+const PER_ROUND_TRIALS = 30;
 const MAX_INGREDIENTS = 4;
 const INVALID_TRIAL_COUNT_CODE = 1054209;
 const validId = (id) => Number.isSafeInteger(id) && id > 0 && id <= 2147483647;
 const key = (ids) => [...ids].sort((a, b) => a - b).join(',');
 const idsOf = (ids) => Array.isArray(ids) ? [...new Set(ids.map(Number).filter(validId))] : [];
-// protobuf Long 跨 worker 会变成 { low, high } 对象，直接 Number() 会得到 NaN。
 function toNum(value) {
     if (typeof value === 'number')
         return Number.isFinite(value) ? value : NaN;
@@ -36,10 +35,23 @@ function isInvalidTrialCountError(cause) {
     const msg = String(cause?.message || cause || '');
     return errorCode(cause) === INVALID_TRIAL_COUNT_CODE || msg.includes('试配食材种类数错误');
 }
-function maxTrialsFor(poolSize, requiredCount) {
-    return Math.max(4, Math.ceil(Math.max(1, poolSize) / Math.max(1, requiredCount)) + 2);
+function combinations(pool, k) {
+    const out = [];
+    const walk = (start, cur) => {
+        if (cur.length === k) {
+            out.push([...cur]);
+            return;
+        }
+        for (let i = start; i < pool.length; i++) {
+            cur.push(pool[i]);
+            walk(i + 1, cur);
+            cur.pop();
+        }
+    };
+    walk(0, []);
+    return out;
 }
-// 菜谱目录是候选池，不是正确答案。只保留明确匹配项，下一轮补入没试过的食材。
+// 在候选池内枚举未失败过的组合，优先包含已命中的食材，避免全部食材都出现过一次后误以为无可试组合。
 function nextTrial(recipe, history, targetCountOverride) {
     const pool = idsOf(recipe.ingredients);
     const previous = idsOf(recipe.trialProgress?.ingredientIds);
@@ -51,15 +63,19 @@ function nextTrial(recipe, history, targetCountOverride) {
     const targetCount = Math.min(pool.length || MAX_INGREDIENTS, Math.max(1, targetCountOverride ?? inferredCount ?? MAX_INGREDIENTS));
     if (!targetCountOverride && previous.length === targetCount && !rejected(previous))
         return previous;
-    if (history.known || history.failed.length >= maxTrialsFor(pool.length, targetCount))
+    const candidates = combinations(pool, Math.min(targetCount, pool.length))
+        .filter(ids => !rejected(ids));
+    if (!candidates.length)
         return [];
+    const matchSet = new Set(history.matches);
     const used = new Set(history.failed.flat());
-    const matches = idsOf(history.matches).filter(id => !pool.length || pool.includes(id));
-    const fresh = pool.filter(id => !used.has(id) && !matches.includes(id));
-    const next = [...matches, ...fresh].slice(0, targetCount);
-    if (next.length < targetCount)
-        return [];
-    return rejected(next) ? [] : next;
+    const score = (ids) => {
+        const hits = ids.filter(id => matchSet.has(id)).length;
+        const overlap = ids.filter(id => used.has(id)).length;
+        return hits * 100 - overlap;
+    };
+    candidates.sort((a, b) => score(b) - score(a));
+    return candidates[0];
 }
 async function autoResearchRecipes(snapshot, auto, guard, operate) {
     const quiet = (detail) => ({ changed: false, detail });

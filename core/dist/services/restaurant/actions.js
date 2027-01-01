@@ -33,6 +33,8 @@ const LABELS = {
     revealRecipe: '查看试做配方',
     hire: '雇佣员工',
     changeStaffJob: '调整员工岗位',
+    previewDismissStaff: '预览解雇员工',
+    dismissStaff: '解雇员工',
     rebalanceStaffJobs: '按灶台配比调整员工岗位',
     cleanTrash: '清理餐厅垃圾',
     cleanSocialItems: '清理餐厅社交物品',
@@ -44,7 +46,9 @@ const LABELS = {
     payStudyTuition: '结清偷师学费',
     visitFriend: '查看好友餐厅',
     previewLayout: '预览装修布局',
+    planAutoDecor: '自动规划最优装修',
     saveLayout: '保存装修布局',
+    upgradeFurniture: '升级餐厅设施',
     buyMallGoods: '购买餐厅商城商品',
     claimOpeningTask: '领取开业大吉任务奖励',
     claimOpeningTier: '领取开业大吉阶段奖励',
@@ -75,6 +79,12 @@ function errorCode(cause) {
 }
 function isBotFriendGid(gid) {
     try {
+        const roster = require('./friend-roster');
+        if (typeof roster?.getCachedRestaurantFriends === 'function') {
+            const cached = roster.getCachedRestaurantFriends().find((f) => String(f?.gid || '') === gid);
+            if (cached)
+                return Number(cached.hostType || 0) > 0 || isBotAvatarUrl(cached.avatarUrl);
+        }
         const match = model.mapFriends().find((f) => String(f?.gid || '') === gid);
         return Boolean(match && isBotAvatarUrl(match.avatarUrl));
     }
@@ -216,8 +226,11 @@ async function operate(action, input = {}) {
         let recipeHint = null;
         let trialResult = null;
         let previewResign = null;
+        let previewDismissStaff = null;
         let trustCheck = null;
         let restockResult = null;
+        let furniture = null;
+        let scoreChange = null;
         switch (action) {
             case 'create': {
                 const name = String(payload.name || '').trim();
@@ -446,7 +459,11 @@ async function operate(action, input = {}) {
                     throw error('RESTAURANT_INVALID_INPUT', '请填写食材 ID');
                 const reply = await rpc('trial', { dish_id: recipeId, ingredient_ids: ingredientIds }, true);
                 const matched = !!reply.matched;
-                trialResult = { recipeId, matched, slots: reply.slots || [], researchCost: reply.research_cost || null };
+                const rawCost = reply.research_cost;
+                const researchCost = rawCost && typeof rawCost === 'object'
+                    ? { id: rawCost.id, count: rawCost.count }
+                    : (rawCost || null);
+                trialResult = { recipeId, matched, slots: reply.slots || [], researchCost };
                 const slotsText = (reply.slots || []).map((s) => `${model.itemName(model.num(s.ingredient_id))}${s.match ? '✓' : '✗'}`).join('、');
                 notice = `${model.dishName(recipeId)} 试做${matched ? '成功，配方匹配' : '未匹配'}${slotsText ? `（${slotsText}）` : ''}`;
                 rewards = reply.trial_progress ? [{ failCount: model.num(reply.trial_progress.fail_count), canReveal: !!reply.trial_progress.can_reveal }] : [];
@@ -494,6 +511,8 @@ async function operate(action, input = {}) {
                 }
                 if (policy)
                     await staffAuto.verifyOffer(target, policy, rpc);
+                else
+                    await staffAuto.verifyManualHire(target, rpc);
                 const reply = await rpc('hire', { targets: [target] }, true);
                 if (policy)
                     staffAuto.confirmHire(target, reply, policy);
@@ -503,11 +522,20 @@ async function operate(action, input = {}) {
                     }
                     catch { /* Recording an optional price reference must not invalidate a manual hire. */ }
                 }
-                costs = reply.total_cost ? model.mapItemChanges([reply.total_cost]) : [];
-                const result = (reply.results || [])[0];
-                if (result && model.num(result.code) > 0)
-                    throw error('RESTAURANT_HIRE_FAILED', `雇佣失败（错误码 ${model.num(result.code)}）`);
+                costs = reply?.total_cost ? model.mapItemChanges([reply.total_cost]) : [];
+                const results = Array.isArray(reply?.results) ? reply.results : [];
+                if (!results.length) {
+                    throw error('RESTAURANT_HIRE_FAILED', '雇佣未确认：服务端未返回雇佣结果');
+                }
+                const result = results[0];
+                const resultCode = model.num(result?.code);
+                if (resultCode !== 0) {
+                    throw error('RESTAURANT_HIRE_FAILED', `雇佣失败（错误码 ${resultCode}）`);
+                }
                 const staff = result?.staff;
+                if (!staff || (!staffAuto.employmentId(staff.staff_id) && !staffAuto.employmentId(staff.employment_id))) {
+                    throw error('RESTAURANT_HIRE_FAILED', '雇佣未确认：服务端未返回有效员工信息');
+                }
                 const name = model.str(staff?.profile?.name) || (staffCfgId > 0 ? `员工 ${staffCfgId}` : `好友 ${targetId}`);
                 notice = `已雇佣 ${name}（${model.roleName(role)}）${costs.length ? `，消耗 ${costText(costs)}` : ''}`;
                 event = 'restaurant_hire';
@@ -524,9 +552,55 @@ async function operate(action, input = {}) {
                 const before = await staffAuto.verifyStaffJobChange(staffId, job, policy, rpc);
                 const reply = await rpc('changeStaffJob', { employment_id: staffId, job }, true);
                 const updated = staffAuto.confirmStaffJobChange(staffId, job, reply);
+                if (!policy) {
+                    try {
+                        staffAuto.clearSeatLocksOnManualDismiss(0);
+                    }
+                    catch { /* ignore */ }
+                }
                 const name = model.str(updated?.profile?.name) || model.str(before.staff?.profile?.name) || `员工 ${staffId}`;
                 notice = `已将 ${name} 从${model.roleName(before.from)}调整为${model.roleName(job)}`;
                 event = 'restaurant_change_staff_job';
+                completed = 1;
+                break;
+            }
+            case 'previewDismissStaff': {
+                const staffAuto = require('./auto-staff');
+                const staffId = staffAuto.employmentId(payload.employmentId ?? payload.employment_id);
+                if (!staffId)
+                    throw error('RESTAURANT_INVALID_INPUT', '员工雇佣编号无效');
+                const reply = await rpc('previewDismissStaff', { employment_id: staffId }, true);
+                const refund = model.num(reply?.refund);
+                previewDismissStaff = { employmentId: staffId, refund };
+                notice = refund > 0 ? `提前解雇预计返还美食金币 ×${refund}` : '提前解雇预计无美食金币返还';
+                return { status: 'confirmed', previewDismissStaff, notice, refreshRequired: false, completed: 1 };
+            }
+            case 'dismissStaff': {
+                const staffAuto = require('./auto-staff');
+                const policy = payload[staffAuto.AUTO_STAFF];
+                const staffId = staffAuto.employmentId(payload.employmentId ?? payload.employment_id);
+                if (!staffId)
+                    throw error('RESTAURANT_INVALID_INPUT', '员工雇佣编号无效');
+                let staffName = '';
+                if (policy) {
+                    const before = await staffAuto.verifyDismissStaff(staffId, policy, rpc);
+                    staffName = model.str(before?.staff?.profile?.name);
+                }
+                const reply = await rpc('dismissStaff', { employment_id: staffId }, true);
+                if (policy)
+                    staffAuto.confirmDismissStaff(staffId, reply, policy);
+                else {
+                    try {
+                        staffAuto.clearSeatLocksOnManualDismiss(Number(payload.role || 0));
+                    }
+                    catch { /* 清理本地席位冷却失败不影响手动解雇结果 */ }
+                }
+                rewards = reply?.refund && model.num(reply.refund.id) > 0 && model.num(reply.refund.count) > 0
+                    ? model.mapItemChanges([reply.refund])
+                    : [];
+                const displayName = staffName || String(payload.name || '').trim() || `#${staffId}`;
+                notice = `已解雇员工 ${displayName}${rewards.length ? `，返还 ${rewards.map((r) => `${r.name} ×${r.amount}`).join('、')}` : ''}`;
+                event = 'restaurant_dismiss_staff';
                 completed = 1;
                 break;
             }
@@ -591,6 +665,12 @@ async function operate(action, input = {}) {
                 }
                 if (!completed)
                     throw error('RESTAURANT_STAFF_REBALANCE_FAILED', failures[0] || '员工岗位调整失败');
+                if (!policy) {
+                    try {
+                        staffAuto.clearSeatLocksOnManualDismiss(0);
+                    }
+                    catch { /* ignore */ }
+                }
                 notice = details.length === 1 ? details[0] : `已调整 ${completed} 名员工岗位：${details.join('；')}`;
                 if (failures.length)
                     notice += `；${failures.length} 项失败：${failures.join('；')}`;
@@ -911,6 +991,234 @@ async function operate(action, input = {}) {
                 layoutPreview = model.mapLayoutPreview(reply);
                 return { status: 'confirmed', layoutPreview, notice: '已计算装修评分与消耗', refreshRequired: false };
             }
+            case 'planAutoDecor': {
+                const { planOptimalDecorLayout } = require('./auto-decor');
+                const strategy = 'minCostThreshold';
+                const onlyOwned = Boolean(payload.onlyOwned);
+                const allowDiamond = payload.allowDiamond === true;
+                const rawBudgetInput = payload.budget ?? payload.goldBudget ?? payload.maxBudget;
+                const requestedBudget = rawBudgetInput === undefined || rawBudgetInput === null || rawBudgetInput === ''
+                    ? null
+                    : intValue(rawBudgetInput, '装修预算', 0);
+                const rawTargetLevel = payload.targetLevelOverride ?? payload.targetLevel;
+                const targetLevelOverride = rawTargetLevel === undefined || rawTargetLevel === null || rawTargetLevel === ''
+                    ? null
+                    : intValue(rawTargetLevel, '目标装修等级', 1, 999);
+                const snapshot = await readSnapshot('decor');
+                if (!snapshot?.exists)
+                    throw error('RESTAURANT_NOT_CREATED', '餐厅尚未创建');
+                // 预算上限强制钳位到当前拥有餐厅金币（1034），防止前端或外部调用传入超额预算
+                const bagItems = snapshot?.bag?.allItems || snapshot?.bag?.virtualItems;
+                let ownedGold = null;
+                if (Array.isArray(bagItems) && bagItems.length > 0) {
+                    const coinItem = bagItems.find((x) => Number(x?.itemId ?? x?.id) === 1034);
+                    ownedGold = coinItem ? Math.max(0, Math.floor(Number(coinItem.count ?? coinItem.realCount ?? 0))) : 0;
+                }
+                const budget = requestedBudget !== null && ownedGold !== null
+                    ? Math.min(requestedBudget, ownedGold)
+                    : requestedBudget;
+                const excludedIds = new Set(Array.isArray(payload.excludeItemIds)
+                    ? payload.excludeItemIds.map((v) => Number(v)).filter((n) => Number.isSafeInteger(n) && n > 0)
+                    : []);
+                let plan = null;
+                let preview = null;
+                let diamondExcluded = false;
+                let excludeAllNewSkins = false;
+                let maxExcludedDiamondSkinPrice = 0;
+                let skinDiamondHits = 0;
+                const layoutId = optionalLayoutId(payload) || Number(snapshot?.layout?.layoutId || 0);
+                const MAX_DIAMOND_RETRY_ATTEMPTS = 25;
+                for (let attempt = 0; attempt < MAX_DIAMOND_RETRY_ATTEMPTS; attempt++) {
+                    const forceOnlyOwned = onlyOwned || attempt === MAX_DIAMOND_RETRY_ATTEMPTS - 1;
+                    plan = planOptimalDecorLayout(snapshot, {
+                        strategy,
+                        onlyOwned: forceOnlyOwned,
+                        budget,
+                        allowDiamond,
+                        targetLevelOverride,
+                        excludeItemIds: Array.from(excludedIds),
+                        excludeAllNewSkins,
+                        maxExcludedDiamondSkinPrice: maxExcludedDiamondSkinPrice > 0 ? maxExcludedDiamondSkinPrice : null,
+                    });
+                    if (!plan.changedCount) {
+                        preview = {
+                            placements: [],
+                            costs: [],
+                            cost: null,
+                            decorChange: {
+                                oldScore: plan.currentScore,
+                                newScore: plan.plannedScore,
+                                oldDecorLevel: plan.currentLevel,
+                                newDecorLevel: plan.plannedLevel,
+                                beforeBuffs: [],
+                                afterBuffs: [],
+                            },
+                            verifiedByServer: false,
+                        };
+                        break;
+                    }
+                    const normalized = normalizeLayoutChange(plan.layoutChange);
+                    const req = { change: normalized.change };
+                    if (layoutId > 0)
+                        req.layout_id = layoutId;
+                    const previewReply = await rpc('previewLayout', req, true);
+                    preview = { ...model.mapLayoutPreview(previewReply), verifiedByServer: true };
+                    const previewCosts = Array.isArray(preview?.costs) ? preview.costs : [];
+                    const diamondCost = previewCosts.reduce((sum, item) => (Number(item?.itemId) === 1004 ? sum + Math.abs(Number(item?.amount || 0)) : sum), 0);
+                    const coinCost = previewCosts.reduce((sum, item) => (Number(item?.itemId) === 1034 ? sum + Math.abs(Number(item?.amount || 0)) : sum), 0);
+                    if (diamondCost > 0 && !allowDiamond) {
+                        diamondExcluded = true;
+                        const purchasedList = Array.isArray(plan.purchasedItems) ? plan.purchasedItems : [];
+                        const purchasedSkins = purchasedList.filter((item) => item?.kind === 'skin');
+                        const purchasedFurniture = purchasedList.filter((item) => item?.kind !== 'skin');
+                        let newlyExcludedCount = 0;
+                        // 餐厅皮肤商店含大量未标币种的低价钻石皮肤（数值通常 20~500），而金币皮肤通常数千至数万；
+                        // 连续两次命中涉钻皮肤时，按已命中的涉钻皮肤最高单价批量跳过低价钻石皮肤，
+                        // 避免误杀金币皮肤，同时快速收敛到金币皮肤 + 金币摆件/地毯/墙饰方案。
+                        if (purchasedSkins.length > 0) {
+                            skinDiamondHits += 1;
+                            const suspectSkins = coinCost > 0
+                                ? purchasedSkins.filter((item) => Number(item?.unitPrice || 0) <= diamondCost)
+                                : purchasedSkins;
+                            const skinsToExclude = suspectSkins.length > 0 ? suspectSkins : purchasedSkins;
+                            for (const item of skinsToExclude) {
+                                const id = Number(item?.itemId || 0);
+                                if (id > 0 && !excludedIds.has(id)) {
+                                    excludedIds.add(id);
+                                    newlyExcludedCount += 1;
+                                }
+                            }
+                            if (skinDiamondHits >= 2) {
+                                const maxHitPrice = Math.max(0, ...skinsToExclude.map((item) => Number(item?.unitPrice || 0)));
+                                if (maxHitPrice > maxExcludedDiamondSkinPrice) {
+                                    maxExcludedDiamondSkinPrice = maxHitPrice;
+                                    newlyExcludedCount += 1;
+                                }
+                            }
+                        }
+                        else if (purchasedFurniture.length > 0) {
+                            // 纯家具方案涉钻时，若同时存在金币消耗，单价大于钻石总消耗的家具必然是金币项，不得误剔
+                            const suspectFurniture = coinCost > 0
+                                ? purchasedFurniture.filter((item) => Number(item?.unitPrice || 0) <= diamondCost)
+                                : purchasedFurniture;
+                            const furnitureToExclude = suspectFurniture.length > 0 ? suspectFurniture : purchasedFurniture;
+                            for (const item of furnitureToExclude) {
+                                const id = Number(item?.itemId || 0);
+                                if (id > 0 && !excludedIds.has(id)) {
+                                    excludedIds.add(id);
+                                    newlyExcludedCount += 1;
+                                }
+                            }
+                        }
+                        if (newlyExcludedCount > 0 && attempt < MAX_DIAMOND_RETRY_ATTEMPTS - 1) {
+                            continue;
+                        }
+                        if (!excludeAllNewSkins && !onlyOwned && attempt < MAX_DIAMOND_RETRY_ATTEMPTS - 1) {
+                            excludeAllNewSkins = true;
+                            continue;
+                        }
+                        if (!forceOnlyOwned) {
+                            continue;
+                        }
+                    }
+                    break;
+                }
+                if (plan && requestedBudget !== null && ownedGold !== null && requestedBudget > ownedGold) {
+                    const clampTip = `输入预算（${requestedBudget}）超过当前拥有餐厅金币，已自动调整为当前全部余额（${ownedGold}）`;
+                    plan.budget = ownedGold;
+                    plan.requestedBudget = requestedBudget;
+                    plan.ownedGold = ownedGold;
+                    plan.budgetClamped = true;
+                    if (!(plan.notes || []).some((n) => n.includes('已自动调整为当前全部余额'))) {
+                        plan.notes = [clampTip, ...(plan.notes || [])];
+                    }
+                }
+                if (diamondExcluded && plan) {
+                    plan.notes = [
+                        ...(plan.notes || []),
+                        excludeAllNewSkins
+                            ? '已自动跳过涉钻皮肤并排除涉钻家具，优先使用金币购入摆件/家具以确保零钻石消耗'
+                            : maxExcludedDiamondSkinPrice > 0
+                                ? `已自动批量排除单价 ≤ ${maxExcludedDiamondSkinPrice} 的涉钻皮肤并保留金币皮肤与金币摆件，确保零钻石消耗`
+                                : '已自动排除需消耗钻石的家具/皮肤，确保零钻石消耗',
+                    ];
+                }
+                // 权威预览硬底线校验：严禁输出比当前评分更低的方案（afterTotal < beforeTotal 时回退保留当前布局）
+                const serverOldScore = Number(preview?.decorChange?.oldScore ?? plan?.currentScore ?? 0);
+                const serverNewScore = Number(preview?.decorChange?.newScore ?? plan?.plannedScore ?? 0);
+                const serverOldLevel = Number(preview?.decorChange?.oldDecorLevel ?? plan?.currentLevel ?? 1);
+                if (preview?.verifiedByServer && serverNewScore < serverOldScore) {
+                    const currentPlacements = Array.isArray(snapshot?.layout?.placements) ? snapshot.layout.placements : [];
+                    plan = {
+                        ...plan,
+                        plannedLevel: serverOldLevel,
+                        plannedScore: serverOldScore,
+                        estimatedCost: 0,
+                        newFurnitureCount: 0,
+                        ownedReusedCount: currentPlacements.length,
+                        changedCount: 0,
+                        purchasedItems: [],
+                        layoutChange: {
+                            ...(layoutId > 0 ? { layoutId } : {}),
+                            added: [],
+                            updated: [],
+                            removedInstanceIds: [],
+                        },
+                        draftPlacements: currentPlacements,
+                        notes: [
+                            `官方预览检测到候选方案评分低于当前评分（${serverNewScore} < ${serverOldScore}），已自动保留当前布局（0 变动、评分不降）`,
+                        ],
+                        diagnostics: {
+                            ...(plan.diagnostics || {}),
+                            zeroPurchaseReason: `官方预览检测到候选方案评分低于当前评分（${serverNewScore} < ${serverOldScore}），已自动保留当前布局`,
+                        },
+                    };
+                    preview = {
+                        placements: [],
+                        costs: [],
+                        cost: null,
+                        decorChange: {
+                            oldScore: serverOldScore,
+                            newScore: serverOldScore,
+                            oldDecorLevel: serverOldLevel,
+                            newDecorLevel: serverOldLevel,
+                            beforeBuffs: preview?.decorChange?.beforeBuffs || [],
+                            afterBuffs: preview?.decorChange?.beforeBuffs || [],
+                        },
+                        verifiedByServer: true,
+                        revertedToCurrent: true,
+                    };
+                }
+                const finalPreviewOldScore = Number(preview?.decorChange?.oldScore ?? plan?.currentScore ?? 0);
+                const finalPreviewNewScore = Number(preview?.decorChange?.newScore ?? plan?.plannedScore ?? 0);
+                const finalPreviewOldLevel = Number(preview?.decorChange?.oldDecorLevel ?? plan?.currentLevel ?? 1);
+                const finalPreviewNewLevel = Number(preview?.decorChange?.newDecorLevel ?? plan?.plannedLevel ?? finalPreviewOldLevel);
+                const autoDecorPlan = {
+                    ...plan,
+                    ...(preview?.verifiedByServer ? {
+                        currentLevel: finalPreviewOldLevel,
+                        currentScore: finalPreviewOldScore,
+                        plannedLevel: finalPreviewNewLevel,
+                        plannedScore: finalPreviewNewScore,
+                    } : {}),
+                    allowDiamond,
+                    excludedDiamondIds: Array.from(excludedIds),
+                    serverPreview: preview,
+                };
+                const serverLevel = preview?.decorChange?.newDecorLevel ?? autoDecorPlan?.plannedLevel;
+                const serverScore = preview?.decorChange?.newScore ?? autoDecorPlan?.plannedScore;
+                const serverCosts = Array.isArray(preview?.costs) ? preview.costs : [];
+                const planNotice = plan.changedCount === 0
+                    ? `当前布局已是本策略下的最高评分（Lv.${serverLevel} · ${serverScore} 分），已保留现有布局`
+                    : `已生成最优装修方案：Lv.${autoDecorPlan.currentLevel} → Lv.${serverLevel}（${serverScore} 分）${serverCosts.length ? `，预计消耗 ${costText(serverCosts)}` : '，0 花费'}`;
+                return {
+                    status: 'confirmed',
+                    autoDecorPlan,
+                    layoutPreview: preview,
+                    notice: planNotice,
+                    refreshRequired: false,
+                };
+            }
             case 'saveLayout': {
                 const normalized = normalizeLayoutChange(payload);
                 const layoutId = optionalLayoutId(payload);
@@ -956,6 +1264,48 @@ async function operate(action, input = {}) {
                 notice = `装修已保存：${moved} 件家具${normalized.removed ? `，回收 ${normalized.removed} 件` : ''}${costs.length ? `，消耗 ${costText(costs)}` : ''}`;
                 event = 'restaurant_layout_save';
                 completed = moved + normalized.removed;
+                break;
+            }
+            case 'upgradeFurniture': {
+                const instanceId = intValue(payload.instanceId ?? payload.instance_id, '家具实例', 1, 2147483647);
+                const reply = await rpc('upgradeFurniture', { instance_id: instanceId }, true);
+                const rawFurn = reply?.furniture;
+                const itemId = model.num(rawFurn?.item_id);
+                const level = model.num(rawFurn?.level);
+                const info = itemId > 0 ? model.furnitureInfo(itemId) : null;
+                const buffs = Array.isArray(rawFurn?.buffs)
+                    ? rawFurn.buffs.map((b) => ({
+                        cfgId: model.num(b?.cfg_id),
+                        type: model.num(b?.type),
+                        effectValue: model.num(b?.effect_value),
+                    }))
+                    : [];
+                furniture = rawFurn ? {
+                    instanceId: model.num(rawFurn.instance_id) || instanceId,
+                    itemId,
+                    furnitureCfgId: itemId,
+                    level,
+                    name: info?.name || `设施 #${instanceId}`,
+                    furnitureType: info?.type || '',
+                    furnitureTypeCode: model.num(info?.typeCode),
+                    buffs,
+                } : null;
+                costs = snapshotCosts(reply);
+                const beforeScore = reply?.score_change?.before;
+                const afterScore = reply?.score_change?.after;
+                if (beforeScore || afterScore) {
+                    scoreChange = {
+                        beforeTotal: model.num(beforeScore?.total_score),
+                        afterTotal: model.num(afterScore?.total_score),
+                        beforeDecorLevel: model.num(beforeScore?.decor_level),
+                        afterDecorLevel: model.num(afterScore?.decor_level),
+                    };
+                }
+                const furnLabel = furniture?.furnitureType || furniture?.name || '餐厅设施';
+                const levelPart = level > 1 ? `：Lv.${level - 1} → Lv.${level}` : level > 0 ? `（Lv.${level}）` : '';
+                notice = `升级${furnLabel} #${instanceId}${levelPart}${costs.length ? `，消耗 ${costText(costs)}` : ''}`;
+                event = 'restaurant_upgrade_furniture';
+                completed = 1;
                 break;
             }
             case 'buyMallGoods': {
@@ -1180,6 +1530,7 @@ async function operate(action, input = {}) {
                     logWarn('餐厅', `爆单计划 ${remainingClaimable.length} 档判为可领但领取回包没有奖励`, {
                         module: 'restaurant',
                         event: 'restaurant_battle_pass_empty_claim',
+                        result: 'warn',
                         fundUnlocked: battlePass.unlocked,
                         tiers: remainingClaimable.map((t) => ({
                             tierId: t.tierId,
@@ -1397,8 +1748,11 @@ async function operate(action, input = {}) {
             recipeHint,
             trialResult,
             previewResign,
+            previewDismissStaff,
             trustCheck,
             restockResult,
+            furniture,
+            scoreChange,
             visit,
         };
     });

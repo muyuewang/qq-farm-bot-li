@@ -26,7 +26,13 @@ function normalizeOption(key, value, current) {
         case 'restaurant_decor_budget':
             return integer(0, 1_000_000_000);
         case 'restaurant_hire_hours':
+        case 'restaurant_hire_hours_grade0':
+        case 'restaurant_hire_hours_grade1':
+        case 'restaurant_hire_hours_grade2':
+        case 'restaurant_hire_hours_grade3':
             return [6, 12, 24].includes(n) ? n : current;
+        case 'restaurant_dismiss_min_grade':
+            return [2, 3].includes(n) ? n : current;
         case 'restaurant_hire_roles':
             return Array.isArray(value) ? [...new Set(value.filter(role => [1, 2, 3].includes(role)))] : current;
         case 'restaurant_friend_gids':

@@ -317,7 +317,7 @@ function furnitureInfo(id) {
         const spec = FURNITURE_SPEC_MAP.get(key);
         return {
             cfgId: key, baseId: key, name: '未知道具', type: '未知', typeCode: 0, category: '基础设施',
-            score: 0, icon: `/restaurant-assets/furniture/${key}.png`, fallbackIcon: '', iconFallback: false, skinTheme: '', hasIcon: false,
+            score: 0, baseScore: 0, skinScore: 0, icon: `/restaurant-assets/furniture/${key}.png`, fallbackIcon: '', iconFallback: false, skinTheme: '', hasIcon: false,
             gridWidth: spec?.gridWidth || 1,
             gridHeight: spec?.gridHeight || 1,
             defaultDirection: spec?.defaultDirection || 1,
@@ -335,6 +335,8 @@ function furnitureInfo(id) {
     const hasDedicatedSkinIcon = !isSkinKey || EXISTING_SKIN_ICONS.has(key);
     const icon = hasDedicatedSkinIcon ? meta.icon : (baseIcon || meta.icon);
     const iconFallback = !hasDedicatedSkinIcon && Boolean(baseIcon);
+    const baseScore = num(meta.score);
+    const skinScore = num(meta.skinScore);
     return {
         cfgId: key,
         baseId,
@@ -342,7 +344,9 @@ function furnitureInfo(id) {
         type: meta.type,
         typeCode: FURNITURE_TYPE_CODES[str(meta.type)] || 0,
         category: meta.category,
-        score: num(meta.score) + num(meta.skinScore),
+        score: baseScore + skinScore,
+        baseScore,
+        skinScore,
         icon,
         fallbackIcon: baseIcon,
         iconFallback,
@@ -713,6 +717,27 @@ function mapBusinessForecast(f) {
         coinPerHour: num(f.coin_per_hour),
         expPerHour: num(f.exp_per_hour),
         ordersPerHour: num(f.orders_per_hour),
+    };
+}
+function mapOfflineSettlement(raw) {
+    if (!raw || typeof raw !== 'object')
+        return null;
+    const offlineSeconds = num(raw.offline_seconds);
+    const startedAtMs = num(raw.started_at_ms);
+    const mainSoldCount = num(raw.main_sold_count);
+    const sideSoldCount = num(raw.side_sold_count);
+    const coin = num(raw.coin);
+    const exp = num(raw.exp);
+    if (offlineSeconds <= 0 && mainSoldCount <= 0 && sideSoldCount <= 0 && coin <= 0 && exp <= 0) {
+        return null;
+    }
+    return {
+        offlineSeconds,
+        startedAtMs,
+        mainSoldCount,
+        sideSoldCount,
+        coin,
+        exp,
     };
 }
 function mapHireOption(o) {
@@ -1086,6 +1111,7 @@ function mapStudyDispatch(d, friends = []) {
         endReasonName: STUDY_END_NAMES[num(d.end_reason)] || '',
         hostGid,
         hostName: host?.name || `好友 ${hostGid}`,
+        hostType: num(d.host_type),
         recipeId: dishId,
         dish,
         startMs: num(d.start_at),
@@ -1170,6 +1196,8 @@ function mapFurnitureItem(goods, reply, isSkin) {
         originalPrice: price,
         discountPrice,
         limit,
+        goodsLimitCount: num(goods?.limit_count),
+        typeLimit,
         owned,
         boughtNum: num(goods?.bought_num),
         itemCount: num(goods?.item_count),
@@ -1178,6 +1206,9 @@ function mapFurnitureItem(goods, reply, isSkin) {
         baseId: furniture.baseId,
         category: furniture.category,
         name: furniture.name,
+        score: furniture.score,
+        baseScore: furniture.baseScore,
+        skinScore: furniture.skinScore,
         furnitureType: furniture.type,
         furnitureTypeCode: typeCode,
         furnitureIcon: furniture.icon,
@@ -1246,6 +1277,9 @@ function mapBuildInventory(reply) {
             baseId: furniture.baseId,
             category: furniture.category,
             name: furniture.name,
+            score: furniture.score,
+            baseScore: furniture.baseScore,
+            skinScore: furniture.skinScore,
             furnitureType: furniture.type,
             furnitureTypeCode: furniture.typeCode,
             furnitureIcon: furniture.icon,
@@ -1298,6 +1332,16 @@ function mapFurnitureLimits(reply) {
         decorLevel: num(entry?.level),
         limits: (entry?.limit || []).map((x) => ({ category: num(x.type), type: num(x.type), limit: num(x.count) })),
     }));
+}
+function mapDecorRewards(reply) {
+    return (reply?.levels || [])
+        .map((entry) => ({
+        level: num(entry?.level),
+        requiredScore: num(entry?.required_score),
+        buffs: (entry?.buffs || []).map((b) => ({ type: num(b?.type), effectValue: num(b?.effect_value) })),
+    }))
+        .filter((row) => row.level > 0)
+        .sort((a, b) => a.level - b.level);
 }
 function mapDecorChange(preview) {
     if (!preview)
@@ -1416,6 +1460,7 @@ function mapRestaurant(raw) {
         employees: (raw?.staffs || []).map(mapEmployee).filter(Boolean),
         slots: mapSlots(raw?.dish_slots),
         orders: (raw?.open_orders || []).map(mapOrder),
+        offlineSettlement: mapOfflineSettlement(raw?.offline_settlement),
         businessForecast: mapBusinessForecast(raw?.business_forecast),
         learners: mapLearners(raw?.learners),
         social: mapSocial(raw?.social),
@@ -1760,10 +1805,10 @@ function mapRestaurantActivities(reply) {
 module.exports = {
     num, str, tsMs, cuisineName, dishInfo, dishName, itemName, itemIcon, furnitureInfo, roleName, recipeStatusName,
     sourceName, staffStateName, mapPerson, mapBuff, mapBuffs, mapEmployee, mapEmployment, mapSlots, mapDishSlot,
-    mapOrder, mapDecor, mapStats, mapRecipeProgress, mapRecipeOverview, mapLayout, mapExpansion, mapBusinessForecast,
+    mapOrder, mapDecor, mapStats, mapRecipeProgress, mapRecipeOverview, mapLayout, mapExpansion, mapBusinessForecast, mapOfflineSettlement,
     mapHireOption, mapRestaurantBrief, mapCandidate, mapItemChanges, mapFriends, mapTask, mapTasks, mapBag,
     mapStudyCandidate, mapStudyCandidates, mapStudyDispatch, mapHostLearners, mapHostTuition,
-    mapFurnitureItem, mapBuildInventory, mapFurnitureLimits, mapDecorChange, mapLayoutPreview, mapTrash, mapSocial,
+    mapFurnitureItem, mapBuildInventory, mapFurnitureLimits, mapDecorRewards, mapDecorChange, mapLayoutPreview, mapTrash, mapSocial,
     mapLearners, mapVisitor, mapRestaurant, mapEmploymentRecords, mapTrustCheck,
     MALL_SLOT_NAMES, defaultRestaurantMallTabs, mapMallProfiles, mapMallProduct, mapMallList,
     mapRestaurantActivities, mapOpeningActivity, mapBattlePassActivity,

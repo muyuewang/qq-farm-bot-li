@@ -7,6 +7,37 @@ const { types } = require('../../utils/proto');
 const { runExclusiveAutomationTask } = require('../automation-lock');
 const { getAmbientSendContext, runWithSendContext } = require('../ranch/context');
 const { log, logWarn } = require('../../utils/utils');
+const { mapOfflineSettlement } = require('./model');
+const lastOfflineSettlementByAccount = new Map();
+function currentAccountCacheKey() {
+    const gid = String(network.getUserState?.()?.gid || '').trim();
+    const envId = String(process.env.FARM_ACCOUNT_ID || '').trim();
+    if (gid && gid !== '0' && envId)
+        return `${envId}:${gid}`;
+    if (gid && gid !== '0')
+        return `gid:${gid}`;
+    if (envId)
+        return `account:${envId}`;
+    return 'default';
+}
+function recordOfflineSettlement(raw, settledAtMs = Date.now()) {
+    const mapped = mapOfflineSettlement(raw);
+    if (!mapped)
+        return null;
+    const entry = { ...mapped, settledAtMs };
+    lastOfflineSettlementByAccount.set(currentAccountCacheKey(), entry);
+    return entry;
+}
+function getLastOfflineSettlement() {
+    return lastOfflineSettlementByAccount.get(currentAccountCacheKey()) || null;
+}
+function resetOfflineSettlementCache(key) {
+    if (key) {
+        lastOfflineSettlementByAccount.delete(key);
+        return;
+    }
+    lastOfflineSettlementByAccount.clear();
+}
 function error(code, message) {
     return Object.assign(new Error(message), { code });
 }
@@ -369,6 +400,7 @@ function decodeRestaurantActivityDataSafe(buf, lookup, depth = 0) {
                         logWarn('餐厅', `餐厅活动子字段 122 降级解码（${fundErr?.message || fundErr}${fallback.skipped.length ? `；跳过 ${fallback.skipped.join(', ')}` : ''}）`, {
                             module: 'restaurant',
                             event: 'restaurant_activity_field_fallback',
+                            result: 'warn',
                             fieldNo: 122,
                             skipped: fallback.skipped,
                         });
@@ -379,7 +411,7 @@ function decodeRestaurantActivityDataSafe(buf, lookup, depth = 0) {
                 }
             }
             catch (err) {
-                logWarn('餐厅', `餐厅活动子字段 ${fieldNo} 解码跳过：${err?.message || err}`, { module: 'restaurant', event: 'restaurant_activity_field_skip' });
+                logWarn('餐厅', `餐厅活动子字段 ${fieldNo} 解码跳过：${err?.message || err}`, { module: 'restaurant', event: 'restaurant_activity_field_skip', result: 'skipped' });
             }
         }
         else {
@@ -414,7 +446,7 @@ function decodeRestaurantActivityListFallback(buf, replyType) {
                     activities.push(entry);
             }
             catch (err) {
-                logWarn('餐厅', `餐厅活动条目解码跳过：${err?.message || err}`, { module: 'restaurant', event: 'restaurant_activity_entry_skip' });
+                logWarn('餐厅', `餐厅活动条目解码跳过：${err?.message || err}`, { module: 'restaurant', event: 'restaurant_activity_entry_skip', result: 'skipped' });
             }
         }
         else if (fieldNo === 2 && wireType === 2 && ActivityWindow) {
@@ -475,7 +507,7 @@ function decodeRestaurantActivityOperateFallback(buf, replyType) {
                     out.task_tier_claim = TaskTierClaimRsp.decode(slice);
             }
             catch (err) {
-                logWarn('餐厅', `餐厅活动操作回包字段 ${fieldNo} 解码跳过：${err?.message || err}`, { module: 'restaurant', event: 'restaurant_activity_operate_field_skip' });
+                logWarn('餐厅', `餐厅活动操作回包字段 ${fieldNo} 解码跳过：${err?.message || err}`, { module: 'restaurant', event: 'restaurant_activity_operate_field_skip', result: 'skipped' });
             }
         }
         else {
@@ -525,6 +557,7 @@ const ROUTES = {
     furnitureLimits: ['restaurantpb.RestaurantBuildService', 'GetFurnitureLimits', 'RestaurantGetFurnitureLimitsRequest', 'RestaurantGetFurnitureLimitsReply'],
     previewLayout: ['restaurantpb.RestaurantBuildService', 'PreviewSaveLayout', 'RestaurantPreviewSaveLayoutRequest', 'RestaurantPreviewSaveLayoutReply'],
     saveLayout: ['restaurantpb.RestaurantBuildService', 'SaveLayout', 'RestaurantSaveLayoutRequest', 'RestaurantSaveLayoutReply'],
+    upgradeFurniture: ['restaurantpb.RestaurantBuildService', 'UpgradeFurniture', 'RestaurantUpgradeFurnitureRequest', 'RestaurantUpgradeFurnitureReply'],
     tasks: ['taskpb.TaskService', 'TaskInfo', 'TaskInfoRequest', 'TaskInfoReply'],
     claimTask: ['taskpb.TaskService', 'ClaimTaskReward', 'ClaimTaskRewardRequest', 'ClaimTaskRewardReply'],
     bag: ['itempb.ItemService', 'GetBag', 'RestaurantGetBagRequest', 'RestaurantGetBagReply'],
@@ -586,7 +619,12 @@ async function rpc(route, input = {}, writing = false, options) {
         throw cause;
     }
     try {
-        return replyType.decode(reply.body);
+        const decoded = replyType.decode(reply.body);
+        if (route === 'get') {
+            const settlement = decoded?.restaurant?.offline_settlement;
+            recordOfflineSettlement(settlement);
+        }
+        return decoded;
     }
     catch (decodeErr) {
         if (route === 'activityList') {
@@ -678,5 +716,5 @@ async function inScene(run, query) {
         }
     }
 }
-module.exports = { rpc, inScene, isUnlocked, error, ROUTES };
+module.exports = { rpc, inScene, isUnlocked, error, ROUTES, recordOfflineSettlement, getLastOfflineSettlement, resetOfflineSettlementCache };
 //# sourceMappingURL=transport.js.map
