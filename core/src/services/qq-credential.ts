@@ -27,15 +27,36 @@ const REQUEST_TIMEOUT_MS = 2500;
 const WEBUI_TIMEOUT_MS = 6000;
 /**
  * 允许自动快速登录并免扫码签 Code 的 QQ 号白名单。
- * 只放一个号：NapCat 的本地快速登录态（GetQuickLoginListNew.isQuickLogin）
- * 会被反复切号/重启耗尽，绝不对其它号做自动切换。
- *
  * 白名单由部署侧通过 FARM_QQ_AUTO_QUICK_LOGIN_UINS 注入（逗号或空格分隔）；
  * 未注入时保持为空，不做任何自动快速登录，避免误切号。
+ *
+ * NapCat 单实例只登录一个号：白名单内多个号都允许按需切号补 Code，但每次切号
+ * 前必须预检 GetQuickLoginListNew.isQuickLogin，凭据已被服务端作废的号直接报需扫码，
+ * 绝不盲目重启消耗剩余的快速登录态。
  */
 const DEFAULT_QUICK_LOGIN_UINS: string[] = [];
-const QUICK_LOGIN_COOLDOWN_MS = 30_000;
+function envMs(name: string, fallback: number): number {
+    const raw = process.env[name];
+    if (raw === undefined || raw === '') return fallback;
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+const QUICK_LOGIN_COOLDOWN_MS = envMs('FARM_QQ_QUICK_LOGIN_COOLDOWN_MS', 30_000);
+const QUICK_SWITCH_SETTLE_MS = envMs('FARM_QQ_QUICK_SWITCH_SETTLE_MS', 25_000);
+const QUICK_SWITCH_POLL_MS = envMs('FARM_QQ_QUICK_SWITCH_POLL_MS', 6_000);
+const QUICK_SWITCH_MAX_POLLS = 10;
+const QUICK_SWITCH_LOCK_FILE = String(process.env.FARM_QQ_QUICK_SWITCH_LOCK_FILE || '').trim();
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+/** 与 supervisor 共享的切号锁：切号期间暂停它的快登自愈，避免两边抢登录态。 */
+function acquireQuickSwitchLock(): void {
+    if (!QUICK_SWITCH_LOCK_FILE) return;
+    try { fs.writeFileSync(QUICK_SWITCH_LOCK_FILE, String(Date.now())); } catch {}
+}
+function releaseQuickSwitchLock(): void {
+    if (!QUICK_SWITCH_LOCK_FILE) return;
+    try { fs.unlinkSync(QUICK_SWITCH_LOCK_FILE); } catch {}
+}
 /**
  * 这些错误代表「这个授权服务根本不支持免扫码重签」（参数/鉴权/任务模型层面），
  * 重试多少次都是同一个结果，探到一次就停止探测。
@@ -181,16 +202,38 @@ async function pluginCurrentUin(endpoint: string, pluginToken: string): Promise<
 }
 
 let quickLoginInFlight: Promise<{ ok: boolean; error?: string; needsRescan?: boolean }> | null = null;
+let quickLoginInTargetUin = '';
 let lastQuickLoginAt = 0;
+/**
+ * 跨号补码串行链。NapCat 单实例只能登录一个 QQ，两个号同时掉线并发补 Code
+ * 会在切号窗口里互相签到对方的会话，导致两进程以同一身份登录并触发 KickoutNotify。
+ * 这里把「确保 NapCat 登录目标号 + 签 Code + 写回账号」整段串行，第二个号等
+ * 第一个号完整写完再开始切号，绝不并发。
+ */
+let codeRefreshChain: Promise<unknown> = Promise.resolve();
+function runSerialized<T>(task: () => Promise<T>): Promise<T> {
+    const result = codeRefreshChain.then(task, task);
+    codeRefreshChain = result.then(() => {}, () => {});
+    return result;
+}
+
+/** 账号在小程序 1112386029 下的 openId：优先显式字段，其次从头像 URL 提取。 */
+function expectedOpenIdOf(account: any): string {
+    const direct = String(account?.openId || '').trim().toUpperCase();
+    if (direct) return direct;
+    const m = String(account?.avatar || '').match(/\/qqapp\/\d+\/([0-9A-Fa-f]{16,64})\//);
+    return m ? m[1].toUpperCase() : '';
+}
 
 /**
  * 仅对白名单 QQ 号：需要补 Code 时让 NapCat 快速登录到该号并常驻。
  *
  * 关键约束：
  *  - 先预检 GetQuickLoginListNew.isQuickLogin，列表里没有就报需扫码，绝不盲重启；
- *  - NapCat 已登录其它号时拒绝切号，避免反复切换耗尽本地快速登录态；
+ *  - NapCat 已登录其它号且目标号在白名单内时，预检通过后按需切号（重启一次 Worker）；
  *  - QQ 核心未就绪时最多重启 NapCat 一次，不做循环重试；
- *  - 成功后不再退出空闲，保持常驻，后续补 Code 零切号。
+ *  - 切号期间持锁，避免 supervisor 的快登自愈同时抢登录态；
+ *  - 成功后保持常驻，后续同一号补 Code 零切号。
  */
 async function ensureQuickLoginForUin(uin: string, settings: any): Promise<{ ok: boolean; error?: string; needsRescan?: boolean }> {
     if (!isWhitelistedUin(uin)) return { ok: false, error: '目标 QQ 号不在自动快速登录白名单内' };
@@ -200,19 +243,56 @@ async function ensureQuickLoginForUin(uin: string, settings: any): Promise<{ ok:
             const st = (await webUiPost(c, '/QQLogin/CheckLoginStatus')).data || {};
             if (st.isLogin === true) {
                 const cur = await pluginCurrentUin(settings.endpoint, settings.signature);
-                if (!cur || cur === uin) return { ok: true };
+                if (cur && cur === uin) return { ok: true };
             }
         } catch {}
-        return { ok: false, error: '快速登录冷却中，请稍后重试' };
+        // 目标号不是当前 NapCat 登录号：等上一个号的切号冷却结束再切，
+        // 而不是直接报错——同批掉线的第二个号也需要切过去签自己的 Code。
+        const remain = QUICK_LOGIN_COOLDOWN_MS - (Date.now() - lastQuickLoginAt);
+        if (remain > 0) await sleep(remain);
     }
-    if (quickLoginInFlight) return quickLoginInFlight;
+    if (quickLoginInFlight) {
+        if (quickLoginInTargetUin === uin) return quickLoginInFlight;
+        await quickLoginInFlight.catch(() => {});
+    }
+    quickLoginInTargetUin = uin;
     quickLoginInFlight = (async (): Promise<{ ok: boolean; error?: string; needsRescan?: boolean }> => {
+        acquireQuickSwitchLock();
         let cred = await napCatWebUiCredential();
         let st = (await webUiPost(cred, '/QQLogin/CheckLoginStatus')).data || {};
         if (st.isLogin === true) {
             const cur = await pluginCurrentUin(settings.endpoint, settings.signature);
             if (cur && cur !== uin) {
-                return { ok: false, error: `NapCat 当前登录的是其他号(${maskUin(cur)})，拒绝自动切号以免耗尽快速登录态` };
+                // 按需切号：只有快登列表里仍有目标号的有效凭据才切，避免耗尽剩余登录态。
+                const list = (await webUiPost(cred, '/QQLogin/GetQuickLoginListNew')).data || [];
+                const entry = (Array.isArray(list) ? list : []).find(
+                    (item: any) => normalizeUin(item?.uin) === uin && item?.isQuickLogin === true,
+                );
+                if (!entry) {
+                    return {
+                        ok: false,
+                        needsRescan: true,
+                        error: `快速登录列表中没有 ${maskUin(uin)} 的有效登录态（本地凭据已被 QQ 服务端作废），需手机扫码重新建立`,
+                    };
+                }
+                await webUiPost(cred, '/QQLogin/SetQuickLoginQQ', { uin });
+                await webUiPost(cred, '/QQLogin/RestartNapCat');
+                await sleep(QUICK_SWITCH_SETTLE_MS);
+                cred = await napCatWebUiCredential();
+                for (let i = 0; i < QUICK_SWITCH_MAX_POLLS; i++) {
+                    st = (await webUiPost(cred, '/QQLogin/CheckLoginStatus')).data || {};
+                    if (st.isLogin === true) break;
+                    await sleep(QUICK_SWITCH_POLL_MS);
+                }
+                if (st.isLogin !== true) {
+                    return { ok: false, error: `NapCat 切号到 ${maskUin(uin)} 未成功（phase=${st.loginPhase || 'unknown'}）` };
+                }
+                const switched = await pluginCurrentUin(settings.endpoint, settings.signature);
+                if (switched && switched !== uin) {
+                    return { ok: false, error: `NapCat 切号后实际登录号(${maskUin(switched)})与目标号不一致` };
+                }
+                lastQuickLoginAt = Date.now();
+                return { ok: true };
             }
             lastQuickLoginAt = Date.now();
             return { ok: true };
@@ -239,11 +319,11 @@ async function ensureQuickLoginForUin(uin: string, settings: any): Promise<{ ok:
         }
         if (st.isLogin !== true && st.coreReady !== true) {
             await webUiPost(cred, '/QQLogin/RestartNapCat');
-            await sleep(25000);
+            await sleep(QUICK_SWITCH_SETTLE_MS);
             cred = await napCatWebUiCredential();
             await webUiPost(cred, '/QQLogin/SetQuickLoginQQ', { uin });
-            for (let i = 0; i < 10; i++) {
-                await sleep(6000);
+            for (let i = 0; i < QUICK_SWITCH_MAX_POLLS; i++) {
+                await sleep(QUICK_SWITCH_POLL_MS);
                 st = (await webUiPost(cred, '/QQLogin/CheckLoginStatus')).data || {};
                 if (st.isLogin === true) break;
             }
@@ -257,11 +337,19 @@ async function ensureQuickLoginForUin(uin: string, settings: any): Promise<{ ok:
         }
         lastQuickLoginAt = Date.now();
         return { ok: true };
-    })().finally(() => { quickLoginInFlight = null; });
+    })().finally(() => {
+        quickLoginInFlight = null;
+        quickLoginInTargetUin = '';
+        releaseQuickSwitchLock();
+    });
     return quickLoginInFlight;
 }
 
 async function tryRefreshQqGameCode(accountId: unknown): Promise<QqCodeRefreshResult> {
+    return runSerialized(() => refreshQqGameCode(accountId));
+}
+
+async function refreshQqGameCode(accountId: unknown): Promise<QqCodeRefreshResult> {
     if (unsupported) return { ok: false, skipped: true, error: '当前 QQ 授权服务不支持免扫码重签' };
     const settings = loginSettings();
     if (!settings) return { ok: false, skipped: true, error: '未启用 QQ 扫码服务' };
@@ -279,7 +367,9 @@ async function tryRefreshQqGameCode(accountId: unknown): Promise<QqCodeRefreshRe
     // 白名单账号：补码前确保 NapCat 已快速登录到目标号并常驻（已登录则零切号）。
     try {
         const quick = await ensureQuickLoginForUin(expectedUin, settings);
-        if (!quick.ok) return { ok: false, error: quick.error || 'NapCat 快速登录未就绪' };
+        if (!quick.ok) {
+            return { ok: false, needsRescan: quick.needsRescan, error: quick.error || 'NapCat 快速登录未就绪' };
+        }
     } catch (error: any) {
         return { ok: false, error: `NapCat 快速登录异常: ${String((error && error.message) || error)}` };
     }
@@ -292,6 +382,19 @@ async function tryRefreshQqGameCode(accountId: unknown): Promise<QqCodeRefreshRe
         : (envPath.startsWith('/plugin/qq-miniapp-openauth/api')
             ? (envPath.slice('/plugin/qq-miniapp-openauth/api'.length) || '/miniapp')
             : (envPath || '/api/qq/miniapp/code'));
+    // 内置插件 /miniapp 忽略请求里的 uin，签发的永远是「当前 NapCat 登录那个 QQ」，
+    // 回包也没有顶层 uin（只有 code / openId）。签码前再用 /current-uin 强校验一次
+    // 实际会话，避免切号窗口里把 A 的 Code 写进 B，进而两号互踢。
+    const isBuiltinPlugin = settings.fromEnv || path === '/miniapp' || /qq-miniapp-openauth/i.test(settings.endpoint);
+    if (isBuiltinPlugin) {
+        const currentUin = await pluginCurrentUin(settings.endpoint, settings.signature);
+        if (!currentUin || currentUin !== expectedUin) {
+            return {
+                ok: false,
+                error: `NapCat 当前登录号(${maskUin(currentUin) || '未知'})与目标号(${maskUin(expectedUin)})不一致，已拒绝签码，避免串号`,
+            };
+        }
+    }
     const headers: Record<string, string> = {
         'Content-Type': 'application/json',
         'X-API-Signature': settings.signature,
@@ -318,12 +421,22 @@ async function tryRefreshQqGameCode(accountId: unknown): Promise<QqCodeRefreshRe
             // 我们之前拿到 Code 就直接写盘，两个 QQ 账号（或在 NapCat 里换过号）时
             // 会把 A 的 Code 写进 B 的账号，然后以 B 的名义跑 A 的农场，面板完全不报错。
             // 这里做一次守卫：两边都能解析出 uin 且不一致时拒绝写入。
-            const issuedUin: string = normalizeUin(data?.uin);
+            const issuedUin: string = normalizeUin(data?.uin || data?.selfUin);
             if (issuedUin && expectedUin && issuedUin !== expectedUin) {
                 return {
                     ok: false,
                     error: `QQ 授权服务返回的账号(${maskUin(issuedUin)})与当前账号(${maskUin(expectedUin)})不一致，已拒绝写入。`
                         + '请确认 NapCat 里登录的是同一个 QQ。',
+                };
+            }
+            // 内置插件回包不含 uin，但带 openId；跟账号头像里的 qqapp/<appId>/<openId> 比对，
+            // 即使 /current-uin 在切号瞬间滞后，也不会把别的号的 Code 写进本账号。
+            const issuedOpenId = String(data?.openId || data?.openID || data?.openid || '').trim().toUpperCase();
+            const expectedOpenId = expectedOpenIdOf(account);
+            if (issuedOpenId && expectedOpenId && issuedOpenId !== expectedOpenId) {
+                return {
+                    ok: false,
+                    error: `QQ 授权服务返回的 openId 与当前账号(${maskUin(expectedUin)})不一致，已拒绝写入，避免串号`,
                 };
             }
             store.addOrUpdateAccount({ id: String(account.id), code });

@@ -166,7 +166,7 @@ test('explicit stock disposal validates fresh inventory, defers a refused swap a
         if (live.remaining) throw Object.assign(new Error('refused'), { name: 'GatewayError', serviceName: 'restaurant', methodName: 'ReplaceDish' });
         return { slot: payload };
     });
-    assert.match((await h.preview()).items[0].reason, /损失旧菜 8 份/);
+    assert.match((await h.preview()).items[0].reason, /返还旧菜 8 份金币/);
     await assert.rejects(h.run(), /变化/);
     live.remaining = 8;
     await assert.rejects(h.restaurant.operateRestaurant('replaceDish', {

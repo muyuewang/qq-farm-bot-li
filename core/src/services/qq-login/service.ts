@@ -22,6 +22,10 @@ const TOKEN_FILE = process.env.NAPCAT_TOKEN_FILE || '/app/napcat-auth/token';
 // （2026-12-26 22:44 的事故：扫码取码后 logout() 清了 autoLoginAccount，
 //  随后 Worker 因网络超时重启，停在 waiting_qrcode 空转，常驻自愈也被 supervisor 一并跳过）。
 const ALWAYS_ONLINE_UIN = String(process.env.FARM_QQ_ALWAYS_ONLINE_UIN || '').trim();
+// 免扫码自动补码白名单：扫到其中任意号都保留 NapCat 会话，
+// 并把 autoLoginAccount 指向它，确保下次重启自动快登同一个号。
+const AUTO_QUICK_LOGIN_UINS = String(process.env.FARM_QQ_AUTO_QUICK_LOGIN_UINS || '')
+    .split(/[,\s]+/).map(u => u.trim()).filter(Boolean);
 // 扫码进行中的锁文件：core 在跑 QQ 扫码任务期间创建，supervisor 看到它就跳过
 // NapCat 快速登录自愈，避免两边同时操作同一个 QQ 登录态把扫码流程搅黄。
 const SCAN_LOCK_FILE = String(process.env.FARM_QQ_SCAN_LOCK_FILE || '').trim();
@@ -419,10 +423,10 @@ async function getMiniappCode(taskId: string): Promise<{ code: string; nickname:
     // 登出NapCat临时会话，节省资源并避免QQ异地登录被封
     // 但常驻号不能登出：它必须保持在线，否则掉线时既没有会话签 Code，
     // NapCat 也会因为 autoLoginAccount 被清空而永久停在扫码空闲态。
-    if (ALWAYS_ONLINE_UIN && scannedUin === ALWAYS_ONLINE_UIN) {
-        console.log('[QQ Login] 授权码获取成功，保留常驻号会话:', ALWAYS_ONLINE_UIN);
-        // 只确保 autoLoginAccount 指向常驻号，绝不登出
-        await requestWebUI('/QQLogin/SetQuickLoginQQ', { uin: ALWAYS_ONLINE_UIN }).catch(() => {});
+    if (scannedUin && (scannedUin === ALWAYS_ONLINE_UIN || AUTO_QUICK_LOGIN_UINS.includes(scannedUin))) {
+        console.log('[QQ Login] 授权码获取成功，保留常驻号会话:', scannedUin);
+        // 只确保 autoLoginAccount 指向刚登录的号，绝不登出
+        await requestWebUI('/QQLogin/SetQuickLoginQQ', { uin: scannedUin }).catch(() => {});
         task.status = 'cleaning';
         task.cleanupPromise = Promise.resolve();
         releaseScanLock();

@@ -18,6 +18,20 @@ const validId = (id: number) => Number.isSafeInteger(id) && id > 0 && id <= 2147
 const key = (ids: number[]) => [...ids].sort((a, b) => a - b).join(',');
 const idsOf = (ids: any): number[] => Array.isArray(ids) ? [...new Set<number>(ids.map(Number).filter(validId))] : [];
 
+// protobuf Long 跨 worker 会变成 { low, high } 对象，直接 Number() 会得到 NaN。
+function toNum(value: any): number {
+    if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
+    if (typeof value === 'bigint') return Number(value);
+    if (typeof value === 'string' && /^\d+$/.test(value)) return Number(value);
+    if (value && typeof value === 'object') {
+        if (typeof value.toNumber === 'function') return Number(value.toNumber());
+        if (Object.hasOwn(value, 'low')) {
+            return (Number(value.high || 0) >>> 0) * 4294967296 + (Number(value.low) >>> 0);
+        }
+    }
+    return NaN;
+}
+
 function errorCode(cause: any): number {
     const direct = Number(cause?.code);
     if (Number.isSafeInteger(direct) && direct > 0) return direct;
@@ -148,7 +162,7 @@ export async function autoResearchRecipes(snapshot: any, auto: any, guard: Guard
 
             if (!trialResult.matched) {
                 const matched = new Set<number>((trialResult.slots || []).filter((slot: any) => slot.match === true)
-                    .map((slot: any) => Number(slot.ingredient_id)));
+                    .map((slot: any) => toNum(slot.ingredient_id)));
                 history.matches = [...new Set([...idsOf(history.matches), ...ingredientIds.filter(id => matched.has(id))])];
                 history.failed.push(ingredientIds);
                 guard.saveTrials(recipeId, history);
@@ -158,13 +172,14 @@ export async function autoResearchRecipes(snapshot: any, auto: any, guard: Guard
             history.known = ingredientIds;
             guard.saveTrials(recipeId, history);
             const cost = trialResult.researchCost;
-            if (Number(cost?.id) !== 1034 || !Object.hasOwn(cost, 'count') || !/^\d+$/.test(String(cost.count)) ||
-                !Number.isSafeInteger(Number(cost.count))) {
+            const costId = toNum(cost?.id);
+            const costAmount = toNum(cost?.count);
+            if (costId !== 1034 || !Number.isSafeInteger(costAmount) || costAmount < 0) {
                 details.push(`${name}：没有有效的美食金币报价`);
                 break;
             }
             const done = await guard.perform({
-                key: researchKey, label: `研发${name}`, currency: 1034, amount: Number(cost.count),
+                key: researchKey, label: `研发${name}`, currency: 1034, amount: costAmount,
             }, () => operate('research', { recipeId }));
             if (done) {
                 details.push(`研发${name}(Lv.${recipe.level})`);

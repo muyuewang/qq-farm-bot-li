@@ -52,12 +52,12 @@ interface RuntimeConfig extends SystemConfig {
 
 // clientVersion 由 CONFIG.clientVersion 动态获取，不写死在预设中
 // Verified in the official QQ PlayerLogin and Handshake from the 2026-11-27/28 capture (session-1795793391966).
-// 2026-12-31: QQ 官方包 config.version=1.19.0.10 + proto=20261228（assets/resources/import/27/...json，projectname=client_1.19.0.10）。
-const DEFAULT_CLIENT_VERSION = '1.19.0.10_20261228';
-const DEFAULT_CLIENT_VERSION_UPDATED_AT = 1798703206000;
-// 2026-12-31: QQ 与微信默认版本统一为 1.19.0.10_20261228。
-const DEFAULT_WX_CLIENT_VERSION = '1.19.0.10_20261228';
-const DEFAULT_WX_CLIENT_VERSION_UPDATED_AT = 1798703206000;
+// 2027-01-01: QQ 官方包 config.version=1.19.0.12 + proto=20261228（assets/resources/import/27/...json，projectname=client_1.19.0.12）。
+const DEFAULT_CLIENT_VERSION = '1.19.0.12_20261228';
+const DEFAULT_CLIENT_VERSION_UPDATED_AT = 1798735479000;
+// 2027-01-01: QQ 与微信默认版本统一为 1.19.0.12_20261228。
+const DEFAULT_WX_CLIENT_VERSION = '1.19.0.12_20261228';
+const DEFAULT_WX_CLIENT_VERSION_UPDATED_AT = 1798735479000;
 const DEFAULT_TIME_ZONE = 'Asia/Shanghai';
 
 function resolveClientVersion(savedVersion: unknown, savedUpdatedAt: unknown, platform = 'qq'): { clientVersion: string; clientVersionUpdatedAt: number } {
