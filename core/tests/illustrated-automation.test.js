@@ -207,3 +207,38 @@ test('the online worker schedules due claims once and invalidates a disconnected
     await flush();
     assert.equal(runs, 1, 'offline ticks must not start another check');
 });
+
+test('core/src/services/illustrated-automation.ts 图鉴未解锁(1013002)时立即停止检查并退避 1 小时', async (t) => {
+    const h = harness(t);
+    let attempts = 0;
+    const lockedError = Object.assign(new Error('GetIllustratedLevelListV2 错误: code=1013002 图鉴未解锁'), { code: 1013002 });
+    const filename = require.resolve('../dist/services/illustrated-automation');
+    const localRequire = createRequire(filename);
+    const module = { exports: {} };
+    const overrides = {
+        '../config/runtime-paths': { getDataDir: () => h.dir },
+        '../models/store': { getAutomation: () => ({ farm_illustrated: true }) },
+        './illustrated': {
+            getIllustratedLevels: async () => { throw lockedError; },
+            claimIllustratedRewards: async () => { attempts += 1; throw lockedError; },
+        },
+        './json-db': localRequire('./json-db'),
+        '../utils/utils': { log: (...args) => h.logs.push(args), logWarn: (...args) => h.logs.push(args) },
+    };
+    vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
+        module, exports: module.exports, process: { env: { FARM_ACCOUNT_ID: 'locked-acc' } },
+        Date: class extends Date { static now() { return h.clock.now; } },
+        require: name => Object.hasOwn(overrides, name) ? overrides[name] : localRequire(name),
+    }, { filename });
+    const auto = module.exports;
+
+    await auto.run();
+    assert.equal(attempts, 1, '普通图鉴报 1013002 后不再同轮继续请求变异图鉴');
+    assert.equal(h.logs.filter(r => String(r[1] || '').includes('检查失败')).length, 0, '未解锁不刷 warn 日志');
+    assert.equal(h.logs.filter(r => r[2]?.result === 'locked').length, 1);
+
+    h.clock.now += 5 * 60_000;
+    assert.equal(auto.isDue(), false, '5 分钟后仍处于未解锁退避期');
+    h.clock.now += 55 * 60_000;
+    assert.equal(auto.isDue(), true, '满 1 小时后恢复重试');
+});

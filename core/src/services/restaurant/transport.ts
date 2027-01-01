@@ -528,7 +528,7 @@ async function inScene<T>(run: (scene: any) => Promise<T>, query?: { deadline: n
         const socket = network.getWs();
         let result: any;
         try {
-            const scene = previous === 3 ? null : await network.loginGameScene(3);
+            const scene = previous === 3 ? null : await network.loginGameScene(3, { requestClass: 'farm' });
             enteredAt = Date.now();
             result = await run(scene);
             success = true;
@@ -540,7 +540,7 @@ async function inScene<T>(run: (scene: any) => Promise<T>, query?: { deadline: n
                 let lastError: any = null;
                 for (let attempt = 0; attempt < 2 && !restored; attempt++) {
                     try {
-                        await runWithSendContext({ check: () => null, onSent: () => {} }, () => network.loginGameScene(previous));
+                        await runWithSendContext({ check: () => null, onSent: () => {} }, () => network.loginGameScene(previous, { requestClass: 'farm' }));
                         restored = true;
                     } catch (retryError: any) {
                         lastError = retryError;

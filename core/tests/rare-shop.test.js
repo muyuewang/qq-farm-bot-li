@@ -430,3 +430,19 @@ test('仅购买未解锁图鉴：已解锁种子跳过，图鉴未知时不过�
     });
     assert.deepEqual(off.buyCandidates.map((slot) => slot.index), [1, 2], '开关关闭时全部候选');
 });
+
+test('稀有商店返回 1004015 刷新商店未开放时按 not_open 静默跳过', async () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const filePath = path.join(os.tmpdir(), `rare-shop-not-open-${Date.now()}.json`);
+    const err = Object.assign(new Error('gamepb.shoppb.ShopService.RefreshShopInfo 错误: code=1004015 刷新商店未开放'), { code: 1004015 });
+    const result = await rareAuto.checkRareShopTick({
+        filePath,
+        accountId: 'acc-not-open',
+        automation: { rare_shop_auto_refresh: true },
+        getShop: async () => { throw err; },
+    });
+    assert.equal(result.skipped, 'not_open');
+    assert.deepEqual(result.bought, []);
+    fs.rmSync(filePath, { force: true });
+});
