@@ -237,6 +237,62 @@ async function readSnapshot(view = 'overview') {
         knownFriendGids.add(gid);
     }
     const taskRobotGids = new Set(activeStudyTaskTargets(tasks).map((target) => target.gid));
+    // 场景 3 好友协议（GameFriend）不带 restaurant.brief，普通好友的餐厅信息仍要靠
+    // 人才市场（批量）+ visitorView（少数未出现在人才市场的好友）补齐。
+    const friendShopByGid = new Map();
+    for (const candidate of candidates) {
+        const gid = String(candidate?.person?.uid || '');
+        const shop = candidate?.restaurant;
+        if (!gid || model.num(shop?.level) <= 0)
+            continue;
+        friendShopByGid.set(gid, shop);
+    }
+    for (const friend of friends) {
+        if (taskRobotGids.has(String(friend.gid)) || isBotAvatarUrl(friend.avatarUrl))
+            friend.hostType = 1;
+        const shop = friendShopByGid.get(String(friend.gid));
+        if (shop) {
+            friend.restaurantOpened = true;
+            friend.restaurantLevel = model.num(shop.level);
+            friend.restaurantName = model.str(shop.name);
+            const shopCuisineId = model.num(shop.cuisineId);
+            friend.restaurantCuisineId = shopCuisineId;
+            friend.restaurantCuisineName = shopCuisineId > 0 ? model.cuisineName(shopCuisineId) : '';
+        }
+        else {
+            friend.restaurantOpened = Boolean(Number(friend.restaurantLevel || 0) > 0
+                || String(friend.restaurantName || '').trim()
+                || Number(friend.hostType || 0) > 0);
+        }
+    }
+    if (view === 'friends' && friendShopByGid.size > 0) {
+        const unverified = friends.filter((f) => !f.restaurantOpened && f.gid);
+        for (let i = 0; i < unverified.length; i += 3) {
+            await Promise.all(unverified.slice(i, i + 3).map(async (friend) => {
+                try {
+                    const visitorReply = await rpc('visitorView', {
+                        host_gid: String(friend.gid),
+                        ...(Number(friend.hostType) > 0 ? { host_type: Number(friend.hostType) } : {}),
+                    });
+                    const brief = visitorReply?.restaurant?.brief;
+                    const level = model.num(brief?.level);
+                    if (level > 0) {
+                        friend.restaurantOpened = true;
+                        friend.restaurantLevel = level;
+                        friend.restaurantName = model.str(brief?.name);
+                        const briefCuisineId = model.num(brief?.cuisine_id);
+                        friend.restaurantCuisineId = briefCuisineId;
+                        friend.restaurantCuisineName = briefCuisineId > 0 ? model.cuisineName(briefCuisineId) : '';
+                    }
+                }
+                catch (cause) {
+                    if (currentRound() && stopOnGatewayYield(cause))
+                        throw cause;
+                    // 未开启餐厅或不可访问，保持 restaurantOpened = false
+                }
+            }));
+        }
+    }
     const candidateByGid = new Map();
     if (view === 'friends') {
         for (const c of candidates) {
