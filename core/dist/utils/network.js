@@ -210,8 +210,6 @@ function drainRequestQueue() {
             settleQueuedRequest(request, new Error(`连接未打开: ${request.methodName}`));
             continue;
         }
-        const seq = clientSeq;
-        request.seq = seq;
         if (isBusinessPacedClass(request.requestClass))
             lastBusinessSentMono = performance.now();
         const pending = request.expectReply ? {
@@ -237,11 +235,13 @@ function drainRequestQueue() {
                 }
                 return;
             }
-            pendingCallbacks.delete(seq);
+            if (request.seq !== null)
+                pendingCallbacks.delete(request.seq);
             settleQueuedRequest(request, new Error(`发送失败: ${request.methodName}`));
             drainRequestQueue();
         }).catch((error) => {
-            pendingCallbacks.delete(seq);
+            if (request.seq !== null)
+                pendingCallbacks.delete(request.seq);
             settleQueuedRequest(request, error instanceof Error ? error : new Error(String(error)));
             drainRequestQueue();
         });
@@ -373,24 +373,6 @@ async function fetchUserSettings() {
     }
 }
 // ============ 消息编解码 ============
-async function encodeMsg(serviceName, methodName, bodyBytes, clientSeqValue) {
-    let finalBody = bodyBytes || Buffer.alloc(0);
-    if (finalBody.length > 0) {
-        finalBody = await cryptoWasm.encryptBuffer(finalBody);
-    }
-    const msg = types.GateMessage.create({
-        meta: {
-            service_name: serviceName,
-            method_name: methodName,
-            message_type: 1,
-            client_seq: toLong(clientSeqValue),
-            server_seq: toLong(serverSeq),
-        },
-        body: finalBody,
-        token: gatewayTokens.next(),
-    });
-    return types.GateMessage.encode(msg).finish();
-}
 function isCurrentConnection(context) {
     return currentConnection === context && ws === context.socket && !context.finalized;
 }
@@ -399,32 +381,62 @@ async function sendMsg(context, serviceName, methodName, bodyBytes, pending, hoo
         log('系统', '[WS] 连接未打开');
         return false;
     }
-    const seq = clientSeq;
-    clientSeq += 1;
-    // 加密前登记在途请求，确保排队器能准确计算并发槽位。
-    if (pending)
-        pendingCallbacks.set(seq, pending);
+    // 所有出站帧共用一条写入链：加密、分配 client_seq、socket.send 必须按同一顺序完成。
+    // 否则并发请求（或空包请求）会抢在慢加密请求前发出，产生乱序/跳号，导致网关静默丢弃整条连接。
     const write = async () => {
-        const encoded = await encodeMsg(serviceName, methodName, bodyBytes, seq);
-        if (hooks?.settled || (pending && pendingCallbacks.get(seq) !== pending))
+        if (hooks?.settled)
             return false;
+        if (!isCurrentConnection(context) || context.socket.readyState !== WebSocket.OPEN) {
+            log('系统', '[WS] 连接未打开');
+            if (pending)
+                pending.callback(new Error(`连接未打开: ${methodName}`));
+            return false;
+        }
         if (hooks?.prepareSend) {
             await hooks.prepareSend();
-            if (hooks?.settled || (pending && pendingCallbacks.get(seq) !== pending))
+            if (hooks.settled)
                 return false;
-        }
-        if (!isCurrentConnection(context) || context.socket.readyState !== WebSocket.OPEN) {
-            if (pending) {
-                pendingCallbacks.delete(seq);
-                pending.callback(new Error(`连接未打开: ${methodName}`));
+            if (!isCurrentConnection(context) || context.socket.readyState !== WebSocket.OPEN) {
+                if (pending)
+                    pending.callback(new Error(`连接未打开: ${methodName}`));
+                return false;
             }
-            return false;
         }
         const blocked = hooks?.beforeSend?.();
         if (blocked)
             throw blocked;
+        let finalBody = bodyBytes || Buffer.alloc(0);
+        if (finalBody.length > 0)
+            finalBody = await cryptoWasm.encryptBuffer(finalBody);
+        // 加密期间若请求已超时/被取消，直接放弃，不占用也不跳过 client_seq。
+        if (hooks?.settled)
+            return false;
+        if (!isCurrentConnection(context) || context.socket.readyState !== WebSocket.OPEN) {
+            if (pending)
+                pending.callback(new Error(`连接未打开: ${methodName}`));
+            return false;
+        }
+        const seq = clientSeq;
+        const msg = types.GateMessage.create({
+            meta: {
+                service_name: serviceName,
+                method_name: methodName,
+                message_type: 1,
+                client_seq: toLong(seq),
+                server_seq: toLong(serverSeq),
+            },
+            body: finalBody,
+            token: gatewayTokens.next(),
+        });
+        const encoded = types.GateMessage.encode(msg).finish();
+        if (pending)
+            pendingCallbacks.set(seq, pending);
+        if (hooks)
+            hooks.seq = seq;
         try {
             context.socket.send(encoded);
+            // 只有真正写入 socket 才推进序号，取消/被守卫拦截/失败的请求不会留下跳号。
+            clientSeq = seq + 1;
             recordSentTrace(seq, methodName);
             hooks?.onSent?.();
             // 出站计数：这是「每秒发多少」的唯一可靠观测点，班次来自在途登记。
@@ -439,10 +451,7 @@ async function sendMsg(context, serviceName, methodName, bodyBytes, pending, hoo
         }
         return true;
     };
-    // 宿主内的业务发送可能等待后端确认，按已经分配的序号写入同一条连接。
-    if (process.env.FARM_GATEWAY_WORKER !== '1')
-        return write();
-    const result = (context.writeTail || Promise.resolve()).then(write);
+    const result = (context.writeTail || Promise.resolve()).then(write, write);
     context.writeTail = result.then(() => { }, () => { });
     return result;
 }
