@@ -233,6 +233,15 @@ function expectedOpenIdOf(account) {
 async function ensureQuickLoginForUin(uin, settings) {
     if (!isWhitelistedUin(uin))
         return { ok: false, error: '目标 QQ 号不在自动快速登录白名单内' };
+    // 扫码暂停期禁止自动切号/写回 autoLoginAccount，否则会把 NapCat 从 waiting_qrcode
+    // 顶掉，造成 GetQQLoginQrcode 反复报 QRCode Get Error。
+    try {
+        const pausedFlag = require('path').resolve(__dirname, '../../../../autostart/napcat-paused.flag');
+        if (require('fs').existsSync(pausedFlag)) {
+            return { ok: false, needsRescan: true, error: 'NapCat 扫码暂停中，禁止自动切号' };
+        }
+    }
+    catch { }
     if (Date.now() - lastQuickLoginAt < QUICK_LOGIN_COOLDOWN_MS) {
         try {
             const c = await napCatWebUiCredential();
