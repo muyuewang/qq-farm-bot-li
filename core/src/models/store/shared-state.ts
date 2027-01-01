@@ -194,12 +194,25 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         restaurant_auto_patrol: false,
         restaurant_auto_mooch: false,
         restaurant_auto_place_items: false,
+        /** 自动升级餐厅设施（桌椅、灶台、出餐台、学艺台及金币皮肤/装饰）：默认关闭，只花美食金币 */
+        restaurant_auto_upgrade_facilities: false,
         restaurant_interval_minutes: 30,
         restaurant_coin_reserve: 0,
         restaurant_daily_coin_limit: 0,
         restaurant_hire_hours: 6,
         restaurant_hire_limit: 0,
         restaurant_hire_roles: [1, 2, 3],
+        /** 自动招聘是否允许无特长加成的员工 */
+        restaurant_hire_allow_no_buff: true,
+        /** 自动招聘是否按员工特长等级匹配雇佣时长 */
+        restaurant_hire_duration_by_grade: true,
+        restaurant_hire_hours_grade0: 6,
+        restaurant_hire_hours_grade1: 6,
+        restaurant_hire_hours_grade2: 12,
+        restaurant_hire_hours_grade3: 24,
+        /** 自动解雇低特长员工并替换高特长候选人 */
+        restaurant_auto_dismiss: false,
+        restaurant_dismiss_min_grade: 2,
         restaurant_friend_gids: [],
         restaurant_friend_blacklist: [],
         restaurant_quiet_enabled: false,

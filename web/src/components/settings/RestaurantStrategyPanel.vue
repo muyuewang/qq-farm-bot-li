@@ -99,6 +99,16 @@ const GROUPS: SwitchGroup[] = [
     ],
   },
   {
+    id: 'restaurant-facility',
+    title: '基础设施升级',
+    subtitle: '餐厅等级与美食金币足够时，自动将桌椅与灶台从 1 级升至 5 级，加快用餐与做菜；不改动装修布局、不买摆件/地毯/皮肤，仅用美食金币、不花钻石',
+    icon: 'i-carbon-paint-brush',
+    tone: 'amber',
+    items: [
+      ['restaurant_auto_upgrade_facilities', '自动升级桌椅与灶台等级（等级与美食金币足够时自动将桌椅/灶台从 1 级升至 5 级，加快用餐与做菜；不改动装修布局、不买摆件/地毯/皮肤，仅用美食金币）'],
+    ],
+  },
+  {
     id: 'restaurant-study',
     title: '偷师学习',
     subtitle: '默认每 30 分钟最多尝试一次派遣；开启极速偷师后学完准点续偷。学费和访问名单在「巡查与清洁」中设置。',
@@ -127,11 +137,14 @@ const GROUPS: SwitchGroup[] = [
   {
     id: 'restaurant-staff',
     title: '员工管理',
-    subtitle: '只有岗位有空缺且工资已核实，才会选择匹配班次的系统员工。',
+    subtitle: '支持系统员工与好友候选自动招聘、按特长品阶匹配班次、按灶台配比调岗，以及发现高阶特长时安全裁员替换。',
     icon: 'i-carbon-user-multiple',
     tone: 'rose',
     items: [
-      ['restaurant_auto_hire', '按空岗雇佣系统员工'],
+      ['restaurant_auto_hire', '自动招聘员工（优先招满人数）'],
+      ['restaurant_hire_allow_no_buff', '允许招聘无特长员工补齐人数'],
+      ['restaurant_hire_duration_by_grade', '按特长等级自动匹配班次时长'],
+      ['restaurant_auto_dismiss', '发现优质特长自动裁员替换'],
       ['restaurant_auto_claim_reward', '领取已结束的兼职工资'],
     ],
   },
@@ -175,6 +188,16 @@ const safetyFields = [
 const giftFields = ['restaurant_auto_buy_takeout_voucher_count', 'restaurant_auto_buy_takeout_diamond_count'] as const
 const limitedFields = ['restaurant_auto_buy_takeout_limited_diamond_count'] as const
 const shifts = [6, 12, 24].map(value => ({ label: `${value} 小时`, value }))
+const dismissMinGradeOptions = [
+  { label: '2 级及以上特长', value: 2 },
+  { label: '3 级及以上特长', value: 3 },
+]
+const gradeShiftFields = [
+  ['restaurant_hire_hours_grade0', '无特长班次'],
+  ['restaurant_hire_hours_grade1', '1 级特长班次'],
+  ['restaurant_hire_hours_grade2', '2 级特长班次'],
+  ['restaurant_hire_hours_grade3', '3 级及以上特长班次'],
+] as const
 const saving = ref(false)
 const running = ref(false)
 const busy = computed(() => saving.value || running.value)
@@ -198,6 +221,18 @@ const validation = computed(() => {
     return '请填写有效的静默开始和结束时间'
   if (auto.restaurant_auto_enabled && auto.restaurant_auto_hire && !auto.restaurant_hire_roles?.length)
     return '请至少选择一个雇佣岗位'
+  for (const [key, label] of [
+    ['restaurant_hire_hours', '默认班次时长'],
+    ['restaurant_hire_hours_grade0', '无特长班次时长'],
+    ['restaurant_hire_hours_grade1', '1 级特长班次时长'],
+    ['restaurant_hire_hours_grade2', '2 级特长班次时长'],
+    ['restaurant_hire_hours_grade3', '3 级及以上特长班次时长'],
+  ] as const) {
+    if (auto[key] !== undefined && ![6, 12, 24].includes(Number(auto[key])))
+      return `${label}须为 6、12 或 24 小时`
+  }
+  if (auto.restaurant_dismiss_min_grade !== undefined && ![2, 3].includes(Number(auto.restaurant_dismiss_min_grade)))
+    return '触发裁员的最低特长等级须为 2 级或 3 级'
   if (Number(auto.restaurant_restock_threshold) >= Number(auto.restaurant_restock_target))
     return '目标库存必须高于触发补货库存'
   return ''
@@ -473,11 +508,29 @@ async function manualAction(action: string) {
                 <NCheckbox v-for="(role, i) in ['厨师', '服务员', '安保']" :key="role" :value="i + 1" :label="role" />
               </NCheckboxGroup>
             </div>
-            <BaseSelect v-model="automation.restaurant_hire_hours" label="班次" :options="shifts" :disabled="busy" />
+            <BaseSelect v-model="automation.restaurant_hire_hours" label="默认班次时长" :options="shifts" :disabled="busy || automation.restaurant_hire_duration_by_grade === true" />
             <BaseInput v-model="automation.restaurant_hire_limit" label="单次工资上限（美食金币）" type="number" :min="0" :max="1000000000" :precision="0" :disabled="busy" />
+            <BaseSelect
+              v-model="automation.restaurant_dismiss_min_grade"
+              label="触发裁员的最低特长等级"
+              :options="dismissMinGradeOptions"
+              :disabled="busy || !automation.restaurant_auto_dismiss"
+            />
+          </div>
+          <div v-if="automation.restaurant_hire_duration_by_grade" class="policy-fields mt-3">
+            <BaseSelect
+              v-for="[fieldKey, fieldLabel] in gradeShiftFields"
+              :key="fieldKey"
+              v-model="automation[fieldKey]"
+              :label="fieldLabel"
+              :options="shifts"
+              :disabled="busy"
+            />
           </div>
           <p class="policy-help">
-            上限 0 只雇明确免费的员工。付费雇佣须有 7 天内同员工、岗位和档位的同价美食金币手动雇佣记录。
+            自动招聘同时支持系统员工与好友候选，优先按特长收益招满空位；单次工资上限为 0 时仅雇佣免费候选。
+            开启「按特长等级自动匹配班次时长」后，若候选缺少目标档位或超预算会自动向下回落到更短班次。
+            开启自动裁员替换后，满员时优先淘汰无特长或重复低阶员工，绝不解雇唯一核心高阶特长，且解雇前会复核新候选报价与余额。
           </p>
         </template>
       </SettingsSection>

@@ -106,14 +106,35 @@ const allLogs = computed(() => {
 
 type LogLevel = 'error' | 'warn' | 'success' | 'info'
 function getLogLevel(log: any): LogLevel {
-  const result = String(log?.meta?.result || '')
-  if (log?.tag === '错误' || result === 'error' || result === 'failed')
+  const result = String(log?.meta?.result || '').trim().toLowerCase()
+  if (log?.tag === '错误' || result === 'error' || result === 'failed' || result === 'queue_timeout' || result.endsWith('_failed') || result.endsWith('_error'))
     return 'error'
-  if (log?.isWarn || log?.tag === '警告' || result === 'defer' || result === 'skip')
+  if (log?.isWarn || log?.tag === '警告' || ['defer', 'skip', 'skipped', 'warn', 'degraded', 'tolerated'].includes(result))
     return 'warn'
   if (['ok', 'success', 'done', 'resume', 'resumed'].includes(result))
     return 'success'
   return 'info'
+}
+const SKIPPED_RESULTS = new Set(['skipped', 'skip', 'none', 'ignored', 'already_claimed', 'unavailable', 'locked', 'not_open'])
+const WARN_RESULTS = new Set(['warn', 'degraded', 'tolerated'])
+function logBadge(log: any): { text: string, cls: string } | null {
+  const result = String(log?.meta?.result || '').trim().toLowerCase()
+  if (result) {
+    if (result === 'ok' || result === 'success')
+      return { text: '完成', cls: 'log-badge--ok' }
+    if (SKIPPED_RESULTS.has(result))
+      return { text: '跳过', cls: 'log-badge--skipped' }
+    if (result === 'error' || result === 'failed' || result === 'queue_timeout' || result.endsWith('_failed') || result.endsWith('_error'))
+      return { text: '失败', cls: 'log-badge--error' }
+    if (WARN_RESULTS.has(result))
+      return { text: '警告', cls: 'log-badge--warn' }
+    return null
+  }
+  if (log?.level === 'error')
+    return { text: '失败', cls: 'log-badge--error' }
+  if (log?.level === 'warn' || log?.isWarn || log?.tag === '警告')
+    return { text: '警告', cls: 'log-badge--warn' }
+  return null
 }
 
 function isRanchLog(log: any) {
@@ -452,6 +473,7 @@ function formatLogTime(timeStr: string) {
             <span class="log-row__time">{{ formatLogTime(group.log.time) }}</span>
             <span class="log-row__tag">{{ getModulePath(group.log) }}</span>
             <span class="log-row__body">
+              <span v-if="logBadge(group.log)" class="log-badge" :class="logBadge(group.log)!.cls">{{ logBadge(group.log)!.text }}</span>
               <span v-if="getEventLabel(group.log.meta?.event)" class="log-row__event">{{ getEventLabel(group.log.meta.event) }}</span>
               <span class="log-row__msg">{{ group.log.msg }}</span>
               <button v-if="group.count > 1" class="log-row__repeat" :title="`${formatLogTime(group.firstTime)} 起重复 ${group.count} 次`" @click="toggleGroup(group.uid)">
@@ -496,6 +518,11 @@ function formatLogTime(timeStr: string) {
 .log-row__tag { min-width: 2.5em; color: var(--ui-muted); font-size: 12px; font-weight: var(--fw-600); white-space: nowrap; }
 .log-row__body { min-width: 0; color: var(--ui-ink); overflow-wrap: anywhere; }
 .log-row__event { margin-right: 6px; color: var(--ui-muted); font-size: 12px; }
+.log-badge { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 999px; font-size: 11px; line-height: 1.6; font-weight: 600; white-space: nowrap; }
+.log-badge--ok { background: rgba(16, 185, 129, 0.14); color: #047857; }
+.log-badge--skipped { background: rgba(100, 116, 139, 0.14); color: #64748b; }
+.log-badge--warn { background: rgba(245, 158, 11, 0.16); color: #b45309; }
+.log-badge--error { background: rgba(239, 68, 68, 0.14); color: #b91c1c; }
 .log-row__event::after { margin-left: 6px; color: var(--ui-subtle); content: '·'; }
 .log-row__repeat { display: inline-block; margin-left: 8px; padding: 0 6px; border-radius: 999px; background: var(--ui-surface-strong); color: var(--ui-muted); font-size: 11px; white-space: nowrap; cursor: pointer; }
 .log-row__repeat:hover { color: var(--ui-primary); }

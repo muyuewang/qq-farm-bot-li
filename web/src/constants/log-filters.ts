@@ -64,10 +64,10 @@ export const SUBMODULE_EVENTS: Record<string, string[]> = {
   'restaurant:business': ['restaurant_create', 'restaurant_rename', 'restaurant_restock', 'restaurant_replaceDish', 'restaurant_processOrders', 'restaurant_resign', 'restaurant_trust_check', 'restaurant_claim_wage'],
   'restaurant:activity': ['restaurant_activity_claim', 'restaurant_task_claim', 'restaurant_battle_pass_claim', 'restaurant_battle_pass_empty_claim', 'restaurant_daily_reward_claim', 'restaurant_auto_task', 'restaurant_auto_activity', 'restaurant_auto_mall_free', 'restaurant_auto_patrol'],
   'restaurant:study': ['restaurant_study_dispatch', 'restaurant_study_recall', 'restaurant_study_pay_tuition', 'restaurant_auto_study', 'restaurant_auto_recall_study'],
-  'restaurant:recipe': ['restaurant_research', 'restaurant_trial', 'restaurant_revealRecipe', 'restaurant_hire', 'restaurant_change_staff_job', 'restaurant_rebalance_staff', 'restaurant_auto_research', 'restaurant_auto_hire', 'restaurant_auto_claim_reward'],
+  'restaurant:recipe': ['restaurant_research', 'restaurant_trial', 'restaurant_revealRecipe', 'restaurant_hire', 'restaurant_dismiss_staff', 'restaurant_change_staff_job', 'restaurant_rebalance_staff', 'restaurant_upgrade_furniture', 'restaurant_auto_research', 'restaurant_auto_hire', 'restaurant_auto_claim_reward'],
   'restaurant:build': ['restaurant_layout_save', 'restaurant_auto_use_decor', 'restaurant_auto_gift_decor'],
   'restaurant:mall': ['restaurant_mall_buy', 'restaurant_auto_mall_free', 'restaurant_auto_buy_takeout', 'restaurant_clean', 'restaurant_scene_restore', 'restaurant_scene_restore_retry', 'restaurant_read_failed'],
-  'restaurant:automation': ['restaurant_auto', 'restaurant_auto_restock', 'restaurant_auto_clean_trash', 'restaurant_auto_clean_social', 'restaurant_auto_use_items', 'restaurant_auto_buy_takeout', 'restaurant_auto_gift_decor', 'restaurant_auto_use_decor', 'restaurant_auto_research', 'restaurant_auto_hire', 'restaurant_auto_claim_reward', 'restaurant_auto_study', 'restaurant_auto_recall_study', 'restaurant_use_item'],
+  'restaurant:automation': ['restaurant_auto', 'restaurant_auto_restock', 'restaurant_auto_clean_trash', 'restaurant_auto_clean_social', 'restaurant_auto_use_items', 'restaurant_auto_buy_takeout', 'restaurant_auto_gift_decor', 'restaurant_auto_use_decor', 'restaurant_auto_research', 'restaurant_auto_hire', 'restaurant_auto_upgrade_facilities', 'restaurant_auto_claim_reward', 'restaurant_auto_study', 'restaurant_auto_recall_study', 'restaurant_use_item'],
 }
 
 // 一级模块 -> 后端 module 参数（逗号分隔支持多选）；农场需含降级为子模块的 friend/warehouse
@@ -146,6 +146,9 @@ export const LOG_EVENTS: LogFilterOption[] = [
   { label: '菜品试做', value: 'restaurant_trial' },
   { label: '查看试做配方', value: 'restaurant_revealRecipe' },
   { label: '雇佣员工', value: 'restaurant_hire' },
+  { label: '解雇员工', value: 'restaurant_dismiss_staff' },
+  { label: '自动升级餐厅设施', value: 'restaurant_auto_upgrade_facilities' },
+  { label: '升级餐厅设施', value: 'restaurant_upgrade_furniture' },
   { label: '清理餐厅垃圾', value: 'restaurant_clean' },
   { label: '处理餐厅订单', value: 'restaurant_processOrders' },
   { label: '领取餐厅任务', value: 'restaurant_task_claim' },

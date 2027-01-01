@@ -345,19 +345,18 @@ test('a fresh eligible recipe can start without hints; only one research starts 
     assert.deepEqual(h.report().pending, []);
 });
 
-test('failed combinations are not replayed; keep confirmed matches and bound retries even with stale snapshots', async () => {
+test('failed combinations are not replayed and more than five failures keep exploring new combinations', async () => {
     const h = recipeHarness();
     h.replies.trial = ({ ingredient_ids }) => ({
         matched: false,
         slots: ingredient_ids.map(id => ({ ingredient_id: id, match: id === 2 })),
     });
-    for (let i = 0; i < 5; i++) {
-        await h.run();
-        h.recipe.trialProgress.ingredientIds = h.routes.at(-1)[1].ingredient_ids;
-    }
-    assert.deepEqual(h.actions(), ['trial', 'trial', 'trial']);
-    assert.deepEqual(h.routes.map(([, request]) => request.ingredient_ids), [[1, 2, 3, 4], [2, 5, 6, 7], [2, 8, 9, 10]]);
-    assert.match(h.report().lastMessage, /没有新的试配组合/);
+    await h.run();
+    const trials = h.routes.filter(([route]) => route === 'trial').map(([, request]) => request.ingredient_ids)
+        .map(ids => JSON.stringify([...ids].sort((a, b) => a - b)));
+    assert.ok(trials.length > 5, `历史失败超过 5 次后仍应继续尝试新组合，实际 ${trials.length} 次`);
+    assert.equal(new Set(trials).size, trials.length, '失败组合不应被重复提交');
+    assert.ok(trials.length <= 30, '单轮试配次数应受 30 次上限约束');
 });
 
 test('a rejected previous recipe can use one authorized hint and then recheck the quote without paying twice', async () => {
@@ -369,14 +368,17 @@ test('a rejected previous recipe can use one authorized hint and then recheck th
     h.replies.trial = good;
     h.snapshot.bag.allItems.at(-1).count = 100;
     await h.run();
-    assert.deepEqual(h.actions(), ['trial', 'trial', 'revealRecipe', 'trial']);
+    assert.equal(h.routes.filter(([route]) => route === 'revealRecipe').length, 1);
+    assert.equal(h.routes.at(-1)[0], 'trial');
+    assert.deepEqual(h.routes.at(-1)[1].ingredient_ids, [2, 6, 8, 9]);
     assert.equal(h.report().spent, 10);
     const firstDebit = h.ledgerWrites.find(w => w.spent === 10 && !w.pending.length);
     assert.deepEqual(firstDebit.trials[1902004].known, [2, 6, 8, 9]);
     h.snapshot.bag.allItems.at(-1).count = 1000;
     await h.run();
-    assert.deepEqual(h.actions(), ['trial', 'trial', 'revealRecipe', 'trial', 'trial', 'research']);
-    assert.deepEqual(h.routes[3][1].ingredient_ids, [2, 6, 8, 9]);
+    assert.equal(h.routes.filter(([route]) => route === 'revealRecipe').length, 1);
+    assert.equal(h.routes.filter(([route]) => route === 'research').length, 1);
+    assert.equal(h.routes.at(-1)[0], 'research');
     assert.equal(h.report().spent, 130);
 });
 
@@ -396,13 +398,11 @@ test('no paid hints with a reserve, daily limit or disabled permission; no work 
     assert.match(h.report().lastMessage, /研发中/);
 });
 
-test('unaffordable recipes cannot monopolize the two trial slots', async () => {
+test('unaffordable recipes cannot monopolize the trial slots', async () => {
     const h = recipeHarness();
     h.snapshot.recipes.push({ ...h.recipe, recipeId: 1902003, level: 5 }, { ...h.recipe, recipeId: 1902002, level: 3 });
     h.replies.trial = ({ dish_id }) => ({ matched: true, research_cost: { id: 1034, count: dish_id === 1902002 ? 120 : 5000 } });
     h.replies.research.recipe.dish_id = 1902002;
-    await h.run();
-    assert.deepEqual(h.actions(), ['trial', 'trial']);
     await h.run();
     assert.deepEqual(h.actions(), ['trial', 'trial', 'trial', 'research']);
     assert.equal(h.routes.at(-1)[1].dish_id, 1902002);

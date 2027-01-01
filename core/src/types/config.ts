@@ -155,6 +155,8 @@ export interface AutomationConfig extends RanchAutomationConfig {
   restaurant_auto_patrol: boolean;
   restaurant_auto_mooch: boolean;
   restaurant_auto_place_items: boolean;
+  /** 餐厅设施自动升级：餐厅等级与美食金币足够时，自动调用 UpgradeFurniture 将桌椅与灶台从 1 级升至 5 级（不改动装修布局、不买摆件/地毯/皮肤，仅用美食金币、不花钻石） */
+  restaurant_auto_upgrade_facilities: boolean;
   restaurant_auto_buy_takeout_voucher: boolean;
   restaurant_auto_buy_takeout_voucher_count: number;
   restaurant_auto_buy_takeout_diamond: boolean;
@@ -168,6 +170,14 @@ export interface AutomationConfig extends RanchAutomationConfig {
   restaurant_hire_hours: number;
   restaurant_hire_limit: number;
   restaurant_hire_roles: number[];
+  restaurant_hire_allow_no_buff: boolean;
+  restaurant_hire_duration_by_grade: boolean;
+  restaurant_hire_hours_grade0: number;
+  restaurant_hire_hours_grade1: number;
+  restaurant_hire_hours_grade2: number;
+  restaurant_hire_hours_grade3: number;
+  restaurant_auto_dismiss: boolean;
+  restaurant_dismiss_min_grade: number;
   restaurant_friend_gids: string[];
   restaurant_friend_blacklist: string[];
   restaurant_quiet_enabled: boolean;

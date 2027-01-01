@@ -6,6 +6,38 @@ const { types } = require('../../utils/proto');
 const { runExclusiveAutomationTask } = require('../automation-lock');
 const { getAmbientSendContext, runWithSendContext } = require('../ranch/context');
 const { log, logWarn } = require('../../utils/utils');
+const { mapOfflineSettlement } = require('./model');
+
+const lastOfflineSettlementByAccount = new Map<string, any>();
+
+function currentAccountCacheKey(): string {
+    const gid = String(network.getUserState?.()?.gid || '').trim();
+    const envId = String(process.env.FARM_ACCOUNT_ID || '').trim();
+    if (gid && gid !== '0' && envId) return `${envId}:${gid}`;
+    if (gid && gid !== '0') return `gid:${gid}`;
+    if (envId) return `account:${envId}`;
+    return 'default';
+}
+
+function recordOfflineSettlement(raw: any, settledAtMs = Date.now()): any {
+    const mapped = mapOfflineSettlement(raw);
+    if (!mapped) return null;
+    const entry = { ...mapped, settledAtMs };
+    lastOfflineSettlementByAccount.set(currentAccountCacheKey(), entry);
+    return entry;
+}
+
+function getLastOfflineSettlement(): any {
+    return lastOfflineSettlementByAccount.get(currentAccountCacheKey()) || null;
+}
+
+function resetOfflineSettlementCache(key?: string): void {
+    if (key) {
+        lastOfflineSettlementByAccount.delete(key);
+        return;
+    }
+    lastOfflineSettlementByAccount.clear();
+}
 
 function error(code: string, message: string): Error {
     return Object.assign(new Error(message), { code });
@@ -304,6 +336,7 @@ function decodeRestaurantActivityDataSafe(buf: Uint8Array, lookup: (name: string
                         logWarn('餐厅', `餐厅活动子字段 122 降级解码（${fundErr?.message || fundErr}${fallback.skipped.length ? `；跳过 ${fallback.skipped.join(', ')}` : ''}）`, {
                             module: 'restaurant',
                             event: 'restaurant_activity_field_fallback',
+                            result: 'warn',
                             fieldNo: 122,
                             skipped: fallback.skipped,
                         });
@@ -312,7 +345,7 @@ function decodeRestaurantActivityDataSafe(buf: Uint8Array, lookup: (name: string
                     out.task = ActivityBodyTask.decode(slice);
                 }
             } catch (err: any) {
-                logWarn('餐厅', `餐厅活动子字段 ${fieldNo} 解码跳过：${err?.message || err}`, { module: 'restaurant', event: 'restaurant_activity_field_skip' });
+                logWarn('餐厅', `餐厅活动子字段 ${fieldNo} 解码跳过：${err?.message || err}`, { module: 'restaurant', event: 'restaurant_activity_field_skip', result: 'skipped' });
             }
         } else {
             reader.skipType(wireType);
@@ -340,7 +373,7 @@ function decodeRestaurantActivityListFallback(buf: Uint8Array, replyType: any): 
                 const entry = decodeRestaurantActivityDataSafe(slice, lookup, 0);
                 if (entry) activities.push(entry);
             } catch (err: any) {
-                logWarn('餐厅', `餐厅活动条目解码跳过：${err?.message || err}`, { module: 'restaurant', event: 'restaurant_activity_entry_skip' });
+                logWarn('餐厅', `餐厅活动条目解码跳过：${err?.message || err}`, { module: 'restaurant', event: 'restaurant_activity_entry_skip', result: 'skipped' });
             }
         } else if (fieldNo === 2 && wireType === 2 && ActivityWindow) {
             const slice = reader.bytes();
@@ -385,7 +418,7 @@ function decodeRestaurantActivityOperateFallback(buf: Uint8Array, replyType: any
                 else if (fieldNo === 182 && TaskClaimRsp) out.task_claim = TaskClaimRsp.decode(slice);
                 else if (fieldNo === 183 && TaskTierClaimRsp) out.task_tier_claim = TaskTierClaimRsp.decode(slice);
             } catch (err: any) {
-                logWarn('餐厅', `餐厅活动操作回包字段 ${fieldNo} 解码跳过：${err?.message || err}`, { module: 'restaurant', event: 'restaurant_activity_operate_field_skip' });
+                logWarn('餐厅', `餐厅活动操作回包字段 ${fieldNo} 解码跳过：${err?.message || err}`, { module: 'restaurant', event: 'restaurant_activity_operate_field_skip', result: 'skipped' });
             }
         } else {
             reader.skipType(wireType);
@@ -435,6 +468,7 @@ const ROUTES: Record<string, [string, string, string, string]> = {
     furnitureLimits: ['restaurantpb.RestaurantBuildService', 'GetFurnitureLimits', 'RestaurantGetFurnitureLimitsRequest', 'RestaurantGetFurnitureLimitsReply'],
     previewLayout: ['restaurantpb.RestaurantBuildService', 'PreviewSaveLayout', 'RestaurantPreviewSaveLayoutRequest', 'RestaurantPreviewSaveLayoutReply'],
     saveLayout: ['restaurantpb.RestaurantBuildService', 'SaveLayout', 'RestaurantSaveLayoutRequest', 'RestaurantSaveLayoutReply'],
+    upgradeFurniture: ['restaurantpb.RestaurantBuildService', 'UpgradeFurniture', 'RestaurantUpgradeFurnitureRequest', 'RestaurantUpgradeFurnitureReply'],
     tasks: ['taskpb.TaskService', 'TaskInfo', 'TaskInfoRequest', 'TaskInfoReply'],
     claimTask: ['taskpb.TaskService', 'ClaimTaskReward', 'ClaimTaskRewardRequest', 'ClaimTaskRewardReply'],
     bag: ['itempb.ItemService', 'GetBag', 'RestaurantGetBagRequest', 'RestaurantGetBagReply'],
@@ -493,7 +527,12 @@ async function rpc(
         throw cause;
     }
     try {
-        return replyType.decode(reply.body);
+        const decoded = replyType.decode(reply.body);
+        if (route === 'get') {
+            const settlement = decoded?.restaurant?.offline_settlement;
+            recordOfflineSettlement(settlement);
+        }
+        return decoded;
     } catch (decodeErr: any) {
         if (route === 'activityList') {
             return decodeRestaurantActivityListFallback(reply.body, replyType);
@@ -584,4 +623,4 @@ async function inScene<T>(run: (scene: any) => Promise<T>, query?: { deadline: n
     }
 }
 
-module.exports = { rpc, inScene, isUnlocked, error, ROUTES };
+module.exports = { rpc, inScene, isUnlocked, error, ROUTES, recordOfflineSettlement, getLastOfflineSettlement, resetOfflineSettlementCache };
