@@ -1,5 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+const feed_receipt_1 = require("./feed-receipt");
 const ranch_automation_1 = require("../../config/ranch-automation");
 const { rpc, inScene } = require('./transport');
 const { loadBag, loadRaw, snapshot, balance, taskList, catalog, market, canCatalog, ranchMallCatalog, canLockRanchItem, resourceBalance, salePrices, shedAwaitingActivation, facilityAwaitingActivation } = require('./state');
@@ -653,11 +654,7 @@ async function operate(action, input = {}, feedStage) {
                     completed = 1;
                 }
                 else if (action === 'feed') {
-                    const used = BigInt(quantity(reply.deduct_secs));
-                    const cap = BigInt(plan.costItems[0].count);
-                    if (used <= 0n || used > cap || BigInt(quantity(reply.bucket_remain_secs)) !== BigInt(balance(before.bag, plan.bucketId).total) - used)
-                        unknown(action, '罐头消耗或余量不匹配');
-                    actualCosts = [itemDto({ id: plan.bucketId, count: used })];
+                    // 先复用下方的背包回读，再核对罐头回执，避免因回包余量缺失而误锁。
                     fedResults = reply.op_results;
                 }
                 else if (action === 'activateShed' || action === 'activateFacility') {
@@ -783,6 +780,17 @@ async function operate(action, input = {}, feedStage) {
                     }
                 }
             }
+            let bucketRemainingSeconds;
+            if (action === 'feed') {
+                const receipt = (0, feed_receipt_1.verifyFeedReceipt)(plan, reply, before.bag, after?.bag, balance);
+                if (receipt.ok === false)
+                    unknown(action, receipt.reason);
+                bucketRemainingSeconds = receipt.remaining;
+                actualCosts = receipt.used ? [itemDto({ id: plan.bucketId, count: receipt.used })] : [];
+                if (!receipt.used)
+                    return { status: 'skipped', completed: 0, costs: [], rewards: [],
+                        snapshot: snapshot(after), bucketRemainingSeconds, notice: '没有喂养目标生效，罐头桶余量未变' };
+            }
             completed = reply.op_results?.length ?? completed;
             const skipped = reply.alreadyClaimed || direct && plan.resultKeys && !completed;
             if (!skipped && completed > 0 && (action === 'harvest' || action === 'produce')) {
@@ -795,7 +803,7 @@ async function operate(action, input = {}, feedStage) {
             return { status: skipped ? 'skipped' : 'confirmed', snapshot: after && !before.recipient ? snapshot(after) : null,
                 refreshRequired: !after || !!before.recipient, costs: actualCosts, notice,
                 rewards: sumItems(rewards), completed,
-                bucketRemainingSeconds: action === 'feed' ? quantity(reply.bucket_remain_secs) : undefined,
+                bucketRemainingSeconds,
                 harvestedAnimals: action === 'harvest' ? reply.op_results.filter((entry) => entry.kind === 1).length : 0,
                 harvestedGiant: action === 'harvest' && animalsInResults(before.cells.facilities.flatMap((f) => f.ranch ? [f.ranch] : []), reply.op_results)
                     .some(animal => animal.mutation?.mutation_type > 0) };

@@ -192,6 +192,12 @@ async function buySlots(slots, buy, state) {
     }
     return bought;
 }
+const RARE_SHOP_NOT_OPEN_CODE = 1004015;
+const notOpenLoggedDay = new Map();
+function isRareShopNotOpenError(error) {
+    return Number(error?.code) === RARE_SHOP_NOT_OPEN_CODE
+        || /\bcode=1004015\b/.test(String(error?.message || error || ''));
+}
 /** 读取「哪些种子图鉴已解锁」；读取失败返回 null，让调用方跳过图鉴过滤。 */
 async function loadUnlockedIllustratedSeedIds() {
     try {
@@ -248,6 +254,15 @@ async function checkRareShopTick(options = {}) {
         shop = await getShop();
     }
     catch (error) {
+        if (isRareShopNotOpenError(error)) {
+            if (notOpenLoggedDay.get(accountId) !== dateKey) {
+                notOpenLoggedDay.set(accountId, dateKey);
+                log('商城', '稀有商店暂未开放，跳过自动巡查', {
+                    module: 'shop', event: '稀有商店自动化', result: 'not_open',
+                });
+            }
+            return { skipped: 'not_open', bought: [], notifications: [] };
+        }
         logWarn('商城', `稀有商店读取失败: ${error.message}`, {
             module: 'shop', event: '稀有商店自动化', result: 'error',
         });

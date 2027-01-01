@@ -15,7 +15,8 @@ const { types } = require('./proto');
 const { toLong, toNum, syncServerTime, getServerTimeSec, formatDateKeyInTimeZone, log, logWarn, sleep } = require('./utils');
 const cryptoWasm = require('./crypto-wasm');
 const { GatewayTokenProvider } = require('./gateway-token');
-const { MAX_HEARTBEAT_MISSES, shouldTerminateForHeartbeat } = require('./keepalive-policy');
+const { resolveHeartbeatPolicy, shouldTerminateForHeartbeat } = require('./keepalive-policy');
+const { HeartbeatMonitor } = require('./network-heartbeat');
 const { countBlockingQueuedRequests, shouldLogRequestPressure } = require('./request-pressure');
 const { LOW_PRIORITY_IDLE_POLL_MS, LOW_PRIORITY_IDLE_WAIT_MAX_MS, LOW_PRIORITY_QUEUE_WAIT_MS, isGatewayIdleForLowPriority, } = require('./low-priority-gate');
 const { businessPacingWaitMs, describeRequestClassMarker, isBusinessPacedClass, isClassQueueFull, maxQueuedForClass, resolveRequestClass, selectDispatchIndex, } = require('./request-priority');
@@ -102,9 +103,10 @@ let lastRequestPressureLogAt = 0;
 let lastBusinessSentMono = 0;
 const networkScheduler = createScheduler('network');
 const gatewayTokens = new GatewayTokenProvider();
-let lastHeartbeatMono = performance.now();
-let lastInboundMono = performance.now();
-let heartbeatMissCount = 0;
+const heartbeatMonitor = new HeartbeatMonitor({
+    now: () => performance.now(),
+    shouldTerminate: (misses, inboundSilenceMs) => shouldTerminateForHeartbeat(misses, inboundSilenceMs),
+});
 // 出站请求 / 入站帧的按秒记账，只用于日志取证，不参与任何调度判定。
 const trafficMeter = createTrafficMeter();
 // 定时器停顿探针：判定「墙钟/单调钟/事件循环/CPU 限流」谁出了问题，同样只用于取证。
@@ -155,7 +157,7 @@ function getGatewayLoad() {
         businessPending: pendingBusinessCount(),
         foregroundPending: pendingClassCount('foreground'),
         backgroundPending: pendingClassCount('background'),
-        heartbeatMisses: heartbeatMissCount,
+        heartbeatMisses: heartbeatMonitor.getMissCount(),
         oldestPendingAgeMs: oldestPendingAgeMs(),
     };
 }
@@ -322,14 +324,19 @@ function getDailyShareInfo(id) {
 }
 const MIN_SCENE_LOGIN_GAP_MS = 2000;
 let lastSceneLoginAt = 0;
-async function loginGameScene(globalSceneId) {
+async function loginGameScene(globalSceneId, options = {}) {
     // 场景切换加最小间隔，避免餐厅/牧场在极短时间内反复切入切出被网关判定异常而静默断流。
     const waitMs = lastSceneLoginAt + MIN_SCENE_LOGIN_GAP_MS - Date.now();
     if (waitMs > 0)
         await new Promise(resolve => setTimeout(resolve, waitMs));
     lastSceneLoginAt = Date.now();
     const body = types.PlayerSceneLoginRequest.encode({ global_scene_id: globalSceneId }).finish();
-    const response = await sendMsgAsync('gamepb.globalscenepb.GlobalSceneService', 'PlayerSceneLogin', body);
+    const sendOptions = {};
+    if (options.requestClass)
+        sendOptions.requestClass = options.requestClass;
+    if (options.timeoutMs)
+        sendOptions.timeoutMs = options.timeoutMs;
+    const response = await sendMsgAsync('gamepb.globalscenepb.GlobalSceneService', 'PlayerSceneLogin', body, sendOptions);
     const scene = types.PlayerSceneLoginReply.decode(response.body);
     const data = globalSceneId === 2 ? scene.big_farm_scene_ext_data
         : globalSceneId === 3 ? scene.restaurant_scene_ext_data : scene.farm_scene_ext_data;
@@ -541,7 +548,7 @@ function handleMessage(data) {
     try {
         const buf = Buffer.isBuffer(data) ? data : Buffer.from(data);
         const msg = types.GateMessage.decode(buf);
-        lastInboundMono = performance.now();
+        heartbeatMonitor.noteInbound();
         const meta = msg.meta;
         if (!meta)
             return;
@@ -1072,9 +1079,7 @@ function startHeartbeat(context) {
     networkScheduler.clear('traffic_stats');
     const heartbeat = { attempts: 0, replies: 0, failures: 0 };
     context.heartbeat = heartbeat;
-    lastHeartbeatMono = performance.now();
-    lastInboundMono = performance.now();
-    heartbeatMissCount = 0;
+    heartbeatMonitor.reset();
     // 一分钟一次采样：停顿探针依赖这个节拍，所以定时器本身不降频。
     // 但流量日志不再每分钟都写——正常巡检攒成 5 分钟一条紧凑摘要；
     // 一旦出现拥塞迹象（峰值过高/在途堆积/有出站无回包）立刻输出完整明细。
@@ -1124,13 +1129,13 @@ function startHeartbeat(context) {
             if (!isCurrentConnection(context))
                 return;
             heartbeat.replies += 1;
-            const recoveredMisses = heartbeatMissCount;
-            const heartbeatOutageMs = Math.max(0, performance.now() - lastHeartbeatMono);
+            const recoveredMisses = heartbeatMonitor.getMissCount();
+            const heartbeatOutageMs = heartbeatMonitor.getSilence().heartbeatMs;
+            heartbeatMonitor.noteSuccess();
             networkEvents.emit('sessionTelemetry');
-            lastHeartbeatMono = performance.now();
-            heartbeatMissCount = 0;
+            const { maxMisses } = resolveHeartbeatPolicy();
             if (recoveredMisses > 0) {
-                logWarn('心跳', `心跳恢复: 连续 ${recoveredMisses}/${MAX_HEARTBEAT_MISSES} 次未响应后重新收到回包，`
+                logWarn('心跳', `心跳恢复: 连续 ${recoveredMisses}/${maxMisses} 次未响应后重新收到回包，`
                     + `静默 ${Math.round(heartbeatOutageMs / 1000)}s, 近60s ${trafficMeter.formatWindow(60000)}`, { gid: userState.gid, event: 'heartbeat_recovered', misses: recoveredMisses });
             }
             try {
@@ -1144,21 +1149,23 @@ function startHeartbeat(context) {
             if (!isCurrentConnection(context))
                 return;
             heartbeat.failures += 1;
-            heartbeatMissCount += 1;
-            const now = performance.now();
-            const inboundSilenceMs = Math.max(0, now - lastInboundMono);
-            const heartbeatSilenceMs = Math.max(0, now - lastHeartbeatMono);
-            logWarn('心跳', `心跳未响应 (miss=${heartbeatMissCount}/${MAX_HEARTBEAT_MISSES}, `
+            const failure = heartbeatMonitor.noteFailure(performance.now());
+            const { inboundSilenceMs, heartbeatSilenceMs } = failure;
+            const { maxMisses } = resolveHeartbeatPolicy();
+            const silentMissText = failure.silentMisses !== failure.misses
+                ? `, 静默失拍 ${failure.silentMisses}/${maxMisses}`
+                : '';
+            logWarn('心跳', `心跳未响应 (miss=${failure.misses}/${maxMisses}${silentMissText}, `
                 + `heartbeat=${Math.round(heartbeatSilenceMs / 1000)}s, inbound=${Math.round(inboundSilenceMs / 1000)}s, `
                 + `pending=${pendingCallbacks.size}, queued=${requestQueue.length}, active=${describePendingRequests()}, `
                 + `最近出站[${formatRecentSentRequests(8)}], `
                 + `近60s ${trafficMeter.formatWindow(60000)}, 最近出站[${formatRecentSentRequests(10)}], ${formatTcpSnapshot(context.socket)})`, { gid: userState.gid });
-            if (!shouldTerminateForHeartbeat(heartbeatMissCount, inboundSilenceMs))
+            if (!failure.shouldTerminate)
                 return;
             log('心跳', '连续心跳超时且连接无入站数据，账号将停止运行...');
             finalizeConnection(context, {
                 source: 'heartbeat_timeout',
-                reason: `${Math.round(inboundSilenceMs / 1000)}s 无入站数据，连续 ${heartbeatMissCount} 次心跳失败，`
+                reason: `${Math.round(inboundSilenceMs / 1000)}s 无入站数据，连续 ${failure.silentMisses} 次心跳失败，`
                     + `掉线前 60s 流量: ${trafficMeter.formatWindow(60000)}，停顿: ${stallProbe.summary()}，`
                     + `${formatTcpSnapshot(context.socket)}`,
             });
@@ -1219,9 +1226,9 @@ function getConnectionDiagnostics(context) {
         onlineAgeMs: context?.onlineMono !== undefined ? Math.max(0, performance.now() - context.onlineMono) : 0,
         heartbeat: context?.heartbeat ? { ...context.heartbeat } : null,
         ...getGatewayLoad(),
-        lastInboundAgeMs: Math.max(0, performance.now() - lastInboundMono),
-        lastHeartbeatAgeMs: Math.max(0, performance.now() - lastHeartbeatMono),
-        heartbeatMissCount,
+        lastInboundAgeMs: heartbeatMonitor.getSilence().inboundMs,
+        lastHeartbeatAgeMs: heartbeatMonitor.getSilence().heartbeatMs,
+        heartbeatMissCount: heartbeatMonitor.getMissCount(),
         pendingRequests: describePendingRequests(),
         queuedRequests: describeQueuedRequests(),
         ace: context?.phase === 'online' ? getAceDiagnostics() : null,
@@ -1277,9 +1284,7 @@ function connect(code, onLoginSuccess) {
         throw new Error('WebSocket 连接已存在');
     clientSeq = 1;
     serverSeq = 0;
-    lastInboundMono = performance.now();
-    lastHeartbeatMono = performance.now();
-    heartbeatMissCount = 0;
+    heartbeatMonitor.reset();
     const clientVersion = getClientVersion();
     const url = new URL(CONFIG.serverUrl);
     url.search = new URLSearchParams({

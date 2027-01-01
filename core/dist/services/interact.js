@@ -1,5 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+const interact_records_1 = require("./interact-records");
 const { getFruitName, getPlantByFruitId, getPlantById, getPlantName } = require('../config/gameConfig');
 const { sendMsgAsync, GatewayError } = require('../utils/network');
 const { types } = require('../utils/proto');
@@ -135,7 +136,7 @@ function normalizeInteractRecord(record, index) {
 }
 async function fetchInteractRecords(priority) {
     const reply = await fetchInteractReply(priority);
-    const records = Array.isArray(reply && reply.records) ? reply.records : [];
+    const records = (0, interact_records_1.unpackInteractRecords)(reply);
     return records
         .map((record, index) => normalizeInteractRecord(record, index))
         .sort((a, b) => (b.serverTimeSec - a.serverTimeSec) || (b.visitorGid - a.visitorGid) || (b.actionType - a.actionType));

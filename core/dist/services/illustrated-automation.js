@@ -9,8 +9,15 @@ const { writeJsonFileAtomic } = require('./json-db');
 const { getIllustratedLevels, claimIllustratedRewards } = require('./illustrated');
 const { log, logWarn } = require('../utils/utils');
 const CHECK_INTERVAL_MS = 5 * 60_000;
+const LOCKED_BACKOFF_MS = 60 * 60_000;
+const ILLUSTRATED_LOCKED_CODE = 1013002;
 const nextChecks = new Map();
 const running = new Map();
+const lockedLogged = new Set();
+function isIllustratedLockedError(cause) {
+    return Number(cause?.code) === ILLUSTRATED_LOCKED_CODE
+        || /\bcode=1013002\b/.test(String(cause?.message || cause || ''));
+}
 function enabled() { return getAutomation().farm_illustrated === true; }
 function isDue() {
     const account = process.env.FARM_ACCOUNT_ID;
@@ -49,6 +56,7 @@ async function check(account, canContinue) {
                     writeJsonFileAtomic(file, pending);
                 },
             });
+            lockedLogged.delete(account);
             if (!result)
                 continue;
             const book = type === 1 ? result.snapshot?.crop : result.snapshot?.mutant;
@@ -63,6 +71,14 @@ async function check(account, canContinue) {
                 levels: result.claimedLevels, rewards: result.rewards });
         }
         catch (cause) {
+            if (!pending[type] && isIllustratedLockedError(cause)) {
+                nextChecks.set(account, Date.now() + LOCKED_BACKOFF_MS);
+                if (!lockedLogged.has(account)) {
+                    lockedLogged.add(account);
+                    log('图鉴', '图鉴功能暂未解锁，1 小时后再检查', { module: 'farm', event: 'illustrated_claim', result: 'locked', type });
+                }
+                return;
+            }
             logWarn('图鉴', `${name}图鉴${pending[type] ? '领奖结果待核对，已暂停自动重试' : '检查失败'}：${cause.message}`);
         }
     }

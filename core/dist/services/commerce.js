@@ -417,7 +417,22 @@ async function purchaseRareShop(indexInput, countInput, expected) {
         };
     });
 }
-async function getMysteryShop() {
+/**
+ * 神秘商人读取不加缓存会被打成掉线：日志里出现过 1 分钟 173 次 GetActiveNPC（峰值 30/s），
+ * 服务端随后停止回包，心跳连漏 5 次触发 heartbeat_timeout。
+ * 这里做单飞 + 短 TTL：并发请求共用同一次真实协议调用，短期内重复读取直接返回同一份快照。
+ * 购买流程必须用 force=true 读回包后的状态，否则会拿到下单前的旧快照。
+ */
+const MYSTERY_SHOP_CACHE_TTL_MS = 15000;
+let mysteryShopCacheAt = 0;
+let mysteryShopCacheValue = null;
+let mysteryShopInflight = null;
+function resetMysteryShopCacheForTest() {
+    mysteryShopCacheAt = 0;
+    mysteryShopCacheValue = null;
+    mysteryShopInflight = null;
+}
+async function readMysteryShop() {
     const reply = await mysteryShopService.getActiveNPC();
     const npc = reply?.npc;
     if (!npc || !reply?.is_active) {
@@ -444,10 +459,39 @@ async function getMysteryShop() {
         },
     };
 }
+async function getMysteryShop(force = false) {
+    const now = Date.now();
+    if (!force && mysteryShopCacheValue && now - mysteryShopCacheAt < MYSTERY_SHOP_CACHE_TTL_MS) {
+        return mysteryShopCacheValue;
+    }
+    if (!force && mysteryShopInflight)
+        return mysteryShopInflight;
+    const task = readMysteryShop()
+        .then((value) => {
+        mysteryShopCacheAt = Date.now();
+        mysteryShopCacheValue = value;
+        return value;
+    })
+        .finally(() => {
+        if (mysteryShopInflight === task)
+            mysteryShopInflight = null;
+    });
+    mysteryShopInflight = task;
+    try {
+        return await task;
+    }
+    catch (err) {
+        // 失败不写缓存，避免一次超时把后续 15 秒的读取都钉死在错误上。
+        if (mysteryShopInflight === task)
+            mysteryShopInflight = null;
+        throw err;
+    }
+}
 async function purchaseMysteryOffer(npcIdInput) {
     const npcId = positiveInteger(npcIdInput, 'INVALID_MYSTERY_NPC_ID', 'npcId');
     return serializePurchase(async () => {
-        const before = await getMysteryShop();
+        // 购买前的校验要读实时商品，不能用 15 秒缓存，否则可能对着已下架的商品下单。
+        const before = await getMysteryShop(true);
         const offer = before.npc;
         if (!before.active || !offer || offer.id !== npcId) {
             throw businessError('MYSTERY_OFFER_STALE', 'Mystery shop offer is no longer available');
@@ -456,7 +500,8 @@ async function purchaseMysteryOffer(npcIdInput) {
             throw businessError('INSUFFICIENT_BALANCE', 'Insufficient currency balance');
         }
         await mysteryShopService.buy(npcId);
-        const shop = await getMysteryShop();
+        // 下单后必须绕过缓存读真实状态，否则会拿到下单前的快照误判「未确认」。
+        const shop = await getMysteryShop(true);
         if (shop.active && shop.npc?.id === npcId && shop.npc.reward.count >= offer.reward.count) {
             throw businessError('MYSTERY_PURCHASE_NOT_CONFIRMED', 'Mystery shop purchase was not confirmed');
         }
@@ -528,6 +573,7 @@ module.exports = {
     purchaseMallProduct,
     getDogFoodOffers,
     getMysteryShop,
+    resetMysteryShopCacheForTest,
     purchaseMysteryOffer,
     getRareShop,
     refreshRareShop,

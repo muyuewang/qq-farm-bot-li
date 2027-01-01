@@ -6,7 +6,7 @@ exports.previewKitchen = previewKitchen;
 exports.runKitchen = runKitchen;
 const { dishes } = require('./catalog');
 exports.AUTO_STOCK_SWAP = Symbol('restaurant.autoStockSwap');
-const mayDiscard = (auto) => auto.restaurant_inventory_first === false && auto.restaurant_allow_stock_loss === true;
+const immediateReplace = (auto) => auto.restaurant_inventory_first === false && auto.restaurant_allow_stock_loss === true;
 const metrics = { level: '等级', exp: '经验', profit: '利润' };
 const valid = (n) => Number.isSafeInteger(n) && n >= 0;
 const positive = (n) => valid(n) && n > 0;
@@ -59,8 +59,6 @@ async function planKitchen(snapshot, auto, guard) {
     const funds = restock ? await guard.availableCoins() : 0;
     let coins = valid(funds) ? funds : 0;
     const perAction = auto.restaurant_coin_limit ?? 0;
-    if (positive(perAction))
-        coins = Math.min(coins, perAction);
     const threshold = auto.restaurant_restock_threshold ?? 100;
     const cap = auto.restaurant_restock_count ?? 0;
     const targets = select ? [lowestPriceSlot(slots, 1), lowestPriceSlot(slots, 2)] : [];
@@ -68,6 +66,7 @@ async function planKitchen(snapshot, auto, guard) {
         if (!s.active || !positive(s.slotId))
             continue;
         const current = dishes[s.dishId];
+        const slotBudget = positive(perAction) ? Math.min(coins, perAction) : coins;
         const row = {
             slotId: s.slotId, currentId: s.dishId, name: current?.name || s.dishName || '空槽',
             reason: '', count: 0, cost: 0, stock: s.stock, maxStock: s.maxStock, kind: s.kind,
@@ -83,14 +82,14 @@ async function planKitchen(snapshot, auto, guard) {
             continue;
         }
         if (targets.includes(s)) {
-            const best = replacement(snapshot, auto, s, coins);
+            const best = replacement(snapshot, auto, s, slotBudget);
             if (best) {
                 const refused = s.stock > 0 && guard.mustSellOut(s.slotId, s.dishId);
-                if (s.stock && (refused || !mayDiscard(auto))) {
+                if (s.stock && (refused || !immediateReplace(auto))) {
                     row.reason = `${refused ? '换菜被拒绝' : best.reason}，暂停补货，售完后换为${dishes[best.id].name}`;
                 }
                 else {
-                    row.reason = `${best.reason}，上架${dishes[best.id].name}${s.stock ? `，可能损失旧菜 ${s.stock} 份` : ''}`;
+                    row.reason = `${best.reason}，上架${dishes[best.id].name}${s.stock ? `，返还旧菜 ${s.stock} 份金币` : ''}`;
                     row.replacement = best.id;
                 }
                 continue;
@@ -115,10 +114,15 @@ async function planKitchen(snapshot, auto, guard) {
         else {
             const missing = s.maxStock - s.stock;
             const wanted = Math.min(missing, cap || missing);
-            row.count = current.cost ? Math.min(wanted, Number(BigInt(coins) / BigInt(current.cost))) : wanted;
+            const coinsBeforeSlot = coins;
+            row.count = current.cost ? Math.min(wanted, Number(BigInt(slotBudget) / BigInt(current.cost))) : wanted;
             row.cost = row.count * current.cost;
             coins -= row.cost;
-            row.reason = !row.count ? '美食金币不足' : row.count < wanted ? '按预算补货' : wanted < missing ? '按上限补货' : '补满库存';
+            row.reason = !row.count
+                ? (positive(perAction) && current.cost > perAction && coinsBeforeSlot >= current.cost ? '单次美食金币上限不足' : '美食金币不足')
+                : row.count < wanted
+                    ? (positive(perAction) && perAction < coinsBeforeSlot ? '按单次上限补货' : '按预算补货')
+                    : wanted < missing ? '按上限补货' : '补满库存';
         }
     }
     return items;
@@ -129,7 +133,7 @@ async function previewKitchen(snapshot, auto, guard) {
     return {
         items, estimatedCost: items.reduce((sum, item) => sum + item.cost, 0),
         notes: ['仅估算本轮补货费用。换菜后按下轮实际库存补货。',
-            mayDiscard(auto) ? '已允许带库存换菜，旧菜库存可能损失。' : '不覆盖未售完库存。'],
+            immediateReplace(auto) ? '已开启直接换菜，旧菜剩余库存会按美食金币全额返还，没有损失。' : '不覆盖未售完库存。'],
     };
 }
 async function runKitchen(snapshot, auto, guard) {
@@ -146,12 +150,28 @@ async function runKitchen(snapshot, auto, guard) {
         const swap = replacement ? { slotId, currentId, stock } : undefined;
         const result = await guard.perform({ key, label, amount: cost, currency: 1034, swap }, async () => replacement
             ? operateRestaurant('replaceDish', { ...input, dishId: replacement,
-                [exports.AUTO_STOCK_SWAP]: stock && mayDiscard(auto) ? { stock, maxStock, kind } : undefined })
+                [exports.AUTO_STOCK_SWAP]: stock && immediateReplace(auto) ? { stock, maxStock, kind } : undefined })
             : operateRestaurant('restock', { ...input, count }));
         if (!result)
             continue;
         changed = true;
-        detail.push(replacement ? label : `${row.name} 补货 ${count} 份`);
+        if (replacement) {
+            detail.push(label);
+            continue;
+        }
+        const restock = result?.restockResult;
+        const added = Number.isSafeInteger(restock?.added) && restock.added > 0 ? restock.added : count;
+        const afterStock = Number.isSafeInteger(restock?.afterStock) ? restock.afterStock : stock + added;
+        const afterMaxStock = Number.isSafeInteger(restock?.maxStock) && restock.maxStock > 0 ? restock.maxStock : maxStock;
+        const stockText = afterMaxStock > 0 ? `（${afterStock}/${afterMaxStock}）` : '';
+        const partialReason = afterMaxStock > 0 && afterStock < afterMaxStock
+            ? (added < count
+                ? `，实补 ${added}/${count} 份`
+                : row.reason && row.reason !== '补满库存'
+                    ? `，未满：${row.reason}`
+                    : '，未补满')
+            : '';
+        detail.push(`${row.name} 补货 ${added} 份${stockText}${partialReason}`);
     }
     return { changed, detail: detail.join('；') || '当前无可执行的换菜或补货' };
 }

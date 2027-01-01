@@ -67,11 +67,14 @@ function decodeShop(reply) {
         adUnitId: toNum(reply?.ad_unit_id) || AD_UNIT_ID,
     };
 }
+const SHOP_NOT_OPEN_CODE = 1004015;
 async function getShopInfo() {
     const body = types.RefreshShopInfoRequest.encode(types.RefreshShopInfoRequest.create({
         shop_id: toLong(RARE_SHOP_ID),
     })).finish();
-    const { body: replyBody } = await sendMsgAsync(SHOP_SERVICE, 'RefreshShopInfo', body);
+    const { body: replyBody } = await sendMsgAsync(SHOP_SERVICE, 'RefreshShopInfo', body, {
+        expectedErrorCodes: [SHOP_NOT_OPEN_CODE],
+    });
     return decodeShop(types.RefreshShopInfoReply.decode(replyBody));
 }
 function mapAdError(error) {
