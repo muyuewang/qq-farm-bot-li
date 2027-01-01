@@ -76,6 +76,48 @@ function normalizeSceneFriendRow(row: any, selfGid: string): RestaurantFriend | 
     };
 }
 
+function normalizeFarmFriendRow(row: any, selfGid: string): RestaurantFriend | null {
+    const gidNum = positiveInt(row?.gid);
+    if (!gidNum) return null;
+    const gid = String(gidNum);
+    if (selfGid && gid === selfGid) return null;
+    const avatarUrl = str(row?.avatar_url ?? row?.avatarUrl);
+    const name = str(row?.name) || str(row?.remark) || `GID:${gid}`;
+    return {
+        gid,
+        name,
+        avatarUrl,
+        level: positiveInt(row?.level),
+        closeFriendLevel: positiveInt(row?.close_friend_level ?? row?.closeFriendLevel),
+        hostType: isBotAvatarUrl(avatarUrl) ? 1 : 0,
+        restaurantLevel: 0,
+        cuisineId: 0,
+        restaurantName: '',
+        trashCount: 0,
+        canStudy: false,
+        canCleanTrash: false,
+    };
+}
+
+function mergeRosterFriend(prev: RestaurantFriend, next: RestaurantFriend): RestaurantFriend {
+    return {
+        ...prev,
+        ...next,
+        // 场景 3 回包对普通好友可能缺少头像/名称/农场等级，优先保留农场好友缓存的资料。
+        name: prev.name && (!next.name || next.name.startsWith('GID:')) ? prev.name : (next.name || prev.name),
+        avatarUrl: next.avatarUrl || prev.avatarUrl,
+        level: next.level || prev.level,
+        closeFriendLevel: prev.closeFriendLevel || next.closeFriendLevel,
+        hostType: next.hostType || prev.hostType,
+        restaurantLevel: next.restaurantLevel || prev.restaurantLevel,
+        cuisineId: next.cuisineId || prev.cuisineId,
+        restaurantName: next.restaurantName || prev.restaurantName,
+        trashCount: next.trashCount || prev.trashCount,
+        canStudy: next.canStudy || prev.canStudy,
+        canCleanTrash: next.canCleanTrash || prev.canCleanTrash,
+    };
+}
+
 export function getCachedRestaurantFriends(): RestaurantFriend[] {
     if (!cache || cache.socket !== getWs()) return [];
     return cache.friends.map(item => ({ ...item }));
@@ -117,11 +159,25 @@ export async function getRestaurantFriendRoster(
     const load = (async (): Promise<RestaurantFriend[] | null> => {
         const { extractReplyFriends, fetchAllFriendsForScene, fetchFriendsByGids, QQ_FRIEND_LIST_BATCH_SIZE } = gidManager();
         const byGid = new Map<string, RestaurantFriend>();
+        // 场景 3 的好友协议（friendpb.GameFriend）并不携带 restaurant.brief / host_type，
+        // 直接按场景 3 回包建名单会把所有普通好友过滤掉，只剩机器人。这里以农场好友缓存
+        // 作为基础名单，再叠加场景 3 里带餐厅信息/机器人标记的条目。
+        try {
+            const friendModule = require('../friend');
+            const cachedFarmFriends = typeof friendModule?.getFriendsListCacheOnly === 'function'
+                ? friendModule.getFriendsListCacheOnly()
+                : [];
+            for (const row of cachedFarmFriends || []) {
+                const mapped = normalizeFarmFriendRow(row, selfGid);
+                if (mapped) byGid.set(mapped.gid, mapped);
+            }
+        } catch { /* 农场好友缓存不可用时仅使用场景 3 回包 */ }
         const collect = (rows: any[]) => {
             for (const row of rows || []) {
                 const mapped = normalizeSceneFriendRow(row, selfGid);
                 if (!mapped) continue;
-                byGid.set(mapped.gid, mapped);
+                const prev = byGid.get(mapped.gid);
+                byGid.set(mapped.gid, prev ? mergeRosterFriend(prev, mapped) : mapped);
             }
         };
 
