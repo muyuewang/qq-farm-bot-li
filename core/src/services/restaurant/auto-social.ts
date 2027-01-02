@@ -35,6 +35,66 @@ const STUDY_PENDING_FLIP_RETRY_MS = 10_000;
 const STUDY_INCOMPLETE_RETRY_MS = 30_000;
 /** 极速模式下因好友暂满/暂不可偷未派出时的补醒重试间隔（毫秒）。 */
 const STUDY_BUSY_RETRY_MS = 5 * 60_000;
+/** 仅扫描未派出时的最小补醒间隔（毫秒），防止网关断连后高频重试。 */
+const STUDY_SCAN_ONLY_MIN_RETRY_MS = 25_000;
+/** 访问好友餐厅的串行 RPC 最小间隔（毫秒，默认 250ms <= 4 req/s）。 */
+const DEFAULT_VISIT_RPC_MIN_INTERVAL_MS = 250;
+/** 连续访问不同好友之间的最小间隔（毫秒，默认 350ms）。 */
+const DEFAULT_VISIT_HOST_GAP_MS = 350;
+
+function readPaceMs(envKey: string, fallback: number): number {
+    const raw = process.env[envKey];
+    if (raw === undefined || raw === '') return fallback;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : fallback;
+}
+
+function visitRpcMinIntervalMs(): number {
+    return readPaceMs('RESTAURANT_VISIT_RPC_INTERVAL_MS', DEFAULT_VISIT_RPC_MIN_INTERVAL_MS);
+}
+
+function visitHostGapMs(): number {
+    return readPaceMs('RESTAURANT_VISIT_HOST_GAP_MS', DEFAULT_VISIT_HOST_GAP_MS);
+}
+
+function sleepMs(ms: number): Promise<void> {
+    if (!(ms > 0)) return Promise.resolve();
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+let visitPaceChain: Promise<void> = Promise.resolve();
+let lastVisitRpcAt = 0;
+let lastHostVisitEndAt = 0;
+
+export function resetVisitPacer(): void {
+    visitPaceChain = Promise.resolve();
+    lastVisitRpcAt = 0;
+    lastHostVisitEndAt = 0;
+}
+
+async function paceVisitDelay(kind: 'rpc' | 'host'): Promise<void> {
+    const prev = visitPaceChain;
+    let release!: () => void;
+    visitPaceChain = new Promise<void>(resolve => { release = resolve; });
+    await prev;
+    try {
+        const interval = kind === 'host' ? visitHostGapMs() : visitRpcMinIntervalMs();
+        if (interval > 0) {
+            const ref = kind === 'host' ? lastHostVisitEndAt : lastVisitRpcAt;
+            if (ref > 0) {
+                const elapsed = Date.now() - ref;
+                if (elapsed >= 0 && elapsed < interval) {
+                    await sleepMs(interval - elapsed);
+                }
+            }
+        }
+        if (kind === 'rpc') {
+            lastVisitRpcAt = Date.now();
+        }
+    } finally {
+        release();
+    }
+}
 /** 临时接待位已满或刚偷过时的短降权窗口（毫秒）；若无其他可偷好友仍会兜底尝试。 */
 const STUDY_HOST_BUSY_COOLDOWN_MS = 2 * 60_000;
 /** 已确认当前等级无可学菜的好友，在自身未升级时的周期复查间隔（毫秒）。 */
@@ -646,9 +706,11 @@ async function visit<T>(
     const parent = getAmbientSendContext();
     const socket = getWs();
     let leave = false;
+    await paceVisitDelay('host');
     try {
         let entered: any;
         try {
+            await paceVisitDelay('rpc');
             entered = await runWithSendContext({
                 check: (service: string, method: string) => parent?.check(service, method) || null,
                 onSent(service: string, method: string) {
@@ -674,16 +736,22 @@ async function visit<T>(
         leave = true;
         if (Number(entered?.global_scene_id) !== 3 || getWs() !== socket) return;
         hooks?.onEntered?.();
+        await paceVisitDelay('rpc');
         return await run();
     } finally {
-        if (leave) {
-            if (getWs() !== socket) throw exitFailed();
-            // Exiting must still run after the usual operation budget or deadline expires.
-            try {
-                const reply = await runWithSendContext({ check: () => null, onSent: () => {} },
-                    () => rpc('leaveFriend', host, true));
-                if (!reply) throw exitFailed();
-            } catch { throw exitFailed(); }
+        try {
+            if (leave) {
+                if (getWs() !== socket) throw exitFailed();
+                // Exiting must still run after the usual operation budget or deadline expires.
+                await paceVisitDelay('rpc');
+                try {
+                    const reply = await runWithSendContext({ check: () => null, onSent: () => {} },
+                        () => rpc('leaveFriend', host, true));
+                    if (!reply) throw exitFailed();
+                } catch { throw exitFailed(); }
+            }
+        } finally {
+            lastHostVisitEndAt = Date.now();
         }
     }
 }
@@ -778,11 +846,13 @@ export async function runFriendPatrol(snapshot: any, auto: any, guard?: any) {
                 syncStudyHostFromVisitor(guard, gid, restaurant, friendLevelByGid.get(gid) || 0, myLevel);
                 const social = restaurant.social;
                 if (clean && social?.can_clean_trash === true && social.trashes?.length && !quiet(auto)) {
+                    await paceVisitDelay('rpc');
                     const reply = await rpc('cleanTrash', { host_gid: gid, trash_ids: Buffer.alloc(0) }, true);
                     if (positive(Number(reply?.cleaned_count))) cleaned += Number(reply.cleaned_count);
                 }
                 if (stock > 0 && !quiet(auto)) {
                     try {
+                        await paceVisitDelay('rpc');
                         const reply = await rpc('useItem', {
                             item: { id: RESTAURANT_TRASH, uid: stack?.uid, count: 1 }, target: { host_gid: gid },
                         }, true, { expectedErrorCodes: [ITEM_USE_BAD_REQUEST_CODE] });
@@ -977,7 +1047,7 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
         if (plan.skippedExhausted) parts.push(`已学完 ${plan.skippedExhausted} 位`);
         if (plan.skippedLocked) parts.push(`未开放/不可进入 ${plan.skippedLocked} 位`);
         const retryAfterMs = fastStudy && totalSkippedBusy > 0
-            ? Math.max(10_000, Math.min(STUDY_BUSY_RETRY_MS, earliestBusyUntil > now ? earliestBusyUntil - now : STUDY_BUSY_RETRY_MS))
+            ? Math.max(STUDY_SCAN_ONLY_MIN_RETRY_MS, Math.min(STUDY_BUSY_RETRY_MS, earliestBusyUntil > now ? earliestBusyUntil - now : STUDY_BUSY_RETRY_MS))
             : 0;
         return skipped(
             `当前等级（Lv.${myLevel || '?'}）白名单内暂无可偷师好友（${parts.join('，') || '均无可学菜品'}）`,
@@ -1141,6 +1211,7 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
                 result = await guard.perform({
                     key: `study:${gid}:${chosen.recipeId}`, label, amount: chosen.fee, currency: FOOD_COIN,
                 }, async () => {
+                    await paceVisitDelay('rpc');
                     const receipt = await rpc('dispatchStudy', {
                         host_gid: gid,
                         dish_id: chosen.recipeId,
@@ -1365,7 +1436,7 @@ export async function runStudy(snapshot: any, auto: any, guard: any, onAttempt?:
         if (attemptedAny) onAttempt?.();
         const shouldRetryBusy = fastStudy && (unavailable > 0 || totalSkippedBusy > 0 || plan.knownLearnableCount > 0);
         const busyRetryMs = totalSkippedBusy > 0 && earliestBusyUntil > Date.now()
-            ? Math.max(10_000, Math.min(STUDY_BUSY_RETRY_MS, earliestBusyUntil - Date.now()))
+            ? Math.max(STUDY_SCAN_ONLY_MIN_RETRY_MS, Math.min(STUDY_BUSY_RETRY_MS, earliestBusyUntil - Date.now()))
             : STUDY_BUSY_RETRY_MS;
         const retryExtra = shouldRetryBusy ? { retryAfterMs: busyRetryMs } : undefined;
         if (unavailable || totalSkippedBusy) return skipped(`好友餐厅接待位已满或刚偷过（${unavailable + totalSkippedBusy} 位），稍后再试`, retryExtra);
