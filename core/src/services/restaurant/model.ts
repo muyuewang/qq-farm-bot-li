@@ -33,6 +33,20 @@ function tsMs(value: any): number {
     return n < 100000000000 ? n * 1000 : n;
 }
 
+/** protobufjs 会把 map<int64, ...> 的键解成 8 字节哈希字符串；按十进制家具类型读取。 */
+function int64MapValue(map: any, key: any): number {
+    if (!map || typeof map !== 'object') return 0;
+    const target = String(key);
+    for (const [rawKey, rawValue] of Object.entries(map)) {
+        if (rawKey === target) return num(rawValue);
+        if (rawKey.length !== 8) continue;
+        try {
+            if (require('protobufjs').util.longFromHash(rawKey, false).toString() === target) return num(rawValue);
+        } catch { /* 非法或非 int64 键 */ }
+    }
+    return 0;
+}
+
 const CUISINE_NAMES: Record<number, string> = catalog.cuisines || {};
 const DISHES: Record<string, any> = catalog.dishes || {};
 const ITEMS: Record<string, any> = catalog.items || {};
@@ -119,7 +133,7 @@ const ITEM_ICONS: Record<string, string> = {
     '1999037': '/restaurant-assets/items/1999037.png',
 };
 
-// 仓库中已落盘的独立皮肤 PNG（与 web/public/restaurant-assets/furniture 同步，启动时再扫描目录自动合并新图）。
+// 仓库中已落盘的 146 张独立皮肤 PNG（与 web/public/restaurant-assets/furniture-manifest.json 同步，启动时再扫描目录自动合并新图）。
 const EXISTING_SKIN_ICONS = new Set<string>([
     '180100010001', '180100010002', '180100010003', '180100010004', '180100010005',
     '180100010009', '180100010010', '180100010011', '180100010012', '180100010013', '180100010014', '180100010015',
@@ -137,6 +151,17 @@ const EXISTING_SKIN_ICONS = new Set<string>([
     '180600010008', '180600010009', '180600010010', '180600010011',
     '180700010001', '180700010006', '180700010007', '180700010008', '180700010009', '180700010010', '180700010011',
     '180700010012', '180700010013', '180700010014', '180700010015',
+    '180800010001', '180800020001', '180800080001', '180800090001', '180800100001', '180800110001', '180800120001',
+    '180800130001', '180800140001', '180800150001', '180800160001', '180800170001', '180800180001', '180800190001',
+    '180800200001', '180800210001', '180800220001', '180800230001', '180800240001', '180800250001', '180800260001',
+    '180800270001',
+    '180900030001', '180900040001', '180900050001', '180900060001', '180900070001', '180900080001', '180900120001',
+    '180900130001', '180900140001', '180900150001', '180900160001', '180900170001', '180900180001', '180900190001',
+    '180900200001', '180900210001', '180900220001', '180900230001', '180900240001',
+    '181000010001', '181000090001', '181000120001', '181000130001', '181000140001', '181000150001', '181000160001',
+    '181000170001', '181000180001', '181000190001', '181000200001', '181000210001', '181000220001', '181000230001',
+    '181000240001', '181000250001', '181000260001', '181000270001', '181000280001', '181000290001', '181000300001',
+    '181000310001', '181000320001',
     '181100010001', '181100010002',
 ]);
 try {
@@ -183,6 +208,7 @@ const FURNITURE_SPEC_MAP: Map<string, {
     directionMask: number;
     canDrag: boolean;
     placeLayer: number;
+    defaultSkins: string[];
 }> = (() => {
     const map = new Map();
     const rows = Array.isArray(restaurantFurnitureRows) ? restaurantFurnitureRows : [];
@@ -195,6 +221,10 @@ const FURNITURE_SPEC_MAP: Map<string, {
         const directionMask = maskRaw === null || maskRaw === undefined
             ? (1 << (defaultDirection - 1))
             : num(maskRaw);
+        const defaultSkins = str(row?.default_skins)
+            .split(';')
+            .map(s => s.trim())
+            .filter(Boolean);
         map.set(id, {
             gridWidth: Math.max(1, num(row?.grid_size?.width) || 1),
             gridHeight: Math.max(1, num(row?.grid_size?.height) || 1),
@@ -203,10 +233,21 @@ const FURNITURE_SPEC_MAP: Map<string, {
             directionMask: directionMask || (1 << (defaultDirection - 1)),
             canDrag: row?.canDrag !== false,
             placeLayer: num(row?.place_layer),
+            defaultSkins,
         });
     }
     return map;
 })();
+
+function resolveDefaultSkinId(baseId: any, level: number = 1): number {
+    const key = str(baseId);
+    if (!key) return 0;
+    const spec = FURNITURE_SPEC_MAP.get(key);
+    if (!spec || !spec.defaultSkins.length) return 0;
+    const lv = Math.max(1, num(level) || 1);
+    const idx = Math.min(spec.defaultSkins.length - 1, lv - 1);
+    return num(spec.defaultSkins[idx]);
+}
 
 function computeRestaurantLevelProgress(level: number, totalExp: number): any {
     const lv = num(level);
@@ -437,7 +478,7 @@ function mapEmployee(e: any): any {
         instanceId: str(e.staff_id),
         employmentId: str(e.employment_id),
         canChangeJob: e.can_change_job !== false,
-        trustChecks: (e.trust_checks || []).map(num),
+        trustChecks: (e.trust_checks || []).map(mapTrustCheck).filter(Boolean),
         buffs: mapBuffs(e.buffs),
         quality: 0,
         sourceName: person ? sourceName(person.source) : '',
@@ -474,7 +515,7 @@ function mapEmployment(e: any): any {
         status: num(e.status),
         workSec: num(e.work_sec),
         reason: num(e.reason),
-        trustChecks: (e.trust_checks || []).map(num),
+        trustChecks: (e.trust_checks || []).map(mapTrustCheck).filter(Boolean),
     };
 }
 
@@ -659,15 +700,18 @@ function mapLayout(layout: any): any {
         placements: (layout.furnitures || []).map((f: any) => {
             const itemId = num(f.item_id);
             const skinId = num(f.skin?.skin_id);
+            const level = num(f.level);
+            const displaySkinId = skinId || resolveDefaultSkinId(itemId, level);
             const baseFurniture = furnitureInfo(itemId);
-            const furniture = furnitureInfo(skinId || itemId);
+            const furniture = furnitureInfo(displaySkinId || itemId);
             return {
                 instanceId: num(f.instance_id),
                 furnitureCfgId: itemId,
                 itemId,
                 baseId: baseFurniture.baseId,
                 skinId,
-                level: num(f.level),
+                displaySkinId,
+                level,
                 pos: {
                     category: num(f.placement?.zone_id),
                     zoneId: num(f.placement?.zone_id),
@@ -1181,8 +1225,8 @@ function mapFurnitureItem(goods: any, reply: any, isSkin: boolean): any {
     }
     const price = num(goods?.price);
     const discountPrice = num(goods?.discount_price);
-    const typeLimit = num(limitMap[String(typeCode)]);
-    const typeOwned = num(ownedMap[String(typeCode)]);
+    const typeLimit = int64MapValue(limitMap, typeCode);
+    const typeOwned = int64MapValue(ownedMap, typeCode);
     const limit = isSkin ? (num(goods?.limit_count) || 1) : (typeLimit || num(goods?.limit_count));
     const owned = isSkin
         ? (skinIds.includes(itemId) || !!goods?.owned ? 1 : 0)
@@ -1228,7 +1272,104 @@ function mapFurnitureItem(goods: any, reply: any, isSkin: boolean): any {
     };
 }
 
-function mapBuildInventory(reply: any): any {
+function mapCatalogBaseItem(itemId: number, reply: any): any {
+    const furniture = furnitureInfo(itemId);
+    const typeCode = furniture.typeCode;
+    const typeLimit = int64MapValue(reply?.limit_by_furniture_type, typeCode);
+    const typeOwned = int64MapValue(reply?.owned_by_furniture_type, typeCode);
+    return {
+        cfgId: 0,
+        goodsId: 0,
+        price: 0,
+        originalPrice: 0,
+        discountPrice: 0,
+        limit: typeLimit,
+        goodsLimitCount: 0,
+        typeLimit,
+        owned: typeOwned,
+        boughtNum: 0,
+        itemCount: 0,
+        unlocked: typeOwned > 0,
+        furnitureCfgId: itemId,
+        baseId: furniture.baseId,
+        category: furniture.category,
+        name: furniture.name,
+        score: furniture.score,
+        baseScore: furniture.baseScore,
+        skinScore: furniture.skinScore,
+        furnitureType: furniture.type,
+        furnitureTypeCode: typeCode,
+        furnitureIcon: furniture.icon,
+        fallbackIcon: furniture.fallbackIcon,
+        iconFallback: furniture.iconFallback,
+        skinTheme: furniture.skinTheme,
+        hasIcon: furniture.hasIcon,
+        gridWidth: furniture.gridWidth,
+        gridHeight: furniture.gridHeight,
+        defaultDirection: furniture.defaultDirection,
+        defaultDirectionName: furniture.defaultDirectionName,
+        directionMask: furniture.directionMask,
+        canDrag: furniture.canDrag,
+        placeLayer: furniture.placeLayer,
+        isSkin: false,
+        unlockDecorLevel: 0,
+        unlockRestaurantLevel: 0,
+        conds: [],
+    };
+}
+
+function applyFurnitureAvailability(items: any[], reply: any, layoutPlacements: any[]): void {
+    const placedInstanceIds = new Set<number>();
+    const placedByType = new Map<number, number>();
+    for (const p of layoutPlacements || []) {
+        const instanceId = num(p?.instanceId ?? p?.instance_id ?? p?.uniqueKey);
+        if (instanceId > 0) placedInstanceIds.add(instanceId);
+        const rawTypeCode = num(p?.furnitureTypeCode);
+        const typeCode = rawTypeCode || furnitureInfo(p?.skinId || p?.furnitureCfgId || p?.itemId).typeCode;
+        if (typeCode > 0) placedByType.set(typeCode, (placedByType.get(typeCode) || 0) + 1);
+    }
+
+    const baseOwned = new Map<number, number>();
+    const baseRemaining = new Map<number, number>();
+    for (const f of reply?.furnitures || []) {
+        const baseId = num(furnitureInfo(num(f?.skin?.skin_id) || num(f?.item_id)).baseId);
+        if (!baseId) continue;
+        baseOwned.set(baseId, (baseOwned.get(baseId) || 0) + 1);
+        const instanceId = num(f?.instance_id);
+        if (!(instanceId > 0 && placedInstanceIds.has(instanceId)))
+            baseRemaining.set(baseId, (baseRemaining.get(baseId) || 0) + 1);
+    }
+
+    const baseItemCountByType = new Map<number, number>();
+    for (const key of Object.keys(FURNITURE)) {
+        if (FURNITURE[key]?.skinId) continue;
+        const code = FURNITURE_TYPE_CODES[str(FURNITURE[key]?.type)] || 0;
+        if (code > 0) baseItemCountByType.set(code, (baseItemCountByType.get(code) || 0) + 1);
+    }
+
+    for (const item of items) {
+        if (item.isSkin) {
+            item.ownedCount = item.owned > 0 ? 1 : 0;
+            item.remaining = item.ownedCount;
+            item.placedCount = 0;
+            continue;
+        }
+        const baseId = num(item.baseId) || num(item.furnitureCfgId);
+        let ownedCount = baseOwned.get(baseId) || 0;
+        let remaining = baseRemaining.get(baseId) || 0;
+        const typeCode = num(item.furnitureTypeCode);
+        // 部分固定基础设施（墙纸/地板/门等）未必出现在 furnitures 实例列表中，按类型总数兜底。
+        if (!ownedCount && item.owned > 0 && baseItemCountByType.get(typeCode) === 1) {
+            ownedCount = num(item.owned);
+            remaining = Math.max(0, ownedCount - (placedByType.get(typeCode) || 0));
+        }
+        item.ownedCount = ownedCount;
+        item.remaining = Math.max(0, remaining);
+        item.placedCount = Math.max(0, ownedCount - item.remaining);
+    }
+}
+
+function mapBuildInventory(reply: any, layoutPlacements: any[] = []): any {
     const items: any[] = [];
     for (const goods of reply?.furniture_goods || []) {
         const mapped = mapFurnitureItem(goods, reply, false);
@@ -1295,6 +1436,28 @@ function mapBuildInventory(reply: any): any {
             conds: [],
         });
     }
+    // 家具商品表只含商店出售项；桌椅、灶台等固定基础设施需要从本地家具目录补齐。
+    const representedBaseIds = new Set<number>();
+    for (const item of items) {
+        if (!item.isSkin) representedBaseIds.add(num(item.baseId) || num(item.furnitureCfgId));
+    }
+    const baseOwnedIds = new Set<number>();
+    for (const f of reply?.furnitures || []) {
+        const baseId = num(furnitureInfo(num(f?.skin?.skin_id) || num(f?.item_id)).baseId);
+        if (baseId) baseOwnedIds.add(baseId);
+    }
+    for (const key of Object.keys(FURNITURE)) {
+        const meta = FURNITURE[key];
+        if (!meta || meta.skinId) continue;
+        const baseId = num(key);
+        if (!baseId || representedBaseIds.has(baseId)) continue;
+        if (str(meta.category) !== '基础设施' && !baseOwnedIds.has(baseId)) continue;
+        const added = mapCatalogBaseItem(baseId, reply);
+        if (added.furnitureCfgId > 0) {
+            items.push(added);
+            representedBaseIds.add(baseId);
+        }
+    }
     const seen = new Set();
     const deduped = items.filter((x: any) => {
         const key = `${x.isSkin ? 's' : 'f'}:${x.cfgId}:${x.furnitureCfgId}`;
@@ -1302,19 +1465,27 @@ function mapBuildInventory(reply: any): any {
         seen.add(key);
         return true;
     });
+    applyFurnitureAvailability(deduped, reply, layoutPlacements);
     const categories = ['全部', '基础设施', '摆件', '墙饰', '地毯'];
     for (const item of deduped) {
         if (item.category && !categories.includes(item.category)) categories.push(item.category);
     }
     return {
-        owned: (reply?.furnitures || []).map((f: any) => ({
-            instanceId: num(f.instance_id),
-            furnitureCfgId: num(f.item_id),
-            itemId: num(f.item_id),
-            skinId: num(f.skin?.skin_id),
-            level: num(f.level),
-            ...furnitureInfo(num(f.skin?.skin_id) || num(f.item_id)),
-        })),
+        owned: (reply?.furnitures || []).map((f: any) => {
+            const itemId = num(f.item_id);
+            const skinId = num(f.skin?.skin_id);
+            const level = num(f.level);
+            const displaySkinId = skinId || resolveDefaultSkinId(itemId, level);
+            return {
+                instanceId: num(f.instance_id),
+                furnitureCfgId: itemId,
+                itemId,
+                skinId,
+                displaySkinId,
+                level,
+                ...furnitureInfo(displaySkinId || itemId),
+            };
+        }),
         ownedSkinIds: Array.from(ownedSkinIds),
         items: deduped,
         categories,
@@ -1357,11 +1528,15 @@ function mapLayoutPreview(reply: any): any {
         placements: (reply?.change?.added || []).map((p: any) => {
             const itemId = num(p.item_id);
             const skinId = num(p.skin?.skin_id);
-            const info = furnitureInfo(skinId || itemId);
+            const level = num(p.level);
+            const displaySkinId = skinId || resolveDefaultSkinId(itemId, level);
+            const info = furnitureInfo(displaySkinId || itemId);
             return {
                 instanceId: num(p.instance_id),
                 furnitureCfgId: itemId,
                 skinId,
+                displaySkinId,
+                level,
                 pos: {
                     zoneId: num(p.placement?.zone_id),
                     x: num(p.placement?.position_x),
@@ -1405,8 +1580,10 @@ function mapSocial(s: any): any {
             itemId: num(x.item_id),
             placerGid: str(x.placer_gid),
             expiresAt: num(x.expires_at),
+            useConfigId: num(x.use_config_id),
             x: num(x.x),
             y: num(x.y),
+            placerAvatarUrl: str(x.placer_avatar_url),
         })),
         canCleanTrash: !!s.can_clean_trash,
     };
@@ -1421,6 +1598,8 @@ function mapLearners(list: any): any[] {
             gid: person?.uid || '',
             name: person?.name || '好友',
             avatar: person?.avatar || person?.npcAvatar || '',
+            characterId: person?.characterId || num(l.profile?.character_id),
+            source: person?.source ?? num(l.profile?.source),
             dispatchId: num(l.dispatch_id),
             dishId,
             dishName: dish.name,
@@ -1428,6 +1607,8 @@ function mapLearners(list: any): any[] {
             learnedSec: num(l.learned_sec),
             planStudySec: num(l.plan_study_sec),
             protectionEndAt: num(l.protection_end_at),
+            exposeThreshold: num(l.expose_threshold),
+            exposerGids: (Array.isArray(l.exposer_gids) ? l.exposer_gids : []).map(str).filter(Boolean),
             expectedProficiency: num(l.expected_proficiency),
             pendingProficiency: num(l.pending_proficiency),
             canExpose: !!l.can_expose,
@@ -1500,6 +1681,16 @@ function mapVisitor(view: any): any {
     };
 }
 
+function mapTrustCheckResult(result: any): any {
+    if (!result || typeof result !== 'object') return null;
+    return {
+        senderWin: num(result.sender_win),
+        senderLose: num(result.sender_lose),
+        receiverWin: num(result.receiver_win),
+        receiverLose: num(result.receiver_lose),
+    };
+}
+
 function mapTrustCheck(c: any): any {
     if (!c) return null;
     return {
@@ -1513,9 +1704,11 @@ function mapTrustCheck(c: any): any {
         nextAction: num(c.next_action),
         hasUnreadResult: !!c.has_unread_result,
         costItem: c.cost_item ? mapItemChanges([c.cost_item])[0] : null,
+        result: mapTrustCheckResult(c.result),
         outcomes: (c.outcomes || []).map((o: any) => ({
             senderOption: num(o.sender_option),
             receiverOption: num(o.receiver_option),
+            result: mapTrustCheckResult(o.result),
         })),
     };
 }
@@ -1542,6 +1735,7 @@ function mapEmploymentRecords(reply: any): any[] {
             employeePenalty: num(r.employee_penalty),
             employeeFinal: num(r.employee_final),
             employerRefund: num(r.employer_refund),
+            trustChecks: (r.trust_checks || []).map(mapTrustCheck).filter(Boolean),
             claimableRewards: mapItemChanges(r.claimable_rewards || []),
             claimedAt: num(r.claimed_at),
         };
@@ -1804,13 +1998,13 @@ function mapRestaurantActivities(reply: any): any {
 }
 
 module.exports = {
-    num, str, tsMs, cuisineName, dishInfo, dishName, itemName, itemIcon, furnitureInfo, roleName, recipeStatusName,
+    num, str, tsMs, cuisineName, dishInfo, dishName, itemName, itemIcon, furnitureInfo, resolveDefaultSkinId, roleName, recipeStatusName,
     sourceName, staffStateName, mapPerson, mapBuff, mapBuffs, mapEmployee, mapEmployment, mapSlots, mapDishSlot,
     mapOrder, mapDecor, mapStats, mapRecipeProgress, mapRecipeOverview, mapLayout, mapExpansion, mapBusinessForecast, mapOfflineSettlement,
     mapHireOption, mapRestaurantBrief, mapCandidate, mapItemChanges, mapFriends, mapTask, mapTasks, mapBag,
     mapStudyCandidate, mapStudyCandidates, mapStudyDispatch, mapHostLearners, mapHostTuition,
     mapFurnitureItem, mapBuildInventory, mapFurnitureLimits, mapDecorRewards, mapDecorChange, mapLayoutPreview, mapTrash, mapSocial,
-    mapLearners, mapVisitor, mapRestaurant, mapEmploymentRecords, mapTrustCheck,
+    mapLearners, mapVisitor, mapRestaurant, mapEmploymentRecords, mapTrustCheckResult, mapTrustCheck,
     MALL_SLOT_NAMES, defaultRestaurantMallTabs, mapMallProfiles, mapMallProduct, mapMallList,
     mapRestaurantActivities, mapOpeningActivity, mapBattlePassActivity,
 };
