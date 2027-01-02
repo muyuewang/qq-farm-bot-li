@@ -3,6 +3,8 @@ export interface NotificationTypes {
     mysteryArrival: boolean;
     mysteryPurchase: boolean;
     rareShopPurchase: boolean;
+    restaurant_staff_hired: boolean;
+    restaurant_staff_blocked: boolean;
 }
 export interface PushNotification {
     type: keyof NotificationTypes;

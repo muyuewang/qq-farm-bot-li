@@ -840,7 +840,13 @@ function startQingMeiTimer() {
 }
 function startRestaurantTimer(changed = false) {
     const generation = runtimeGeneration;
-    require('../services/restaurant-automation').startRestaurantTimer(workerScheduler, () => loginReady && generation === runtimeGeneration, scheduleUnifiedNextTick, restaurantHasTime, changed);
+    const ra = require('../services/restaurant-automation');
+    ra.setRestaurantPushNotifier?.((candidates) => {
+        if (Array.isArray(candidates) && candidates.length) {
+            sendToMaster({ type: 'push_notify', candidates });
+        }
+    });
+    ra.startRestaurantTimer(workerScheduler, () => loginReady && generation === runtimeGeneration, scheduleUnifiedNextTick, restaurantHasTime, changed);
 }
 function startRestaurantAutomationTimer() {
     startRestaurantTimer(false);

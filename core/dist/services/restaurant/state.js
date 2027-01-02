@@ -5,8 +5,9 @@ const { rpc, inScene, recordOfflineSettlement, getLastOfflineSettlement, resetOf
 const model = require('./model');
 const { getRestaurantCareerInfo } = require('../career');
 const { getUserState } = require('../../utils/network');
-const { logWarn } = require('../../utils/utils');
+const { logWarn, getServerTimeSec } = require('../../utils/utils');
 const { activeStudyTaskTargets, isBotAvatarUrl } = require('./study-targets');
+const { getPlaceholderInfo, loadPlaceholdersForGid, getAllStaffCountdownWatches, getStaffAutoStatus } = require('./auto-staff');
 function cachedRestaurantFriendsSafe() {
     try {
         const roster = require('./friend-roster');
@@ -241,11 +242,19 @@ async function readSnapshot(view = 'overview') {
         && employStaffs.length === 0
         && employQuotas.length > 0
         && employQuotas.every((q) => model.num(q?.count) === 0));
-    const reconciledEmployees = employResult.ok && employStaffs && employStaffs.length > 0
+    const rawReconciledEmployees = employResult.ok && employStaffs && employStaffs.length > 0
         ? dedupeEmployees(employStaffs)
         : employExplicitlyEmpty
             ? []
             : dedupeEmployees(mapped.employees || []);
+    const currentGid = String(getUserState()?.gid || '');
+    const placeholders = loadPlaceholdersForGid(currentGid);
+    const reconciledEmployees = rawReconciledEmployees.map((emp) => {
+        const info = getPlaceholderInfo(emp, placeholders);
+        return { ...emp, isPlaceholder: info.isPlaceholder, placeholderReason: info.placeholderReason || undefined };
+    });
+    const srvSec = Number(getServerTimeSec());
+    const serverNowMs = Number.isFinite(srvSec) && srvSec > 0 ? srvSec * 1000 : Date.now();
     const selfEmployment = (employeeState?.active || []).map(model.mapEmployment).filter(Boolean)[0] || null;
     const candidates = candidateResult.ok ? (candidateResult.data?.candidates || []).map(model.mapCandidate) : [];
     const tasks = taskResult.ok ? model.mapTasks(taskResult.data) : [];
@@ -418,6 +427,9 @@ async function readSnapshot(view = 'overview') {
         exists: true,
         view,
         fetchedAt: Date.now(),
+        serverNowMs,
+        staffCountdownWatches: getAllStaffCountdownWatches(currentGid),
+        staffAutoStatus: getStaffAutoStatus(currentGid),
         info: mapped.info,
         cuisineId,
         cuisineName: cuisineId ? model.cuisineName(cuisineId) : (knownCuisineId === null ? '—' : '未选择菜系'),
