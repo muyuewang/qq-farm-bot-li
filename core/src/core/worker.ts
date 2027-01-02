@@ -870,7 +870,13 @@ function startQingMeiTimer(): void {
 
 function startRestaurantTimer(changed = false): void {
     const generation = runtimeGeneration;
-    require('../services/restaurant-automation').startRestaurantTimer(workerScheduler,
+    const ra = require('../services/restaurant-automation');
+    ra.setRestaurantPushNotifier?.((candidates: any[]) => {
+        if (Array.isArray(candidates) && candidates.length) {
+            sendToMaster({ type: 'push_notify', candidates });
+        }
+    });
+    ra.startRestaurantTimer(workerScheduler,
         () => loginReady && generation === runtimeGeneration, scheduleUnifiedNextTick, restaurantHasTime, changed);
 }
 function startRestaurantAutomationTimer(): void {

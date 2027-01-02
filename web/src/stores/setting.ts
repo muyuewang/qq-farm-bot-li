@@ -260,6 +260,8 @@ export interface OfflineConfig {
     mysteryArrival: boolean
     mysteryPurchase: boolean
     rareShopPurchase: boolean
+    restaurant_staff_hired?: boolean
+    restaurant_staff_blocked?: boolean
   }
   channel: string
   endpoint: string
@@ -400,7 +402,11 @@ export function normalizeOfflineConfig(config?: Partial<OfflineConfig>): Offline
     token,
     secret,
     channels,
-    notificationTypes: config?.notificationTypes ? { ...config.notificationTypes } : undefined,
+    notificationTypes: config?.notificationTypes ? {
+      ...config.notificationTypes,
+      restaurant_staff_hired: config.notificationTypes.restaurant_staff_hired === true,
+      restaurant_staff_blocked: config.notificationTypes.restaurant_staff_blocked === true,
+    } : undefined,
     title: typeof config?.title === 'string' ? config.title : '账号下线提醒',
     msg: typeof config?.msg === 'string' ? config.msg : '账号下线',
     offlineDeleteSec: Number.isFinite(parsedDeleteSec) && parsedDeleteSec >= 0 ? parsedDeleteSec : 0,

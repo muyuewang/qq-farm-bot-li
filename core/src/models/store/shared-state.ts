@@ -213,6 +213,9 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         /** 自动解雇低特长员工并替换高特长候选人 */
         restaurant_auto_dismiss: false,
         restaurant_dismiss_min_grade: 2,
+        restaurant_auto_replace_placeholder: true,
+        restaurant_auto_hire_require_specialty: false,
+        restaurant_staff_wake_enabled: true,
         restaurant_friend_gids: [],
         restaurant_friend_blacklist: [],
         restaurant_quiet_enabled: false,

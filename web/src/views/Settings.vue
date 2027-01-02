@@ -2814,11 +2814,18 @@ onBeforeUnmount(() => {
               <div class="notification-type-option">
                 <BaseSwitch v-model="localOffline.notificationTypes.rareShopPurchase" label="稀有商店购买" />
               </div>
+              <div class="notification-type-option flex-wrap justify-between gap-x-3 gap-y-2" role="group" aria-labelledby="notification-restaurant-label">
+                <span id="notification-restaurant-label" class="notification-type-label">餐厅</span>
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <BaseSwitch v-model="localOffline.notificationTypes.restaurant_staff_hired" label="员工自动雇佣" />
+                  <BaseSwitch v-model="localOffline.notificationTypes.restaurant_staff_blocked" label="雇佣异常" />
+                </div>
+              </div>
             </div>
           </fieldset>
 
           <p class="mt-2 text-xs text-gray-500 leading-relaxed dark:text-gray-400">
-            神秘商人提醒还需在对应账号的「自动控制」中开启，这里只决定是否推送。
+            神秘商人提醒还需在对应账号的「自动控制」中开启，这里只决定是否推送。餐厅员工提醒仅在开启员工自动招聘时生效。
           </p>
 
           <div class="grid grid-cols-1 mt-3 gap-3 sm:grid-cols-2">
