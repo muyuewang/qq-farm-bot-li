@@ -503,33 +503,61 @@ async function autoUseTakeoutItems(snapshot) {
     }
     return used.length ? keep(`自动使用外卖道具：${used.join('、')}`) : quiet('外卖道具暂未使用成功');
 }
+function collectRemainingDecorStacks(snapshot, consumedByItemId = {}) {
+    const remainingDeduction = new Map();
+    for (const [key, value] of Object.entries(consumedByItemId || {})) {
+        const id = Number(key);
+        const count = Math.floor(Number(value));
+        if (Number.isSafeInteger(id) && id > 0 && Number.isSafeInteger(count) && count > 0) {
+            remainingDeduction.set(id, count);
+        }
+    }
+    const rawItems = (snapshot?.bag?.allItems || [])
+        .filter((it) => RESTAURANT_DECOR_ITEM_IDS.includes(it.itemId) && it.canUse && !it.locked && Number(it.realCount ?? it.count) > 0);
+    const stacks = [];
+    for (const it of rawItems) {
+        const rawCount = Number(it.realCount ?? it.count);
+        const toDeduct = remainingDeduction.get(it.itemId) || 0;
+        const deducted = Math.min(rawCount, toDeduct);
+        if (deducted > 0)
+            remainingDeduction.set(it.itemId, toDeduct - deducted);
+        const left = rawCount - deducted;
+        if (left > 0) {
+            stacks.push({ itemId: it.itemId, name: it.name, uid: it.uid, left });
+        }
+    }
+    return stacks;
+}
 /**
  * 仓库有餐厅摆花类装饰道具时自动使用（默认关闭）。
  * 大麦 6021 / 满堂红 6022 / 彩蝶迎宾 6023：摆在自己或好友餐厅可提升亲密度。
  * 与外卖道具分开控制，避免误用充值类道具。
  */
-async function autoUseDecorItems(snapshot) {
+async function autoUseDecorItems(snapshot, consumedByItemId = {}) {
     const { operateRestaurant } = require('./restaurant');
-    const items = (snapshot.bag?.allItems || [])
-        .filter((it) => RESTAURANT_DECOR_ITEM_IDS.includes(it.itemId) && it.canUse && !it.locked && Number(it.realCount ?? it.count) > 0);
+    const items = collectRemainingDecorStacks(snapshot, consumedByItemId);
     if (!items.length)
-        return quiet('仓库没有可使用的餐厅装饰道具');
+        return { ...quiet('仓库没有可使用的餐厅装饰道具'), consumedByItemId: {} };
     const used = [];
+    const usedByItemId = {};
     for (const item of items.slice(0, 3)) {
         try {
             const r = await operateRestaurant('useItem', { itemId: item.itemId, count: 1, uid: item.uid });
-            if (Number(r?.completed || 0) > 0)
+            if (Number(r?.completed || 0) > 0) {
                 used.push(item.name);
+                usedByItemId[item.itemId] = (usedByItemId[item.itemId] || 0) + 1;
+            }
         }
         catch (cause) {
             if (stopOnGatewayYield(cause))
                 throw cause;
-            // 摆放次数用尽 / 位置已满 / 参数组合不匹配属于预期状态，不刷错误日志。
+            // 道具不足 / 摆放次数用尽 / 位置已满 / 参数组合不匹配属于预期状态，不刷错误日志。
             const code = String(cause?.code || '');
             const msg = String(cause?.message || cause || '');
             const expected = code === 'RESTAURANT_ITEM_USE_UNCONFIRMED'
-                || /1000020|1020001/.test(msg)
-                || /摆放|次数|位置|已满/.test(msg);
+                || code === '1000019'
+                || /1000019|1000020|1020001/.test(msg)
+                || /不足|摆放|次数|位置|已满/.test(msg);
             if (expected) {
                 logEvent('restaurant_auto_use_decor', `自动摆放「${item.name}」未成功：${msg}`, 'skipped');
                 break;
@@ -538,14 +566,16 @@ async function autoUseDecorItems(snapshot) {
             break;
         }
     }
-    return used.length ? keep(`自动摆放餐厅装饰：${used.join('、')}`) : quiet('餐厅装饰暂未摆放成功');
+    return used.length
+        ? { ...keep(`自动摆放餐厅装饰：${used.join('、')}`), consumedByItemId: usedByItemId }
+        : { ...quiet('餐厅装饰暂未摆放成功'), consumedByItemId: usedByItemId };
 }
 /**
  * 自动将仓库中的餐厅鲜花类装饰（大麦 6021 / 满堂红 6022 / 彩蝶迎宾 6023）送给指定好友餐厅。
  * 仅对显式配置的 restaurant_decor_gift_gids 生效，跳过自身与黑名单，绝不遍历全部好友；
  * 每次送花前查询密友每周亲密度余量，亲密度已满（remaining <= 0）或无法确认可加亲密时跳过不送。
  */
-async function autoGiftDecorToFriends(snapshot, auto, deps = {}) {
+async function autoGiftDecorToFriends(snapshot, auto, deps = {}, consumedByItemId = {}) {
     const { operateRestaurant } = require('./restaurant');
     const { getUserState } = require('../utils/network');
     const fetchWeeklyIntimacy = deps.fetchWeeklyIntimacy || require('./close-friend').fetchWeeklyIntimacy;
@@ -558,13 +588,15 @@ async function autoGiftDecorToFriends(snapshot, auto, deps = {}) {
             .map((id) => String(id ?? '').trim())
             .filter((id) => /^[1-9]\d{0,18}$/.test(id) && !blocked.has(id)))];
     if (!targets.length)
-        return quiet('未配置餐厅送花目标好友');
-    const stacks = (snapshot.bag?.allItems || [])
-        .filter((it) => RESTAURANT_DECOR_ITEM_IDS.includes(it.itemId) && it.canUse && !it.locked && Number(it.realCount ?? it.count) > 0)
-        .map((it) => ({ itemId: it.itemId, name: it.name, uid: it.uid, left: Number(it.realCount ?? it.count) }));
+        return { ...quiet('未配置餐厅送花目标好友'), consumedByItemId: {} };
+    const priorConsumed = Object.keys(consumedByItemId || {}).length
+        ? consumedByItemId
+        : (deps?.consumedByItemId || {});
+    const stacks = collectRemainingDecorStacks(snapshot, priorConsumed);
     if (!stacks.length)
-        return quiet('仓库没有可送给好友的餐厅鲜花');
+        return { ...quiet('仓库没有可送给好友的餐厅鲜花'), consumedByItemId: {} };
     const sent = [];
+    const giftedByItemId = {};
     let skippedIntimacyFull = 0;
     const maxGiftsPerRound = 3;
     for (const hostGid of targets) {
@@ -600,6 +632,7 @@ async function autoGiftDecorToFriends(snapshot, auto, deps = {}) {
                     });
                     if (Number(r?.completed || 0) > 0) {
                         stack.left -= 1;
+                        giftedByItemId[stack.itemId] = (giftedByItemId[stack.itemId] || 0) + 1;
                         sent.push(`${stack.name}→好友 ${hostGid}`);
                     }
                     else {
@@ -628,10 +661,10 @@ async function autoGiftDecorToFriends(snapshot, auto, deps = {}) {
         }
     }
     if (sent.length)
-        return keep(`自动给好友送花：${sent.join('、')}`);
+        return { ...keep(`自动给好友送花：${sent.join('、')}`), consumedByItemId: giftedByItemId };
     if (skippedIntimacyFull > 0)
-        return quiet('目标好友亲密度已满或无法确认可加亲密，跳过送花');
-    return quiet('本轮暂未向好友送出餐厅鲜花');
+        return { ...quiet('目标好友亲密度已满或无法确认可加亲密，跳过送花'), consumedByItemId: giftedByItemId };
+    return { ...quiet('本轮暂未向好友送出餐厅鲜花'), consumedByItemId: giftedByItemId };
 }
 /** 通知只触发免费领取，与完整巡查共享账号锁、场景、动作上限和发送前校验。 */
 async function runRestaurantClaimPass() {
@@ -686,9 +719,13 @@ async function runRestaurantAutomationInner(automation, options) {
     if (options.manual && !provided)
         throw new Error('缺少餐厅自动化配置');
     const savedMaster = getAutomation() || {};
-    if (!isEnabled(savedMaster) && !options.manual) {
-        skipOnce('disabled', '餐厅自动化开关未开启，跳过本轮');
-        return { skipped: 'disabled' };
+    if (!isEnabled(savedMaster)) {
+        if (options.manual)
+            return { skipped: 'disabled' };
+        if (!provided) {
+            skipOnce('disabled', '餐厅自动化开关未开启，跳过本轮');
+            return { skipped: 'disabled' };
+        }
     }
     // 手动执行可以使用面板里未保存的草稿参数，但必须服从账号已保存的总开关与排队期间的禁用。
     if (options.manual && !isEnabled(savedMaster))
@@ -697,7 +734,7 @@ async function runRestaurantAutomationInner(automation, options) {
     return runExclusiveAutomationTask('restaurant_automation', async () => {
         if (revisionAtStart !== revision || !ready() || !checkPriority())
             return { skipped: 'yield' };
-        if (!isEnabled(getAutomation() || {}))
+        if ((!provided || options.manual) && !isEnabled(getAutomation() || {}))
             return { skipped: 'disabled' };
         const { getRestaurantState: getState, operateRestaurant, inRestaurantScene, isRestaurantUnlocked } = require('./restaurant');
         const auto = { ...(provided || getAutomation() || {}) };
@@ -870,8 +907,14 @@ async function runRestaurantAutomationInner(automation, options) {
                     return keep(`清理 ${r?.completed || items.length} 件社交物品`);
                 });
                 await runStep('仓库有外卖道具时自动使用', 'restaurant_auto_use_items', auto.restaurant_auto_use_items === true, () => autoUseTakeoutItems(snapshot));
-                await runStep('仓库有餐厅装饰道具时自动送给指定好友', 'restaurant_auto_gift_decor', auto.restaurant_auto_gift_decor === true, () => autoGiftDecorToFriends(snapshot, auto));
-                await runStep('仓库有餐厅装饰道具时自动摆放', 'restaurant_auto_use_decor', auto.restaurant_auto_use_decor === true, () => autoUseDecorItems(snapshot));
+                let usedDecorConsumed = {};
+                await runStep('仓库有餐厅装饰道具时自动摆放', 'restaurant_auto_use_decor', auto.restaurant_auto_use_decor === true, async () => {
+                    const res = await autoUseDecorItems(snapshot);
+                    if (res?.consumedByItemId)
+                        usedDecorConsumed = res.consumedByItemId;
+                    return res;
+                });
+                await runStep('仓库有餐厅装饰道具时自动送给指定好友', 'restaurant_auto_gift_decor', auto.restaurant_auto_gift_decor === true, () => autoGiftDecorToFriends(snapshot, auto, {}, usedDecorConsumed));
                 await runStep('菜谱试配和研发', 'restaurant_auto_research', auto.restaurant_auto_research_recipe === true, () => require('./restaurant/auto-recipes').autoResearchRecipes(snapshot, auto, guard, operateRestaurant));
                 await runStep('领取兼职工资', 'restaurant_auto_claim_reward', auto.restaurant_auto_claim_reward === true, () => autoClaimWage(guard));
                 await runStep('自动升级餐厅设施', 'restaurant_auto_upgrade_facilities', auto.restaurant_auto_upgrade_facilities === true, () => require('./restaurant/auto-upgrade').autoUpgradeFacilities(snapshot, auto, guard));

@@ -1,3 +1,4 @@
+export declare function resetVisitPacer(): void;
 export declare function clearStudyTuitionBlock(dispatchId?: string): void;
 /** 清空偷师扫描进度（供测试与账号重置使用，不影响生产自动化流程）。 */
 export declare function resetStudyScanPass(): void;
